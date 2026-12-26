@@ -29,7 +29,7 @@ class ModelsConfig:
     llm_local_gguf: str = "Deemug/kakugo-3B-hat-GGUF"
     llm_local_gguf_file: str = "kakugo-3B-hat-Q4_K_M.gguf"
     llm_local_hf: str = "ptrdvn/kakugo-3B-hat"
-    llm_cloud: str = "gemini-2.5-flash"
+    llm_cloud: str = "gemini-3.5-flash-lite"
     llm_cloud_provider: CloudProvider = "gemini"
     mt_orthography_gguf: str = "Atomic-Germ/Hy-MT3-1.8B-i1-GGUF"
     tts_local: str = "facebook/mms-tts-hat"

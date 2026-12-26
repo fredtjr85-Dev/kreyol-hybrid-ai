@@ -16,7 +16,7 @@ A production-ready, **local-first** Haitian Creole (`ht` / `Kreyòl Ayisyen`, st
    │
    ├──(Simple / Offline / Private)──► [Stage 3A: Local LLM (kakugo-3B-hat)]
    │                                          │
-   └──(Complex / Web / Flagged)─────► [Stage 3B: Cloud LLM (Gemini 2.5 Flash)]
+   └──(Complex / Web / Flagged)─────► [Stage 3B: Cloud LLM (Gemini 3.5 Flash Lite)]
                                               │
                                               ▼
                                  [Stage 4: Creole Text Normalizer]
@@ -33,7 +33,7 @@ A production-ready, **local-first** Haitian Creole (`ht` / `Kreyòl Ayisyen`, st
 | Stage | Primary Local Model | Lightweight / CPU Fallback | Cloud Fallback |
 | :--- | :--- | :--- | :--- |
 | **ASR** | `rish-madan/whisper-large-v3-turbo` | `alphaedge-ai/whisper-tiny-hat-16384` | Gemini Audio API |
-| **LLM** | `Deemug/kakugo-3B-hat-GGUF` (`llama.cpp`) | `ptrdvn/kakugo-3B-hat` (`transformers`) | `gemini-2.5-flash` / `gpt-4o-mini` |
+| **LLM** | `Deemug/kakugo-3B-hat-GGUF` (`llama.cpp`) | `ptrdvn/kakugo-3B-hat` (`transformers`) | `gemini-3.5-flash-lite` / `gpt-4o-mini` |
 | **Normalizer / MT** | `Atomic-Germ/Hy-MT3-1.8B-i1-GGUF` | `src/normalizer.py` (IPN + TTS prep) | Canonical System Prompt |
 | **TTS** | `multilingual-tts/F5-TTS-OpenBible-Haitian-Creole` | `facebook/mms-tts-hat` | Optional Cloud TTS |
 

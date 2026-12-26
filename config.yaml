@@ -6,7 +6,7 @@ models:
   llm_local_gguf: "Deemug/kakugo-3B-hat-GGUF"
   llm_local_gguf_file: "kakugo-3B-hat-Q4_K_M.gguf"
   llm_local_hf: "ptrdvn/kakugo-3B-hat"
-  llm_cloud: "gemini-2.5-flash"
+  llm_cloud: "gemini-3.5-flash-lite"
   llm_cloud_provider: "gemini" # Options: gemini, openai
   mt_orthography_gguf: "Atomic-Germ/Hy-MT3-1.8B-i1-GGUF"
   tts_local: "facebook/mms-tts-hat"
