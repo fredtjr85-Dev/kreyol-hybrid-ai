@@ -96,52 +96,270 @@
     return new Blob([view], { type: "audio/wav" });
   }
 
-  function pickCreoleVoice() {
+  let _activeSpeechRun = 0;
+  let _activeAudioEl = null;
+
+  function _retainUtterance(utter) {
+    if (typeof window === "undefined") return;
+    if (!Array.isArray(window.__kreyolUtterances)) window.__kreyolUtterances = [];
+    window.__kreyolUtterances.push(utter);
+  }
+
+  function _releaseUtterance(utter) {
+    if (typeof window === "undefined" || !Array.isArray(window.__kreyolUtterances)) return;
+    const idx = window.__kreyolUtterances.indexOf(utter);
+    if (idx !== -1) window.__kreyolUtterances.splice(idx, 1);
+  }
+
+  function _splitSpeechChunks(text, maxChars = 180) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    const sentences = clean.split(/(?<=[.!?])\s+/);
+    const chunks = [];
+    let current = "";
+    for (const s of sentences) {
+      if ((current + " " + s).trim().length <= maxChars) {
+        current = (current + " " + s).trim();
+      } else {
+        if (current) chunks.push(current);
+        if (s.length <= maxChars) {
+          current = s;
+        } else {
+          const words = s.split(" ");
+          let part = "";
+          for (const w of words) {
+            if ((part + " " + w).trim().length <= maxChars) {
+              part = (part + " " + w).trim();
+            } else {
+              if (part) chunks.push(part);
+              part = w;
+            }
+          }
+          current = part;
+        }
+      }
+    }
+    if (current) chunks.push(current);
+    return chunks;
+  }
+
+  function loadVoicesAsync(timeoutMs = 1000) {
+    return new Promise((resolve) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        resolve([]);
+        return;
+      }
+      const existing = window.speechSynthesis.getVoices() || [];
+      if (existing.length > 0) {
+        resolve(existing);
+        return;
+      }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve(window.speechSynthesis.getVoices() || []);
+      };
+      const onChanged = () => finish();
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", onChanged, { once: true });
+      }
+      setTimeout(finish, timeoutMs);
+    });
+  }
+
+  function pickCreoleVoice(voicesArg) {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
+    const voices = Array.isArray(voicesArg) ? voicesArg : window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
     return (
       voices.find((v) => /^ht(-|$)/i.test(v.lang)) ||
       voices.find((v) => /haiti|kreyol|creole/i.test(v.name)) ||
       voices.find((v) => /^fr-HT$/i.test(v.lang)) ||
+      voices.find((v) => /^fr-CA$/i.test(v.lang)) ||
+      voices.find((v) => /^fr-FR$/i.test(v.lang)) ||
       voices.find((v) => /^fr(-|$)/i.test(v.lang)) ||
+      voices.find((v) => v.default) ||
       voices[0] ||
       null
     );
   }
 
-  function speakCreoleBrowser(text, callbacks = {}) {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      if (callbacks.onError) callbacks.onError("Navigatè sa a pa sipòte lekti vwa.");
-      return false;
-    }
-    const clean = stripMarkdownForTTS(text);
-    if (!clean) return false;
+  function _playAudioFallback(src, callbacks, label) {
     try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(clean);
-      const voice = pickCreoleVoice();
-      if (voice) {
-        utter.voice = voice;
-        utter.lang = voice.lang;
-      } else {
-        utter.lang = "ht-HT";
+      if (_activeAudioEl) {
+        _activeAudioEl.pause();
+        _activeAudioEl = null;
       }
-      utter.rate = 0.94;
-      utter.pitch = 1.0;
-      utter.onstart = () => callbacks.onStart && callbacks.onStart(voice ? voice.name : "Browser TTS");
-      utter.onend = () => callbacks.onEnd && callbacks.onEnd();
-      utter.onerror = (ev) => callbacks.onError && callbacks.onError(ev.error || "tts_error");
-      window.speechSynthesis.speak(utter);
+      const audio = new Audio(src);
+      audio.volume = 1.0;
+      audio.muted = false;
+      _activeAudioEl = audio;
+      audio.onplay = () => callbacks.onStart && callbacks.onStart(label || "MMS-TTS Kreyòl");
+      audio.onended = () => {
+        if (_activeAudioEl === audio) _activeAudioEl = null;
+        callbacks.onEnd && callbacks.onEnd();
+      };
+      audio.onerror = () => {
+        if (_activeAudioEl === audio) _activeAudioEl = null;
+        callbacks.onError && callbacks.onError("audio_play_failed");
+      };
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch((err) => {
+          if (_activeAudioEl === audio) _activeAudioEl = null;
+          callbacks.onError && callbacks.onError(err && err.message ? err.message : "autoplay_blocked");
+        });
+      }
       return true;
     } catch (err) {
-      if (callbacks.onError) callbacks.onError(err.message);
+      if (callbacks.onError) callbacks.onError(err.message || "audio_error");
       return false;
     }
   }
 
-  function stopBrowserSpeech() {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  function speakCreoleBrowser(text, callbacks = {}) {
+    const clean = stripMarkdownForTTS(text);
+    if (!clean) return false;
+
+    const runId = ++_activeSpeechRun;
+    if (_activeAudioEl) {
+      _activeAudioEl.pause();
+      _activeAudioEl = null;
+    }
+
+    const tryFallback = (reason) => {
+      if (runId !== _activeSpeechRun) return;
+      if (callbacks.fallbackAudioSrc) {
+        _playAudioFallback(callbacks.fallbackAudioSrc, callbacks, "MMS-TTS Kreyòl");
+        return;
+      }
+      if (callbacks.apiUrl) {
+        fetch(`${String(callbacks.apiUrl).replace(/\/$/, "")}/api/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean, include_audio_base64: true }),
+        })
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((d) => {
+            if (runId !== _activeSpeechRun) return;
+            const src = resolveAudioSrc(d, callbacks.apiUrl);
+            if (src) {
+              _playAudioFallback(src, callbacks, "MMS-TTS Kreyòl");
+            } else if (callbacks.onError) {
+              callbacks.onError(reason || "no_audio");
+            }
+          })
+          .catch(() => {
+            if (runId === _activeSpeechRun && callbacks.onError) {
+              callbacks.onError(reason || "tts_unavailable");
+            }
+          });
+        return;
+      }
+      if (callbacks.onError) callbacks.onError(reason || "tts_error");
+    };
+
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      tryFallback("Navigatè sa a pa sipòte lekti vwa.");
+      return false;
+    }
+
+    try {
       window.speechSynthesis.cancel();
+    } catch (_) {}
+
+    const chunks = _splitSpeechChunks(clean, 180);
+    if (!chunks.length) return false;
+
+    loadVoicesAsync(1000).then((voices) => {
+      if (runId !== _activeSpeechRun) return;
+      const voice = pickCreoleVoice(voices);
+      let idx = 0;
+      let startedAny = false;
+
+      const speakNext = () => {
+        if (runId !== _activeSpeechRun) return;
+        if (idx >= chunks.length) {
+          if (callbacks.onEnd) callbacks.onEnd();
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        }
+        utter.volume = 1.0;
+        utter.rate = 0.94;
+        utter.pitch = 1.0;
+        _retainUtterance(utter);
+
+        let chunkStarted = false;
+        const watchdog = setTimeout(() => {
+          if (runId !== _activeSpeechRun || chunkStarted || startedAny) return;
+          try {
+            window.speechSynthesis.cancel();
+          } catch (_) {}
+          _releaseUtterance(utter);
+          tryFallback("speech_watchdog_timeout");
+        }, 1600);
+
+        utter.onstart = () => {
+          clearTimeout(watchdog);
+          chunkStarted = true;
+          if (!startedAny) {
+            startedAny = true;
+            if (callbacks.onStart) callbacks.onStart(voice ? voice.name : "Vwa navigatè");
+          }
+        };
+        utter.onend = () => {
+          clearTimeout(watchdog);
+          _releaseUtterance(utter);
+          if (runId === _activeSpeechRun) speakNext();
+        };
+        utter.onerror = (ev) => {
+          clearTimeout(watchdog);
+          _releaseUtterance(utter);
+          if (runId !== _activeSpeechRun) return;
+          if (ev && ev.error === "canceled") return;
+          if (!startedAny) {
+            tryFallback((ev && ev.error) || "tts_error");
+          } else if (callbacks.onError) {
+            callbacks.onError((ev && ev.error) || "tts_error");
+          }
+        };
+
+        try {
+          if (typeof window.speechSynthesis.resume === "function") {
+            window.speechSynthesis.resume();
+          }
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          clearTimeout(watchdog);
+          _releaseUtterance(utter);
+          tryFallback(err.message || "tts_error");
+        }
+      };
+
+      setTimeout(speakNext, 90);
+    });
+
+    return true;
+  }
+
+  function stopBrowserSpeech() {
+    _activeSpeechRun++;
+    if (_activeAudioEl) {
+      try {
+        _activeAudioEl.pause();
+      } catch (_) {}
+      _activeAudioEl = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+      window.__kreyolUtterances = [];
     }
   }
 
@@ -155,41 +373,109 @@
     return null;
   }
 
+  function _evalSafeMath(prompt) {
+    const match = String(prompt || "").match(/(-?\d+(?:\.\d+)?)\s*([+\-*/x×÷])\s*(-?\d+(?:\.\d+)?)/);
+    if (!match) return null;
+    const a = parseFloat(match[1]);
+    const op = match[2];
+    const b = parseFloat(match[3]);
+    let res;
+    if (op === "+") res = a + b;
+    else if (op === "-") res = a - b;
+    else if (op === "*" || op === "x" || op === "×") res = a * b;
+    else if (op === "/" || op === "÷") {
+      if (b === 0) return "Nou pa ka divize yon chif pa zewo.";
+      res = a / b;
+    } else return null;
+    const formatted = Number.isInteger(res) ? String(res) : res.toFixed(4).replace(/\.?0+$/, "");
+    return `Rezilta a se ${formatted}. (${a} ${op} ${b} = ${formatted})`;
+  }
+
+  function _creoleDateText() {
+    const days = ["dimanch", "lendi", "madi", "mèkredi", "jedi", "vandredi", "samdi"];
+    const months = ["janvye", "fevriye", "mas", "avril", "me", "jen", "jiyè", "out", "septanm", "oktòb", "novanm", "desanm"];
+    const now = new Date();
+    return `Jodi a se ${days[now.getDay()]} ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}.`;
+  }
+
+  function _creoleTimeText() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    return `Li ${hh}:${mm} kounye a.`;
+  }
+
   function simulateReply(prompt, mode) {
     const route = predictRoute(prompt, mode);
-    const lower = prompt.toLowerCase();
+    const cleaned = String(prompt || "").trim();
+    const lower = cleaned.toLowerCase();
+    const mathAnswer = _evalSafeMath(cleaned);
     let response;
-    if (lower.includes("ekri kòd") || lower.includes("python") || lower.includes("fibonachi")) {
+
+    if (mathAnswer) {
+      response = mathAnswer;
+    } else if (/(^|\s)(bonjou|bonswa|alo|salut|sak pase|sa k pase|kijan ou ye|kòman ou ye|ki jan w ye)(\s|[!?.,]|$)/.test(lower)) {
+      response = "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?";
+    } else if (/(mèsi|mesi|thanks|thank you)/.test(lower)) {
+      response = "Pa gen pwoblèm ditou! Se plezi m. Si w gen lòt kesyon, di m lè w pare.";
+    } else if (/(orevwa|bòn nwit|bon nwit|bye|n a wè|a pita)/.test(lower)) {
+      response = "Orevwa! Pase yon bèl jounen, epi tounen nenpòt lè w bezwen èd.";
+    } else if (/(kiyès ou ye|ki non w|koman ou rele|ki sa ou ye|who are you)/.test(lower)) {
+      response = "Mwen se Asistan Kreyòl Ayisyen Hybrid AI. Mwen la pou m reponn kesyon w, esplike lide, epi ede w ekri oubyen tradui nan bon Kreyòl natirèl.";
+    } else if (/(ki lè|kilè|what time)/.test(lower)) {
+      response = _creoleTimeText();
+    } else if (/(ki dat|dat jodi|jodi a ki jou|what date|what day)/.test(lower)) {
+      response = _creoleDateText();
+    } else if (lower.includes("fibonachi") || lower.includes("fibonacci") || (lower.includes("ekri kòd") && lower.includes("python"))) {
       response =
-        "Pa gen pwoblèm! Men yon ti kòd Python byen senp pou kalkile sekans Fibonachi a:\n\n" +
-        "def fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\n" +
-        "Men kijan sa mache: nou kòmanse ak zewo epi youn, epi nan chak etap nou ajoute de dènye chif yo ansanm pou jwenn sa k vin apre a.";
-    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye") || lower.includes("sak pase")) {
+        "Men yon ti kòd Python byen senp pou kalkile sekans Fibonachi a:\n\n" +
+        "```python\ndef fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n```\n\n" +
+        "Nou kòmanse ak zewo epi youn, epi nan chak etap nou ajoute de dènye chif yo ansanm pou jwenn sa k vin apre a.";
+    } else if (lower.includes("ekri kòd") || lower.includes("javascript") || lower.includes("code")) {
       response =
-        "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?";
-    } else if (lower.includes("istwa") || lower.includes("ayiti")) {
+        "Men yon egzanp kòd senp pou kòmanse:\n\n" +
+        "```javascript\nfunction diBonjou(non) {\n  return `Bonjou ${non}! Byenvini.`;\n}\nconsole.log(diBonjou('Zanmi'));\n```\n\n" +
+        "Di m ki lang pwogramasyon ak ki fonksyonalite egzak ou vle, m ap ekri l pou ou.";
+    } else if (/(kapital ayiti|pòtoprens|potoprens)/.test(lower)) {
+      response = "Kapital peyi d Ayiti se Pòtoprens. Se la gouvènman an ak pi gwo sant komèsyal peyi a ye.";
+    } else if (/(drapo ayiti|koulè drapo)/.test(lower)) {
+      response = "Drapo Ayiti a gen de koulè prensipal: ble anlè ak wouj anba, ak zam peyi a nan mitan. Yo te kreye l 18 me 1803 nan Akayè.";
+    } else if (/(manje ayisyen|griot|griyo|soup joumou|diri djon djon|pikliz)/.test(lower)) {
+      response = "Kizin Ayisyen an rich anpil! Pami manje ki pi popilè yo gen soup joumou (ki fete endepandans nou chak premye janvye), griyo ak bannann peze ak pikliz, diri djon djon, ak diri ak pwa wouj.";
+    } else if (lower.includes("istwa") || lower.includes("ayiti") || lower.includes("1804") || lower.includes("desalin")) {
       response =
-        "Ayiti se premye repiblik nwa lib nan lemonn. Zansèt nou yo te goumen ak kouraj pou yo kraze lesklavaj, epi yo te pwoklame endepandans peyi a premye janvye 1804.";
-    } else if (lower.includes("entèlijans atifisyèl") || lower.includes("ai")) {
+        "Ayiti se premye repiblik nwa lib nan lemonn. Zansèt nou yo, sou lidèchip Toussaint Louverture ak Jean-Jacques Dessalines, te goumen pou kraze lesklavaj epi pwoklame endepandans peyi a premye janvye 1804.";
+    } else if (lower.includes("entèlijans atifisyèl") || /\bai\b/.test(lower)) {
       response =
         "Entèlijans atifisyèl se yon teknoloji ki pèmèt òdinatè aprann nan egzanp, konprann lang moun pale, epi ede w rezoud pwoblèm vit, tankou reponn kesyon oswa ekri tèks an Kreyòl.";
-    } else {
+    } else if (/(kreyòl|òtograf|ipn|lang)/.test(lower)) {
       response =
-        route.backend === "cloud"
-          ? "Bon kesyon wi! M ap voye sa sou Cloud la pou m ka ba w yon esplikasyon pi konplè, byen klè, epi nan bon Kreyòl Ayisyen."
-          : "Mwen tande w byen! M ap reponn ou dirèkteman lokalman — di m egzakteman sa w bezwen konnen pou m ede w pi byen.";
+        "Kreyòl Ayisyen se lang nasyonal tout Ayisyen pale. Nan òtograf ofisyèl IPN, chak lèt toujou gen menm son an, sa fè l pi fasil pou li ak ekri pase fransè.";
+    } else if (/(tan an|lapli|solèy|cho|frèt|weather)/.test(lower)) {
+      response =
+        "Mwen pa konekte ak yon estasyon meteyo an dirèk kounye a, men si w ban m non vil ou a ak koneksyon entènèt sou sèvè a, ou ka tcheke previzyon pou jounen an.";
+    } else if (/(ede m|kisa ou ka fè|ki sa w ka fè|help)/.test(lower)) {
+      response =
+        "Men sa m ka ede w avè l:\n• Reponn kesyon an Kreyòl Ayisyen natirèl\n• Tradui epi korije òtograf IPN\n• Fè kalkil matematik senp (tankou 12 * 8)\n• Ekri ti egzanp kòd Python oubyen JavaScript\n• Pale repons lan awotvwa ak bouton koute a.";
+    } else {
+      const topic = cleaned.replace(/[?!.]+$/, "");
+      response =
+        `Konsènan «${topic}»: sa se yon bon sijè. ` +
+        "Mwen nan mòd san entènèt kounye a, kidonk mwen ka ba w repons rapid sou Kreyòl, istwa ak kilti Ayiti, matematik senp, dat/lè, ak ti kòd. " +
+        "Lè sèvè a konekte, m ap bay yon repons konplè ak modèl lokal oswa Cloud la.";
     }
+
     return {
       user_text: prompt,
       response,
       tts_text: stripMarkdownForTTS(response),
       backend: route.backend,
       badge: route.backend === "local" ? "🟢 Local" : "☁️ Cloud",
-      route_reason: `${route.reason} (demo)`,
+      route_reason: `${route.reason} (offline)`,
       fallback_triggered: false,
       audio_url: null,
       audio_base64: null,
-      latency_ms: route.backend === "cloud" ? 840 : 410,
+      latency_ms: route.backend === "cloud" ? 240 : 120,
     };
   }
 
@@ -368,9 +654,16 @@
         if (fullAudioUrl) {
           const audios = this.shadowRoot.querySelectorAll(".kw-audio");
           const lastAudio = audios[audios.length - 1];
-          if (lastAudio) lastAudio.play().catch(() => {});
+          if (lastAudio) {
+            lastAudio.volume = 1.0;
+            lastAudio.muted = false;
+            lastAudio.play().catch(() => {});
+          }
         } else {
-          speakCreoleBrowser(assistantMsg.ttsText);
+          speakCreoleBrowser(assistantMsg.ttsText, {
+            apiUrl: this.apiUrl,
+            fallbackAudioSrc: fullAudioUrl,
+          });
         }
       }
 
@@ -657,13 +950,21 @@
             playing = true;
             speakBtn.textContent = "⏹ Kanpe";
             speakCreoleBrowser(m.ttsText || m.content, {
+              apiUrl: this.apiUrl,
+              fallbackAudioSrc: m.audioUrl || null,
+              onStart: () => {
+                speakBtn.textContent = "⏹ Kanpe";
+              },
               onEnd: () => {
                 playing = false;
                 speakBtn.textContent = "🔊 Koute Vwa";
               },
               onError: () => {
                 playing = false;
-                speakBtn.textContent = "🔊 Koute Vwa";
+                speakBtn.textContent = "⚠️ Pa gen vwa";
+                setTimeout(() => {
+                  if (!playing) speakBtn.textContent = "🔊 Koute Vwa";
+                }, 2200);
               },
             });
           });
@@ -888,13 +1189,15 @@
   }
 
   global.KreyolHybridSDK = {
-    version: "0.2.0",
+    version: "0.3.0",
     predictRoute,
     stripMarkdownForTTS,
     encodeWavBlob,
+    loadVoicesAsync,
     speakCreoleBrowser,
     stopBrowserSpeech,
     resolveAudioSrc,
+    simulateReply,
     mount(target, options = {}) {
       const container = typeof target === "string" ? document.querySelector(target) : target;
       if (!container) throw new Error("KreyolHybridSDK.mount: target container not found");

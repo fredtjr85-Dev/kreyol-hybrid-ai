@@ -119,6 +119,56 @@ class CloudCreoleLLM:
             raise CloudLLMError("OpenAI returned an empty response.")
         return content.strip()
 
+    def _generate_groq(
+        self,
+        prompt: str,
+        history: list[dict[str, str]] | None,
+        system_prompt: str,
+    ) -> str:
+        import json
+        import urllib.request
+
+        api_key = (os.getenv("GROQ_API_KEY") or "").strip()
+        if not api_key:
+            raise CloudLLMError("GROQ_API_KEY is not set.")
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        turns = history[-8:] if history else CREOLE_FEW_SHOT_EXAMPLES
+        for turn in turns:
+            role = turn.get("role", "")
+            text = (turn.get("content") or "").strip()
+            if role in ("user", "assistant") and text:
+                messages.append({"role": role, "content": text})
+        messages.append({"role": "user", "content": prompt})
+
+        model_id = self.model_name if "llama" in self.model_name or "mixtral" in self.model_name or "gemma" in self.model_name else self.config.models.llm_groq
+        payload = json.dumps(
+            {
+                "model": model_id,
+                "messages": messages,
+                "temperature": min(self.config.generation.temperature, 0.65),
+                "top_p": self.config.generation.top_p,
+                "max_tokens": max(self.config.generation.max_new_tokens, 1024),
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "kreyol-hybrid-ai/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=25.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        content = data["choices"][0]["message"]["content"]
+        if not content:
+            raise CloudLLMError("Groq returned an empty response.")
+        return str(content).strip()
+
     def generate(
         self,
         prompt: str,
@@ -131,6 +181,8 @@ class CloudCreoleLLM:
         try:
             if self.provider == "openai":
                 return self._generate_openai(prompt, history, system_prompt)
+            if self.provider == "groq":
+                return self._generate_groq(prompt, history, system_prompt)
             return self._generate_gemini(prompt, history, system_prompt)
         except CloudLLMError:
             raise

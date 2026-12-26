@@ -137,3 +137,183 @@ class LocalWhisperASR:
             clean_up_tokenization_spaces=False,
         )[0]
         return transcript.strip()
+
+
+def _encode_wav_bytes_16k(audio_input: str | Path | tuple[int, np.ndarray]) -> bytes:
+    """Normalize any audio input to 16 kHz mono int16 WAV bytes for Groq Whisper."""
+    import io
+
+    waveform = load_audio_16k(audio_input)
+    pcm = np.clip(waveform * 32767.0, -32768.0, 32767.0).astype(np.int16)
+    buf = io.BytesIO()
+    wavfile.write(buf, TARGET_SAMPLE_RATE, pcm)
+    return buf.getvalue()
+
+
+def _build_multipart_form(
+    fields: dict[str, str],
+    file_field: str,
+    filename: str,
+    content_type: str,
+    data: bytes,
+) -> tuple[bytes, str]:
+    """Build a standard RFC 2046 multipart/form-data payload using only stdlib."""
+    import uuid
+
+    boundary = f"----KreyolGroqBoundary{uuid.uuid4().hex}"
+    parts: list[bytes] = []
+    for name, value in fields.items():
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    parts.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode("utf-8")
+        + data
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+class GroqWhisperASR:
+    """Cloud Whisper ASR client backed by Groq's ultra-fast `/audio/transcriptions` API."""
+
+    ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions"
+    DEFAULT_PROMPT = (
+        "Sa se yon anrejistreman an Kreyòl Ayisyen. "
+        "Sèvi ak òtograf ofisyèl IPN: è, ò, à, an, en, on, oun."
+    )
+
+    def __init__(
+        self,
+        config: AppConfig,
+        model_id: str | None = None,
+        timeout: float = 20.0,
+    ) -> None:
+        self.config = config
+        self.model_id = model_id or config.models.asr_cloud
+        self.timeout = timeout
+
+    @property
+    def is_configured(self) -> bool:
+        import os
+
+        return bool((os.getenv("GROQ_API_KEY") or "").strip())
+
+    def transcribe(
+        self,
+        audio_input: str | Path | tuple[int, np.ndarray],
+        *,
+        language: str = "ht",
+        prompt: str | None = None,
+    ) -> str:
+        """Transcribe Haitian Creole audio via Groq Whisper API."""
+        import json
+        import os
+        import urllib.request
+
+        api_key = (os.getenv("GROQ_API_KEY") or "").strip()
+        if not api_key:
+            raise RuntimeError("GROQ_API_KEY is not set.")
+
+        wav_bytes = _encode_wav_bytes_16k(audio_input)
+        fields = {
+            "model": self.model_id,
+            "language": language,
+            "prompt": prompt or self.DEFAULT_PROMPT,
+            "response_format": "json",
+            "temperature": "0",
+        }
+        body, content_type = _build_multipart_form(
+            fields=fields,
+            file_field="file",
+            filename="audio.wav",
+            content_type="audio/wav",
+            data=wav_bytes,
+        )
+        req = urllib.request.Request(
+            self.ENDPOINT,
+            data=body,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": content_type,
+                "Accept": "application/json",
+                "User-Agent": "kreyol-hybrid-ai/1.0",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        return str(payload.get("text") or "").strip()
+
+
+class HybridWhisperASR:
+    """Bridge between Groq cloud Whisper and local Hugging Face Whisper.
+
+    In `"hybrid"` mode (default), automatically routes to Groq Whisper Large v3
+    Turbo when `GROQ_API_KEY` is present and falls back transparently to
+    `LocalWhisperASR` on missing credentials, network errors, or timeouts.
+    """
+
+    def __init__(
+        self,
+        config: AppConfig,
+        *,
+        local_asr: LocalWhisperASR | None = None,
+        groq_asr: GroqWhisperASR | None = None,
+    ) -> None:
+        self.config = config
+        self.local_asr = local_asr or LocalWhisperASR(config)
+        self.groq_asr = groq_asr or GroqWhisperASR(config)
+        self.last_backend: str = "local"
+
+    @property
+    def provider(self) -> str:
+        return getattr(self.config.models, "asr_provider", "hybrid")
+
+    def should_try_groq(self) -> bool:
+        mode = self.provider
+        if mode == "local":
+            return False
+        if mode in ("groq", "hybrid"):
+            return self.groq_asr.is_configured
+        return False
+
+    def transcribe_with_meta(
+        self,
+        audio_input: str | Path | tuple[int, np.ndarray],
+    ) -> tuple[str, str]:
+        """Transcribe audio and return `(transcript, backend_used)`."""
+        if self.should_try_groq():
+            try:
+                text = self.groq_asr.transcribe(audio_input)
+                self.last_backend = "groq"
+                logger.info(
+                    "ASR transcribed via Groq Whisper (%s): %d chars",
+                    self.groq_asr.model_id,
+                    len(text),
+                )
+                return text, "groq"
+            except Exception as exc:
+                logger.warning(
+                    "Groq Whisper failed (%s); falling back to local Whisper.",
+                    exc,
+                )
+
+        text = self.local_asr.transcribe(audio_input)
+        self.last_backend = "local"
+        return text, "local"
+
+    def transcribe(self, audio_input: str | Path | tuple[int, np.ndarray]) -> str:
+        """Transcribe Haitian Creole audio using the bridged Groq + local Whisper stack."""
+        text, _ = self.transcribe_with_meta(audio_input)
+        return text
+

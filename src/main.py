@@ -320,17 +320,25 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, Any]:
+        from src.router import has_groq_api_key
+
         cloud_ok, cloud_reason = pipe.router.can_use_cloud()
+        groq_ok = has_groq_api_key()
         return {
             "status": "ok",
             "mode": cfg.mode,
             "cloud_available": cloud_ok,
             "cloud_status": cloud_reason,
+            "groq_configured": groq_ok,
+            "asr_provider": cfg.models.asr_provider,
+            "asr_active": "groq" if (groq_ok and cfg.models.asr_provider in ("hybrid", "groq")) else "local",
             "models": {
                 "asr_local": cfg.models.asr_local,
+                "asr_cloud": cfg.models.asr_cloud,
                 "llm_local_gguf": cfg.models.llm_local_gguf,
                 "llm_local_hf": cfg.models.llm_local_hf,
                 "llm_cloud": cfg.models.llm_cloud,
+                "llm_groq": cfg.models.llm_groq,
                 "tts_local": cfg.models.tts_local,
             },
         }

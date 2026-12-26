@@ -16,7 +16,8 @@ import yaml
 from dotenv import load_dotenv
 
 RoutingMode = Literal["local_only", "local_first", "cloud_first"]
-CloudProvider = Literal["gemini", "openai"]
+CloudProvider = Literal["gemini", "openai", "groq"]
+ASRProvider = Literal["hybrid", "local", "groq"]
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.yaml"
@@ -26,11 +27,14 @@ DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config.yaml"
 class ModelsConfig:
     asr_local: str = "alphaedge-ai/whisper-tiny-hat-16384"
     asr_primary: str = "rish-madan/whisper-large-v3-turbo"
+    asr_cloud: str = "whisper-large-v3-turbo"
+    asr_provider: ASRProvider = "hybrid"
     llm_local_gguf: str = "Deemug/kakugo-3B-hat-GGUF"
     llm_local_gguf_file: str = "kakugo-3B-hat-Q4_K_M.gguf"
     llm_local_hf: str = "ptrdvn/kakugo-3B-hat"
     llm_cloud: str = "gemini-3.5-flash-lite"
     llm_cloud_provider: CloudProvider = "gemini"
+    llm_groq: str = "llama-3.3-70b-versatile"
     mt_orthography_gguf: str = "Atomic-Germ/Hy-MT3-1.8B-i1-GGUF"
     tts_local: str = "facebook/mms-tts-hat"
     tts_primary: str = "multilingual-tts/F5-TTS-OpenBible-Haitian-Creole"
@@ -92,11 +96,17 @@ class AppConfig:
             raise ValueError(
                 f"Invalid routing mode '{self.mode}'. Expected one of {sorted(valid_modes)}."
             )
-        valid_providers = {"gemini", "openai"}
+        valid_providers = {"gemini", "openai", "groq"}
         if self.models.llm_cloud_provider not in valid_providers:
             raise ValueError(
                 f"Invalid cloud provider '{self.models.llm_cloud_provider}'. "
                 f"Expected one of {sorted(valid_providers)}."
+            )
+        valid_asr_providers = {"hybrid", "local", "groq"}
+        if self.models.asr_provider not in valid_asr_providers:
+            raise ValueError(
+                f"Invalid ASR provider '{self.models.asr_provider}'. "
+                f"Expected one of {sorted(valid_asr_providers)}."
             )
         if self.routing.max_local_prompt_chars <= 0:
             raise ValueError("routing.max_local_prompt_chars must be positive.")

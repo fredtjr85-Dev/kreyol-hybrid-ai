@@ -31,10 +31,17 @@ class RouteDecision:
     cloud_available: bool
 
 
+def has_groq_api_key() -> bool:
+    """Return True if `GROQ_API_KEY` is configured for Groq Whisper/LLM."""
+    return bool((os.getenv("GROQ_API_KEY") or "").strip())
+
+
 def has_cloud_api_key(provider: str = "gemini") -> bool:
     """Return True if the required API key for the configured cloud provider is set."""
     if provider == "openai":
         return bool((os.getenv("OPENAI_API_KEY") or "").strip())
+    if provider == "groq":
+        return has_groq_api_key()
     return bool((os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip())
 
 

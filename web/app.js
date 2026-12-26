@@ -289,6 +289,8 @@
           speakBtn.textContent = "⏹ Kanpe";
           const voiceStatus = $("voice-status");
           SDK.speakCreoleBrowser(ttsText, {
+            apiUrl: state.isLive ? state.apiUrl : null,
+            fallbackAudioSrc: msg.audioUrl || null,
             onStart: (name) => {
               if (voiceStatus) voiceStatus.textContent = `Vwa: ${name}`;
             },
@@ -297,10 +299,10 @@
               speakBtn.textContent = "🔊 Koute Vwa";
               if (voiceStatus) voiceStatus.textContent = "Prè";
             },
-            onError: () => {
+            onError: (err) => {
               playing = false;
               speakBtn.textContent = "🔊 Koute Vwa";
-              if (voiceStatus) voiceStatus.textContent = "Vwa navigatè pa disponib";
+              if (voiceStatus) voiceStatus.textContent = `Vwa pa disponib (${err || "erè"})`;
             },
           });
         });
@@ -322,42 +324,7 @@
   }
 
   function simulateTurn(prompt) {
-    const mode = modeSelect.value;
-    const pred = SDK.predictRoute(prompt, mode);
-    const lower = prompt.toLowerCase();
-    let response;
-    if (lower.includes("ekri kòd") || lower.includes("fibonachi")) {
-      response =
-        "Pa gen pwoblèm! Men yon ti kòd Python byen senp pou kalkile sekans Fibonachi a:\n\n" +
-        "def fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\n" +
-        "Men kijan sa mache: nou kòmanse ak zewo epi youn, epi nan chak etap nou ajoute de dènye chif yo ansanm pou jwenn sa k vin apre a.";
-    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye") || lower.includes("sak pase")) {
-      response =
-        "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?";
-    } else if (lower.includes("istwa") || lower.includes("ayiti")) {
-      response =
-        "Ayiti se premye repiblik nwa lib nan lemonn. Zansèt nou yo te goumen ak kouraj pou yo kraze lesklavaj, epi yo te pwoklame endepandans peyi a premye janvye 1804.";
-    } else if (lower.includes("entèlijans atifisyèl") || lower.includes("ai")) {
-      response =
-        "Entèlijans atifisyèl se yon teknoloji ki pèmèt òdinatè aprann nan egzanp, konprann lang moun pale, epi ede w rezoud pwoblèm vit, tankou reponn kesyon oswa ekri tèks an Kreyòl.";
-    } else {
-      response =
-        pred.backend === "cloud"
-          ? "Bon kesyon wi! M ap voye sa sou Cloud la pou m ka ba w yon esplikasyon pi konplè, byen klè, epi nan bon Kreyòl Ayisyen."
-          : "Mwen tande w byen! M ap reponn ou dirèkteman lokalman — di m egzakteman sa w bezwen konnen pou m ede w pi byen.";
-    }
-    return {
-      user_text: prompt,
-      response,
-      tts_text: SDK.stripMarkdownForTTS(response),
-      backend: pred.backend,
-      badge: pred.backend === "cloud" ? "☁️ Cloud" : "🟢 Local",
-      route_reason: `${pred.reason} (demo)`,
-      fallback_triggered: false,
-      audio_url: null,
-      audio_base64: null,
-      latency_ms: pred.backend === "cloud" ? 890 : 380,
-    };
+    return SDK.simulateReply(prompt, modeSelect.value);
   }
 
   async function submitText(text) {

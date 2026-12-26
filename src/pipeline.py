@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from src.asr import LocalWhisperASR
+from src.asr import HybridWhisperASR
 from src.config import AppConfig, RoutingMode, load_config
 from src.llm_cloud import CloudCreoleLLM
 from src.llm_local import LocalCreoleLLM
@@ -66,7 +66,7 @@ class KreyolHybridPipeline:
         router: HybridRouter | None = None,
     ) -> None:
         self.config = config or load_config()
-        self.asr = asr if asr is not None else LocalWhisperASR(self.config)
+        self.asr = asr if asr is not None else HybridWhisperASR(self.config)
         self.llm_local = llm_local if llm_local is not None else LocalCreoleLLM(self.config)
         self.llm_cloud = llm_cloud if llm_cloud is not None else CloudCreoleLLM(self.config)
         self.tts = tts if tts is not None else LocalCreoleTTS(self.config)
