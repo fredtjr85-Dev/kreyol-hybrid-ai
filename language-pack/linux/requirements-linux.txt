@@ -1,0 +1,23 @@
+# BAZ Haitian Creole (ht-HT) Language Pack — Linux Dependencies
+# Install system packages first via install_linux.sh (ffmpeg, libsndfile1, portaudio19-dev, espeak-ng)
+
+# Core TTS (facebook/mms-tts-hat) & STT (alphaedge-ai/whisper-tiny-hat-16384)
+torch>=2.2.0
+transformers>=4.48.0
+huggingface-hub>=0.26.0
+scipy>=1.11.0
+numpy>=1.26.0
+soundfile>=0.12.1
+
+# Local mic capture & optional offline TTS fallback
+sounddevice>=0.4.6
+pyttsx3>=2.90
+
+# Cloud-first bridge (Groq whisper-large-v3 + LLM + Gemini fallback)
+google-genai>=1.0.0
+python-dotenv>=1.0.1
+pyyaml>=6.0.2
+httpx>=0.27.0
+
+# Optional local GGUF LLM (uncomment if running kakugo-3B-hat-Q4_K_M.gguf locally)
+# llama-cpp-python>=0.3.2

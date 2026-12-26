@@ -1,0 +1,72 @@
+{
+  "name": "baz-haitian-creole-language-pack",
+  "version": "1.0.0",
+  "locale": "ht-HT",
+  "fallback_locales": ["ht", "fr-HT", "fr-CA", "fr-FR"],
+  "brand": "BAZ",
+  "tagline": "Pale ak Baz ou.",
+  "wake_word": "Hey Baz",
+  "strategy": "cloud_first_then_local",
+  "api": {
+    "base_url": "https://kreyol-hybrid-ai.fjtrealestate.workers.dev",
+    "health": "/health",
+    "chat": "/api/chat",
+    "stt_chat": "/api/chat/audio",
+    "tts": "/api/tts",
+    "widget_sdk": "/sdk/kreyol-widget.js"
+  },
+  "audio_format": {
+    "container": "wav",
+    "encoding": "pcm_s16le",
+    "sample_rate_hz": 16000,
+    "channels": 1
+  },
+  "models": {
+    "stt": {
+      "cloud_primary": {
+        "provider": "groq",
+        "model": "whisper-large-v3",
+        "language": "ht",
+        "requires_key_env": "GROQ_API_KEY"
+      },
+      "local_fast": {
+        "provider": "huggingface",
+        "repo_id": "alphaedge-ai/whisper-tiny-hat-16384",
+        "approx_size_mb": 46
+      },
+      "local_primary": {
+        "provider": "huggingface",
+        "repo_id": "rish-madan/whisper-large-v3-turbo",
+        "approx_size_mb": 1543
+      }
+    },
+    "tts": {
+      "local_primary": {
+        "provider": "huggingface",
+        "repo_id": "facebook/mms-tts-hat",
+        "sampling_rate_hz": 16000,
+        "approx_size_mb": 139,
+        "seed": 42
+      },
+      "cloud_proxy_env": "TTS_SPACE_URL",
+      "client_fallback": "native_speech_synthesis"
+    },
+    "llm": {
+      "cloud_primary": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "cloud_fallback": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "local_gguf": {
+        "provider": "llama.cpp",
+        "repo_id": "Deemug/kakugo-3B-hat-GGUF",
+        "file": "kakugo-3B-hat-Q4_K_M.gguf",
+        "approx_size_mb": 2002
+      }
+    }
+  },
+  "platforms": ["android", "ios", "linux", "windows"]
+}

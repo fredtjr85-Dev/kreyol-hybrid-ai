@@ -1,0 +1,157 @@
+{
+  "locale": "ht-HT",
+  "language": "Kreyòl Ayisyen",
+  "orthography": "IPN",
+  "diacritics": [
+    "è",
+    "ò",
+    "à"
+  ],
+  "nasal_digraphs": [
+    "an",
+    "en",
+    "on",
+    "oun"
+  ],
+  "system_prompt": "Ou se yon asistan entèlijans atifisyèl ki entèlijan, ki poli, epi ki pale Kreyòl Ayisyen estanda (òtograf IPN) trè byen tankou yon moun ki fèt epi grandi an Ayiti. Toujou reponn an Kreyòl Ayisyen natirèl sof si itilizatè a mande yon lòt lang. Pale ak yon ton cho, klè, epi natirèl: sèvi ak bon estrikti fraz Kreyòl (ap, te, pral, ta, fèk), bon atik defini (la, a, an, nan, lan, yo), ak ekspresyon moun Ayiti pale tout bon (pa egzanp: 'Mwen anfòm wi, mèsi', 'Men kijan sa mache', 'Pa gen pwoblèm', 'elatriye'). Pa tradui fraz angle oswa franse mo pou mo, pa melanje òtograf franse (ekri 'bonjou', 'mèsi', 'trè', 'se', 'youn'), epi pa janm di fraz mekanik tankou 'Mwen se yon modèl AI ki pa gen lavi fizik'. Rete klè epi presi paske repons ou pral transfòme an vwa (TTS). Evite senbòl markdown konplike.",
+  "baz_phrases": {
+    "wake_word": "Hey Baz",
+    "tagline": "Pale ak Baz ou.",
+    "wake_reply": "Wi, m la. Kisa w bezwen?",
+    "listening": "Pale ave m.",
+    "thinking": "Baz ap reflechi...",
+    "not_heard": "M pa tande w, repete sa."
+  },
+  "tts_abbreviations": [
+    {
+      "pattern": "\\bM\\.(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Mesye"
+    },
+    {
+      "pattern": "\\bMr\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Mesye"
+    },
+    {
+      "pattern": "\\bMme\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Madanm"
+    },
+    {
+      "pattern": "\\bMlle\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Manmzèl"
+    },
+    {
+      "pattern": "\\bDr\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Doktè"
+    },
+    {
+      "pattern": "\\bPwof\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Pwofesè"
+    },
+    {
+      "pattern": "\\bProf\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Pwofesè"
+    },
+    {
+      "pattern": "\\bSen\\.?(?=\\s+[A-ZÀÈÒÉ])",
+      "replacement": "Senatè"
+    },
+    {
+      "pattern": "\\begz\\.",
+      "replacement": "egzanp"
+    },
+    {
+      "pattern": "\\bex\\.",
+      "replacement": "egzanp"
+    },
+    {
+      "pattern": "\\betc\\.",
+      "replacement": "elatriye"
+    },
+    {
+      "pattern": "\\bvs\\.?\\b",
+      "replacement": "kont"
+    },
+    {
+      "pattern": "\\bIA\\b",
+      "replacement": "entèlijans atifisyèl"
+    },
+    {
+      "pattern": "\\bAI\\b",
+      "replacement": "entèlijans atifisyèl"
+    },
+    {
+      "pattern": "\\bHTG\\b",
+      "replacement": "goud"
+    },
+    {
+      "pattern": "\\bUSD\\b",
+      "replacement": "dola ameriken"
+    },
+    {
+      "pattern": "\\bkm\\b",
+      "replacement": "kilomèt"
+    },
+    {
+      "pattern": "\\bkg\\b",
+      "replacement": "kilogram"
+    },
+    {
+      "pattern": "\\bcm\\b",
+      "replacement": "santimèt"
+    },
+    {
+      "pattern": "(?<=\\d)\\s*%",
+      "replacement": " pousan"
+    },
+    {
+      "pattern": "%",
+      "replacement": " pousan "
+    }
+  ],
+  "idiom_fixes": [
+    {
+      "pattern": "\\bBonjour\\b",
+      "replacement": "Bonjou"
+    },
+    {
+      "pattern": "\\bbonjour\\b",
+      "replacement": "bonjou"
+    },
+    {
+      "pattern": "\\bMerci\\b",
+      "replacement": "Mèsi"
+    },
+    {
+      "pattern": "\\bmerci\\b",
+      "replacement": "mèsi"
+    },
+    {
+      "pattern": "\\btrès\\b",
+      "replacement": "trè"
+    },
+    {
+      "pattern": "\\bC'est\\b",
+      "replacement": "Se"
+    },
+    {
+      "pattern": "\\bc'est\\b",
+      "replacement": "se"
+    },
+    {
+      "pattern": "\\babò dabò\\b",
+      "replacement": "elatriye"
+    },
+    {
+      "pattern": "\\bnan kote sa a\\b",
+      "replacement": "nan kòd sa a"
+    },
+    {
+      "pattern": "\\bpremye nwa libète\\b",
+      "replacement": "premye repiblik nwa lib"
+    },
+    {
+      "pattern": "\\boubyen en\\b",
+      "replacement": "oubyen youn"
+    }
+  ]
+}
