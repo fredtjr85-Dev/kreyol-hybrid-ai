@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "kreyol-hybrid-ai",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-26",
+  "account_id": "abc167c05708999284ee316bbea8ed4a",
+  "assets": {
+    "directory": "../web",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "ASR_CLOUD_MODEL": "whisper-large-v3",
+    "LLM_GROQ_MODEL": "openai/gpt-oss-120b",
+    "LLM_GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "CREOLE_MODE": "cloud_first"
+  }
+}

@@ -1,0 +1,340 @@
+/**
+ * Kreyòl Ayisyen Hybrid AI — Cloudflare Worker
+ *
+ * Bridges the Studio UI, Embeddable SDK, Groq Whisper ASR (whisper-large-v3),
+ * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
+ */
+
+const CREOLE_SYSTEM_PROMPT = [
+  "Ou se yon asistan entèlijan ki fèt pou pale ak ekri Kreyòl Ayisyen natirèl (òtograf ofisyèl IPN).",
+  "Règ enpòtan:",
+  "1. Reponn dirèkteman an Kreyòl Ayisyen natirèl, klè, epi cho — tankou yon Ayisyen natif natal.",
+  "2. Sèvi ak òtograf ofisyèl IPN: è, ò, à, an, en, on, oun. Evite melanje fransè oswa angle san nesesite.",
+  "3. Pa mete prefiks tankou 'Local ·' oswa 'Cloud ·' nan kòmansman repons lan.",
+  "4. Kenbe kòd pwogramasyon an Angle si itilizatè a mande kòd, men esplike l an Kreyòl.",
+].join("\n");
+
+const FEW_SHOT = [
+  { role: "user", content: "Bonjou, kijan ou ye?" },
+  {
+    role: "assistant",
+    content: "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?",
+  },
+  { role: "user", content: "Esplike m nan yon fraz sa istwa Ayiti reprezante." },
+  {
+    role: "assistant",
+    content:
+      "Ayiti se premye repiblik nwa lib nan lemonn, paske zansèt nou yo te goumen pou kraze lesklavaj epi pwoklame endepandans peyi a premye janvye 1804.",
+  },
+];
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function stripMarkdownForTTS(text) {
+  return String(text || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/```[\s\S]*?```/g, " Men kòd la anba a. ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[`*_#>~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeDisplay(text) {
+  return String(text || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+async function callGroqLLM(prompt, history, env) {
+  const apiKey = (env.GROQ_API_KEY || "").trim();
+  if (!apiKey) throw new Error("GROQ_API_KEY not configured");
+
+  const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
+  const messages = [{ role: "system", content: CREOLE_SYSTEM_PROMPT }];
+  const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
+  for (const t of turns) {
+    if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
+      messages.push({ role: t.role, content: String(t.content).trim() });
+    }
+  }
+  messages.push({ role: "user", content: prompt });
+
+  const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature: 0.55,
+      top_p: 0.9,
+      max_tokens: 1024,
+    }),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Groq LLM HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+  const data = await resp.json();
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content) throw new Error("Groq LLM returned empty content");
+  return { text: String(content).trim(), model };
+}
+
+async function callGeminiLLM(prompt, history, env) {
+  const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
+
+  const model = env.LLM_GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
+  const contents = [];
+  for (const t of turns) {
+    const txt = String(t?.content || "").trim();
+    if (!txt) continue;
+    contents.push({
+      role: t.role === "assistant" ? "model" : "user",
+      parts: [{ text: txt }],
+    });
+  }
+  contents.push({ role: "user", parts: [{ text: prompt }] });
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: CREOLE_SYSTEM_PROMPT }] },
+      contents,
+      generationConfig: {
+        temperature: 0.55,
+        topP: 0.9,
+        maxOutputTokens: 1024,
+      },
+    }),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Gemini HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+  const data = await resp.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error("Gemini returned empty content");
+  return { text: String(text).trim(), model };
+}
+
+async function transcribeWithGroqWhisper(file, env) {
+  const apiKey = (env.GROQ_API_KEY || "").trim();
+  if (!apiKey) throw new Error("GROQ_API_KEY not configured");
+
+  const model = env.ASR_CLOUD_MODEL || "whisper-large-v3";
+  const form = new FormData();
+  form.append("file", file, file.name || "audio.wav");
+  form.append("model", model);
+  form.append("language", "ht");
+  form.append("response_format", "json");
+  form.append("temperature", "0");
+
+  const resp = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: form,
+  });
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Groq Whisper HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
+  const data = await resp.json();
+  return String(data?.text || "").trim();
+}
+
+async function runChatTurn(prompt, history, env) {
+  const started = Date.now();
+  const cleaned = String(prompt || "").trim();
+  if (!cleaned) {
+    return {
+      user_text: "",
+      response: "Tanpri ekri yon mesaj oubyen pale nan mikwo a.",
+      tts_text: "Tanpri ekri yon mesaj oubyen pale nan mikwo a.",
+      backend: "cloud",
+      badge: "☁️ Cloud",
+      route_reason: "empty_input",
+      fallback_triggered: false,
+      audio_url: null,
+      audio_base64: null,
+      latency_ms: Date.now() - started,
+    };
+  }
+
+  let raw = "";
+  let routeReason = "";
+  let fallbackTriggered = false;
+
+  try {
+    const res = await callGroqLLM(cleaned, history, env);
+    raw = res.text;
+    routeReason = `groq:${res.model}`;
+  } catch (groqErr) {
+    console.log(JSON.stringify({ event: "groq_llm_fallback", error: String(groqErr) }));
+    fallbackTriggered = true;
+    try {
+      const res = await callGeminiLLM(cleaned, history, env);
+      raw = res.text;
+      routeReason = `fallback_gemini:${res.model}`;
+    } catch (geminiErr) {
+      console.log(JSON.stringify({ event: "all_llm_failed", error: String(geminiErr) }));
+      return {
+        user_text: cleaned,
+        response:
+          "Eskize m, sèvè Cloud la rankontre yon pwoblèm teknik pou reponn kounye a. Tanpri eseye ankò nan yon ti moman.",
+        tts_text:
+          "Eskize m, sèvè Cloud la rankontre yon pwoblèm teknik pou reponn kounye a. Tanpri eseye ankò nan yon ti moman.",
+        backend: "cloud",
+        badge: "☁️ Cloud",
+        route_reason: "degraded_error",
+        fallback_triggered: true,
+        audio_url: null,
+        audio_base64: null,
+        latency_ms: Date.now() - started,
+      };
+    }
+  }
+
+  const displayText = normalizeDisplay(raw);
+  return {
+    user_text: cleaned,
+    response: displayText,
+    tts_text: stripMarkdownForTTS(displayText),
+    backend: "cloud",
+    badge: "☁️ Cloud",
+    route_reason: routeReason,
+    fallback_triggered: fallbackTriggered,
+    audio_url: null,
+    audio_base64: null,
+    sampling_rate: null,
+    latency_ms: Date.now() - started,
+  };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const { pathname } = url;
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    if (pathname === "/health") {
+      const groqConfigured = Boolean((env.GROQ_API_KEY || "").trim());
+      const geminiConfigured = Boolean((env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim());
+      return json({
+        status: "ok",
+        runtime: "cloudflare-workers",
+        mode: env.CREOLE_MODE || "cloud_first",
+        cloud_available: groqConfigured || geminiConfigured,
+        cloud_status: groqConfigured || geminiConfigured ? "cloud_ready" : "missing_cloud_api_key",
+        groq_configured: groqConfigured,
+        gemini_configured: geminiConfigured,
+        asr_provider: groqConfigured ? "groq" : "browser",
+        asr_active: groqConfigured ? "groq" : "unavailable",
+        models: {
+          asr_cloud: env.ASR_CLOUD_MODEL || "whisper-large-v3",
+          llm_groq: env.LLM_GROQ_MODEL || "openai/gpt-oss-120b",
+          llm_cloud: env.LLM_GEMINI_MODEL || "gemini-3.5-flash-lite",
+        },
+      });
+    }
+
+    if (pathname === "/api/chat" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON body" }, 400);
+      }
+      const result = await runChatTurn(body?.message || "", body?.history || [], env);
+      return json(result);
+    }
+
+    if (pathname === "/api/chat/audio" && request.method === "POST") {
+      try {
+        const form = await request.formData();
+        const audio = form.get("audio");
+        if (!audio || typeof audio === "string") {
+          return json({ error: "Missing 'audio' file field" }, 400);
+        }
+        let history = [];
+        const rawHistory = form.get("history_json");
+        if (typeof rawHistory === "string" && rawHistory.trim()) {
+          try {
+            history = JSON.parse(rawHistory);
+          } catch {}
+        }
+        const transcript = await transcribeWithGroqWhisper(audio, env);
+        const result = await runChatTurn(transcript, history, env);
+        result.asr_backend = "groq";
+        return json(result);
+      } catch (err) {
+        return json({ error: `Audio transcription failed: ${err.message || err}` }, 502);
+      }
+    }
+
+    if (pathname === "/api/tts" && request.method === "POST") {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {}
+      return json({
+        tts_text: stripMarkdownForTTS(body?.text || ""),
+        audio_url: null,
+        audio_base64: null,
+        sampling_rate: null,
+        provider: "browser_tts",
+      });
+    }
+
+    // Serve Studio UI, Embed page, and SDK from Workers Static Assets
+    if (env.ASSETS) {
+      let assetPath = pathname;
+      if (pathname === "/" || pathname === "/studio" || pathname === "/studio/") {
+        assetPath = "/";
+      } else if (pathname === "/embed" || pathname === "/embed/") {
+        assetPath = "/embed";
+      } else if (pathname.startsWith("/studio/assets/")) {
+        assetPath = "/" + pathname.slice("/studio/assets/".length);
+      }
+      const assetUrl = new URL(assetPath, request.url);
+      const assetResp = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: request.method, headers: request.headers }));
+      if (assetResp.ok) {
+        const headers = new Headers(assetResp.headers);
+        headers.set("Access-Control-Allow-Origin", "*");
+        return new Response(assetResp.body, {
+          status: assetResp.status,
+          headers,
+        });
+      }
+    }
+
+    return new Response("Not Found", { status: 404, headers: CORS_HEADERS });
+  },
+};
