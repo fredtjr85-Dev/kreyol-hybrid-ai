@@ -158,11 +158,27 @@ def _expand_numbers(text: str) -> str:
     return re.sub(r"\b\d+\b", _replace, text)
 
 
-def normalize_for_display(text: str) -> str:
-    """Clean up whitespace and unicode normalization while preserving readable text."""
+def strip_thinking_blocks(text: str) -> str:
+    """Remove `<think>...</think>` reasoning traces emitted by Granite 4 / reasoning models."""
     if not text:
         return ""
-    cleaned = unicodedata.normalize("NFC", text)
+    # Remove closed <think>...</think> blocks
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    # If generation truncated mid-thought before </think>, strip the unclosed trace only if other text exists
+    if "<think>" in cleaned.lower():
+        before_think = re.split(r"<think>", cleaned, maxsplit=1, flags=re.IGNORECASE)[0].strip()
+        if before_think:
+            cleaned = before_think
+        else:
+            cleaned = re.sub(r"</?think>", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.strip()
+
+
+def normalize_for_display(text: str) -> str:
+    """Clean up whitespace, reasoning traces, and unicode normalization for display."""
+    if not text:
+        return ""
+    cleaned = unicodedata.normalize("NFC", strip_thinking_blocks(text))
     # Remove invisible control characters except newlines and tabs
     cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
     # Collapse excessive blank lines
@@ -171,8 +187,8 @@ def normalize_for_display(text: str) -> str:
 
 
 def strip_markdown(text: str) -> str:
-    """Remove markdown formatting, code fences, links, and headings for clean speech."""
-    cleaned = unicodedata.normalize("NFC", text or "")
+    """Remove reasoning traces, markdown formatting, code fences, links, and headings for clean speech."""
+    cleaned = unicodedata.normalize("NFC", strip_thinking_blocks(text or ""))
 
     # Replace fenced code blocks with a brief Creole spoken indicator if non-empty
     def _code_block_repl(match: re.Match[str]) -> str:

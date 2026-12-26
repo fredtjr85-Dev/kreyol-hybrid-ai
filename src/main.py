@@ -354,7 +354,12 @@ def create_app(
 
     if mount_gradio:
         demo = build_gradio_interface(pipe)
-        app = gr.mount_gradio_app(app, demo, path="/")
+        app = gr.mount_gradio_app(
+            app,
+            demo,
+            path="/",
+            allowed_paths=[tempfile.gettempdir()],
+        )
 
     return app
 

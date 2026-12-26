@@ -59,3 +59,10 @@ def test_number_to_creole_basics() -> None:
 
 def test_normalize_for_display_collapses_extra_newlines() -> None:
     assert normalize_for_display("  Bonjou\n\n\n\nAyiti  ") == "Bonjou\n\nAyiti"
+
+
+def test_strip_thinking_blocks_for_granite_models() -> None:
+    raw = "<think>Plan a polite Creole greeting.</think> Bonjou! Kijan ou ye jodi a?"
+    assert normalize_for_display(raw) == "Bonjou! Kijan ou ye jodi a?"
+    assert normalize_for_tts(raw) == "Bonjou! Kijan ou ye jodi a?"
+
