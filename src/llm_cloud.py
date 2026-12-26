@@ -141,7 +141,11 @@ class CloudCreoleLLM:
                 messages.append({"role": role, "content": text})
         messages.append({"role": "user", "content": prompt})
 
-        model_id = self.model_name if "llama" in self.model_name or "mixtral" in self.model_name or "gemma" in self.model_name else self.config.models.llm_groq
+        model_id = (
+            self.model_name
+            if any(tok in self.model_name for tok in ("gpt-oss", "qwen", "llama", "mixtral", "gemma"))
+            else self.config.models.llm_groq
+        )
         payload = json.dumps(
             {
                 "model": model_id,

@@ -187,10 +187,7 @@ class GroqWhisperASR:
     """Cloud Whisper ASR client backed by Groq's ultra-fast `/audio/transcriptions` API."""
 
     ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions"
-    DEFAULT_PROMPT = (
-        "Sa se yon anrejistreman an Kreyòl Ayisyen. "
-        "Sèvi ak òtograf ofisyèl IPN: è, ò, à, an, en, on, oun."
-    )
+    DEFAULT_PROMPT = ""
 
     def __init__(
         self,
@@ -228,10 +225,12 @@ class GroqWhisperASR:
         fields = {
             "model": self.model_id,
             "language": language,
-            "prompt": prompt or self.DEFAULT_PROMPT,
             "response_format": "json",
             "temperature": "0",
         }
+        effective_prompt = self.DEFAULT_PROMPT if prompt is None else prompt
+        if effective_prompt.strip():
+            fields["prompt"] = effective_prompt.strip()
         body, content_type = _build_multipart_form(
             fields=fields,
             file_field="file",
