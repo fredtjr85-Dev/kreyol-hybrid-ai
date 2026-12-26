@@ -33,9 +33,11 @@ class CloudCreoleLLM:
         return self.config.models.llm_cloud
 
     def _get_gemini_client(self) -> Any:
-        api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        google_key = (os.getenv("GOOGLE_API_KEY") or "").strip()
+        api_key = google_key if (google_key and not gemini_key.startswith("AIza")) else (gemini_key or google_key)
         if not api_key:
-            raise CloudLLMError("GEMINI_API_KEY is not set.")
+            raise CloudLLMError("GEMINI_API_KEY (or GOOGLE_API_KEY) is not set.")
         if self._gemini_client is None:
             from google import genai  # type: ignore[import-untyped]
 

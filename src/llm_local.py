@@ -119,6 +119,10 @@ class LocalCreoleLLM:
                     f"Failed to load local LLM (GGUF error: {gguf_error}; HF error: {exc})"
                 ) from exc
 
+    def ensure_loaded(self) -> None:
+        """Load the local model into memory once (safe to call repeatedly)."""
+        self._ensure_loaded()
+
     def generate(
         self,
         prompt: str,

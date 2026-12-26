@@ -77,6 +77,11 @@ class KreyolHybridPipeline:
         prompt: str,
         history: list[dict[str, str]] | None,
     ) -> str:
+        # Avoid tripping per-turn inference timeout during one-time model load from disk
+        ensure_loaded = getattr(self.llm_local, "ensure_loaded", None)
+        if callable(ensure_loaded):
+            ensure_loaded()
+
         timeout = float(self.config.routing.timeout_seconds)
         executor = ThreadPoolExecutor(max_workers=1)
         future = executor.submit(

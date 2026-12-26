@@ -35,7 +35,7 @@ def has_cloud_api_key(provider: str = "gemini") -> bool:
     """Return True if the required API key for the configured cloud provider is set."""
     if provider == "openai":
         return bool((os.getenv("OPENAI_API_KEY") or "").strip())
-    return bool((os.getenv("GEMINI_API_KEY") or "").strip())
+    return bool((os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip())
 
 
 def is_network_available(

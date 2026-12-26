@@ -128,6 +128,7 @@ def test_acceptance_2_escalation_dispatches_to_cloud_and_logs(caplog) -> None:
 def test_acceptance_3_graceful_degradation_without_api_key(monkeypatch) -> None:
     """Criterion 3: Unset GEMINI_API_KEY on complex prompt cleanly falls back to Local."""
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     cfg = AppConfig(mode="local_first")
     router = HybridRouter(cfg, network_checker=lambda: True)  # uses real env check
     local_llm = StubLocalLLM(reply="Mwen kapab ede w lokalman san kle API.")
