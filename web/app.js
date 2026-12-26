@@ -170,34 +170,11 @@
     if (state.messages.length === 0) {
       chatStream.innerHTML = `
         <div class="empty-state">
-          <h2>Teste Asistan Kreyòl Ayisyen an</h2>
-          <p>
-            Chak mesaj pase nan routè lokal-an-premye a. Teste konvèsasyon senp lokalman,
-            eskalasyon Cloud, ak sentèz vwa MMS-TTS — oubyen ale nan onglet <strong>Embed &amp; Integrate</strong> pou mete l nan aplikasyon w lan.
-          </p>
-          <div class="starter-grid">
-            <button type="button" class="starter-btn" data-prompt="Bonjou! Kijan ou ye jodi a?">
-              <span class="starter-tag local">Local · Salitasyon</span>
-              <span class="starter-text">Bonjou! Kijan ou ye jodi a?</span>
-            </button>
-            <button type="button" class="starter-btn" data-prompt="Ekri kòd Python pou kalkile fibonachi, epi eksplike l an Kreyòl senp.">
-              <span class="starter-tag cloud">Cloud · Eskalasyon Mo-Kle</span>
-              <span class="starter-text">Ekri kòd Python pou kalkile fibonachi</span>
-            </button>
-            <button type="button" class="starter-btn" data-prompt="Eksplike m ki sa entèlijans atifisyèl ye an Kreyòl Ayisyen senp.">
-              <span class="starter-tag local">Local · Kreyòl IPN</span>
-              <span class="starter-text">Ki sa entèlijans atifisyèl ye?</span>
-            </button>
-            <button type="button" class="starter-btn" data-prompt="Analize avantaj yon sistèm lokal-an-premye pou konfidansyalite done --cloud">
-              <span class="starter-tag cloud">Cloud · Flag --cloud</span>
-              <span class="starter-text">Analize konfidansyalite lokal-an-premye</span>
-            </button>
-          </div>
+          <img src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="64" height="64" style="border-radius:16px;box-shadow:var(--shadow-sm);" />
+          <h2>Wi, m la. Kisa w bezwen?</h2>
+          <p>Pale ak Baz ou.</p>
         </div>
       `;
-      chatStream.querySelectorAll(".starter-btn").forEach((btn) => {
-        btn.addEventListener("click", () => submitText(btn.dataset.prompt));
-      });
       return;
     }
 
@@ -336,7 +313,10 @@
 
     state.busy = true;
     sendBtn.disabled = true;
-    sendBtn.textContent = "Ap reponn...";
+    sendBtn.textContent = "...";
+    if (typeof window.__setBazState === "function") {
+      window.__setBazState("thinking", "Baz ap reflechi...");
+    }
 
     const history = state.messages
       .slice(-9, -1)
@@ -344,7 +324,23 @@
 
     let data;
     try {
-      if (state.isLive && state.apiUrl) {
+      if (/^\s*hey\s+baz[!.?]*\s*$/i.test(cleaned)) {
+        if (typeof window.__setBazState === "function") {
+          window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
+        }
+        data = {
+          user_text: cleaned,
+          response: "Wi, m la. Kisa w bezwen?",
+          tts_text: "Wi, m la. Kisa w bezwen?",
+          backend: "local",
+          badge: "BAZ",
+          route_reason: "wake_word",
+          fallback_triggered: false,
+          audio_url: null,
+          audio_base64: null,
+          latency_ms: 10,
+        };
+      } else if (state.isLive && state.apiUrl) {
         const res = await fetch(`${state.apiUrl}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -386,6 +382,9 @@
       state.busy = false;
       sendBtn.disabled = false;
       sendBtn.textContent = "Voye";
+      if (typeof window.__setBazState === "function") {
+        window.__setBazState("idle", "");
+      }
     }
 
     const fullAudioUrl = SDK.resolveAudioSrc(data, state.apiUrl);
@@ -845,6 +844,56 @@ console.log(data.backend, data.response, data.audio_url);`;
       closeSettingsDrawer();
     }
   });
+
+  // BAZ Logo state controller & Navy/Off-White theme toggle
+  const bazLogo = $("baz-header-logo");
+  const bazStatusBanner = $("baz-status-banner");
+  const bazStatusText = $("baz-status-text");
+  const bazHomeBtn = $("baz-home-btn");
+  const uiThemeSelect = $("ui-theme-select");
+  const themeQuickBtn = $("theme-quick-btn");
+
+  window.__setBazState = function setBazState(mode, statusMsg) {
+    if (bazLogo) bazLogo.setAttribute("data-baz-state", mode || "idle");
+    if (bazStatusBanner && bazStatusText) {
+      if (statusMsg) {
+        bazStatusText.textContent = statusMsg;
+        bazStatusBanner.hidden = false;
+      } else {
+        bazStatusBanner.hidden = true;
+      }
+    }
+  };
+
+  function applyBazTheme(theme) {
+    const val = theme === "light" ? "light" : "navy";
+    document.documentElement.setAttribute("data-theme", val);
+    if (uiThemeSelect) uiThemeSelect.value = val;
+    try { localStorage.setItem("baz_theme", val); } catch (_) {}
+  }
+
+  try {
+    const saved = localStorage.getItem("baz_theme");
+    if (saved === "light" || saved === "navy") applyBazTheme(saved);
+  } catch (_) {}
+
+  if (uiThemeSelect) {
+    uiThemeSelect.addEventListener("change", () => applyBazTheme(uiThemeSelect.value));
+  }
+  if (themeQuickBtn) {
+    themeQuickBtn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") || "navy";
+      applyBazTheme(cur === "navy" ? "light" : "navy");
+    });
+  }
+  if (bazHomeBtn) {
+    bazHomeBtn.addEventListener("click", () => {
+      window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
+      setTimeout(() => {
+        if (!state.busy) window.__setBazState("idle", "");
+      }, 1200);
+    });
+  }
 
   // Boot
   apiUrlInput.value = DEFAULT_ORIGIN;

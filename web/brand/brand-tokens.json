@@ -1,0 +1,14 @@
+{
+  "brand": "BAZ",
+  "trademark": "BAZ MWEN",
+  "wakeWord": "Hey Baz",
+  "tagline": "Pale ak Baz ou.",
+  "colors": {
+    "deepOcean": "#0B4F6C",
+    "navy": "#071826",
+    "offWhite": "#FFF8EE",
+    "haitiRed": "#D21034",
+    "mango": "#F59E0B",
+    "palmGreen": "#1B7A43"
+  }
+}

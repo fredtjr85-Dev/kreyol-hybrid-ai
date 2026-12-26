@@ -1,31 +1,56 @@
 <!DOCTYPE html>
-<html lang="ht">
+<html lang="ht" data-theme="navy">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kreyòl AI</title>
-  <meta name="description" content="Asistan entèlijan an Kreyòl Ayisyen — pwòp, senp, epi fasil pou itilize." />
+  <title>BAZ — Pale ak Baz ou.</title>
+  <meta name="description" content="BAZ — Pale ak Baz ou. Asistan vwa Kreyòl Ayisyen." />
+  <link rel="icon" type="image/png" href="/brand/app-icon/baz_app_icon_navy.png" />
+  <link rel="apple-touch-icon" href="/brand/app-icon/baz_app_icon_navy.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/studio/assets/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Minimal, intuitive top bar -->
+    <!-- Minimal BAZ Header -->
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">KR</div>
-        <div class="brand-text">
-          <h1 class="brand-title">Kreyòl AI</h1>
+      <button id="baz-home-btn" class="brand" type="button" title="Hey Baz — Pale ak Baz ou." aria-label="BAZ">
+        <span class="baz-logo-wrap" aria-hidden="true">
+          <svg id="baz-header-logo" class="baz-svg" data-baz-state="idle" viewBox="0 0 120 120" width="38" height="38" role="img" aria-label="BAZ logo">
+            <!-- Static B shell -->
+            <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
+            <path class="baz-shell" d="M20 34 C20 29 24 25 29 25 H33 V92 L20 105 Z" />
+            <!-- 8 internal multicolor waveform bars (ONLY these animate vertically from center) -->
+            <!-- Top loop (4 bars): red, mango, mango, palm green -->
+            <rect class="baz-bar baz-bar-1" x="40" y="30" width="7" height="22" rx="3.5" fill="#D21034" />
+            <rect class="baz-bar baz-bar-2" x="51" y="25" width="7" height="28" rx="3.5" fill="#F59E0B" />
+            <rect class="baz-bar baz-bar-3" x="62" y="28" width="7" height="22" rx="3.5" fill="#F59E0B" />
+            <rect class="baz-bar baz-bar-4" x="73" y="33" width="6.5" height="12" rx="3.25" fill="#1B7A43" />
+            <!-- Bottom loop (4 bars): palm green, red, mango, palm green -->
+            <rect class="baz-bar baz-bar-5" x="40" y="68" width="6.5" height="18" rx="3.25" fill="#1B7A43" />
+            <rect class="baz-bar baz-bar-6" x="50" y="62" width="7.5" height="32" rx="3.75" fill="#D21034" />
+            <rect class="baz-bar baz-bar-7" x="61.5" y="65" width="7" height="25" rx="3.5" fill="#F59E0B" />
+            <rect class="baz-bar baz-bar-8" x="73" y="69" width="6.5" height="16" rx="3.25" fill="#1B7A43" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">BAZ</span>
           <span id="conn-pill" class="status-pill" data-state="demo" title="Eta koneksyon">
             <span class="status-dot"></span>
-            <span id="conn-label">Ap konekte...</span>
+            <span id="conn-label">Pale ak Baz ou.</span>
           </span>
-        </div>
-      </div>
+        </span>
+      </button>
 
       <div class="topbar-actions">
+        <button id="theme-quick-btn" class="icon-btn" type="button" title="Chanje tèm (Navy / Off-White)" aria-label="Chanje tèm">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+          </svg>
+        </button>
         <button id="clear-chat-btn" class="icon-btn" type="button" title="Nouvo konvèsasyon" aria-label="Nouvo konvèsasyon">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 5v14M5 12h14" />
@@ -41,29 +66,33 @@
       </div>
     </header>
 
-    <!-- Clean, full-focus chat area -->
+    <!-- Clean, voice-first chat area -->
     <main class="chat-main">
       <div id="chat-stream" class="chat-stream" role="log" aria-live="polite"></div>
 
+      <div id="baz-status-banner" class="baz-status-banner" hidden aria-live="polite">
+        <span id="baz-status-text">Baz ap reflechi...</span>
+      </div>
+
       <div class="composer-wrap">
         <form id="chat-form" class="composer-box">
-          <button id="mic-btn" class="icon-square" type="button" title="Pale nan mikwo" aria-label="Pale nan mikwo">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button id="mic-btn" class="icon-square mic-primary" type="button" title="Pale ave m. (Hey Baz)" aria-label="Pale ave m.">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="2" width="6" height="12" rx="3" />
               <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" />
             </svg>
           </button>
 
-          <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Ekri an Kreyòl Ayisyen..."></textarea>
+          <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Pale ave m. oubyen ekri an Kreyòl..."></textarea>
 
-          <button id="send-btn" class="btn-send" type="submit" aria-label="Voye mesaj">
+          <button id="send-btn" class="btn-send" type="submit" aria-label="Voye">
             <span>Voye</span>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
             </svg>
           </button>
         </form>
-        <p class="composer-hint">Peze <strong>Enter</strong> pou voye · Klike <strong>Paramèt</strong> pou opsyon avanse</p>
+        <p class="composer-hint"><strong>Hey Baz</strong> · Pale ak Baz ou.</p>
       </div>
     </main>
   </div>
@@ -71,10 +100,13 @@
   <!-- Backdrop -->
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 
-  <!-- Slide-over Settings & Advanced Sidebar Drawer (hidden by default) -->
-  <aside id="settings-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Paramèt Kreyòl AI" hidden>
+  <!-- Slide-over Settings Drawer (hidden by default) -->
+  <aside id="settings-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Paramèt BAZ" hidden>
     <div class="drawer-header">
-      <h2>Paramèt</h2>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <img src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="28" height="28" style="border-radius:7px;" />
+        <h2>Paramèt</h2>
+      </div>
       <button id="drawer-close-btn" class="icon-btn" type="button" aria-label="Fèmen paramèt">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 6L6 18M6 6l12 12" />
@@ -91,7 +123,14 @@
       <!-- TAB 1: GENERAL / VOICE / ROUTING / INSPECTOR -->
       <section id="view-studio" class="drawer-panel" role="tabpanel" aria-labelledby="tab-studio">
         <div class="group">
-          <h3 class="group-title">Vwa &amp; Odyo</h3>
+          <h3 class="group-title">Vwa &amp; Aparans</h3>
+          <div class="field">
+            <label for="ui-theme-select">Tèm BAZ</label>
+            <select id="ui-theme-select">
+              <option value="navy" selected>Navy (#071826)</option>
+              <option value="light">Off-White (#FFF8EE)</option>
+            </select>
+          </div>
           <div class="toggle-row">
             <span>Aktive repons vwa</span>
             <input id="tts-toggle" type="checkbox" checked />
@@ -101,18 +140,18 @@
             <input id="autoplay-toggle" type="checkbox" />
           </div>
           <div class="voice-test-row">
-            <button id="test-voice-btn" class="btn" type="button">🔊 Teste Vwa</button>
+            <button id="test-voice-btn" class="btn" type="button" aria-label="Teste vwa">🔊</button>
             <span id="voice-status" class="voice-status">Prè</span>
           </div>
           <p class="helper-text">
-            Si w pa tande son sou telefòn oswa navigatè a, verifye volim aparèy la epi asire w koneksyon entènèt la stab.
+            Wake word: <strong>Hey Baz</strong>. Si w pa tande son, verifye volim telefòn nan.
           </p>
           <label class="upload-link">
             <input id="audio-upload-input" type="file" accept="audio/*" hidden />
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
             </svg>
-            <span>Chaje yon fichye odyo (.wav / .mp3)</span>
+            <span>Chaje fichye odyo (.wav / .mp3)</span>
           </label>
         </div>
 
@@ -129,8 +168,8 @@
             <label for="mode-select">Mòd Routaj</label>
             <select id="mode-select">
               <option value="local_first" selected>Otomatik (Lokal + Cloud)</option>
-              <option value="local_only">Lokal sèlman (San entènèt)</option>
-              <option value="cloud_first">Cloud an premye (Pi rapid)</option>
+              <option value="local_only">Lokal sèlman</option>
+              <option value="cloud_first">Cloud an premye</option>
             </select>
           </div>
           <div class="toggle-row">
@@ -142,7 +181,7 @@
         </div>
 
         <div class="group">
-          <h3 class="group-title">Lèt Kreyòl (IPN) &amp; Senaryo Tès</h3>
+          <h3 class="group-title">Lèt Kreyòl (IPN) &amp; Tès Rapid</h3>
           <div class="ipn-keys" aria-label="Aksan Kreyòl IPN">
             <button type="button" class="ipn-btn" data-insert="è">è</button>
             <button type="button" class="ipn-btn" data-insert="ò">ò</button>
@@ -152,17 +191,17 @@
             <button type="button" class="ipn-btn" data-insert=" --cloud">--cloud</button>
           </div>
           <div class="scenario-list">
-            <button type="button" class="btn scenario-btn" data-scenario="greeting">Salitasyon rapid</button>
-            <button type="button" class="btn scenario-btn" data-scenario="code">Egzanp kòd Python</button>
-            <button type="button" class="btn scenario-btn" data-scenario="long">Tèks long (&gt;600 karaktè)</button>
-            <button type="button" class="btn scenario-btn" data-scenario="local_flag">Fòse mòd lokal</button>
+            <button type="button" class="btn scenario-btn" data-scenario="greeting">Salitasyon</button>
+            <button type="button" class="btn scenario-btn" data-scenario="code">Kòd Python</button>
+            <button type="button" class="btn scenario-btn" data-scenario="long">Tèks long</button>
+            <button type="button" class="btn scenario-btn" data-scenario="local_flag">Fòse lokal</button>
           </div>
         </div>
 
         <details class="group details-group">
           <summary class="group-title clickable">Enspektè Teknik (JSON / TTS)</summary>
           <div class="subtabs" role="tablist">
-            <button id="insp-tab-norm" class="subtab" role="tab" aria-selected="true" type="button">TTS Normalizer</button>
+            <button id="insp-tab-norm" class="subtab" role="tab" aria-selected="true" type="button">TTS</button>
             <button id="insp-tab-json" class="subtab" role="tab" aria-selected="false" type="button">JSON</button>
           </div>
           <div id="insp-panel-norm" class="diff-block">
@@ -184,7 +223,7 @@
       <!-- TAB 2: EMBED & INTEGRATE -->
       <section id="view-embed" class="drawer-panel" role="tabpanel" aria-labelledby="tab-embed" hidden>
         <div class="group">
-          <h3 class="group-title">Konfigire Widget Pou Sit Ou</h3>
+          <h3 class="group-title">Konfigire BAZ Pou Sit Ou</h3>
           <div class="field">
             <label for="emb-api-url">API Endpoint URL</label>
             <input id="emb-api-url" type="url" value="https://kreyol-hybrid-ai.fjtrealestate.workers.dev" />
@@ -192,7 +231,7 @@
           <div class="field">
             <label for="emb-position">Mod Afichaj</label>
             <select id="emb-position">
-              <option value="inline" selected>Inline (Anndan yon paj)</option>
+              <option value="inline" selected>Inline</option>
               <option value="bottom-right">Floating (Anba Adwat)</option>
               <option value="bottom-left">Floating (Anba Agòch)</option>
             </select>
@@ -200,8 +239,8 @@
           <div class="field">
             <label for="emb-theme">Tèm</label>
             <select id="emb-theme">
-              <option value="light" selected>Light (Klè)</option>
-              <option value="dark">Dark (Fonse)</option>
+              <option value="dark" selected>Navy (#071826)</option>
+              <option value="light">Off-White (#FFF8EE)</option>
               <option value="auto">Auto</option>
             </select>
           </div>
@@ -214,21 +253,21 @@
             </select>
           </div>
           <div class="field">
-            <label for="emb-title">Tit Asistan an</label>
-            <input id="emb-title" type="text" value="Asistan Kreyòl" />
+            <label for="emb-title">Tit</label>
+            <input id="emb-title" type="text" value="BAZ" />
           </div>
           <div class="field">
             <label for="emb-launcher">Tèks Bouton</label>
-            <input id="emb-launcher" type="text" value="Pale Kreyòl" />
+            <input id="emb-launcher" type="text" value="Hey Baz" />
           </div>
           <div class="field">
-            <label>Koulè Aksan</label>
+            <label>Koulè BAZ</label>
             <div class="swatch-row" id="accent-swatches">
-              <button type="button" class="swatch" data-color="#133B5C" aria-pressed="true" style="background:#133B5C;"></button>
-              <button type="button" class="swatch" data-color="#116B42" aria-pressed="false" style="background:#116B42;"></button>
-              <button type="button" class="swatch" data-color="#C84B31" aria-pressed="false" style="background:#C84B31;"></button>
-              <button type="button" class="swatch" data-color="#1755B8" aria-pressed="false" style="background:#1755B8;"></button>
-              <button type="button" class="swatch" data-color="#222B35" aria-pressed="false" style="background:#222B35;"></button>
+              <button type="button" class="swatch" data-color="#0B4F6C" aria-pressed="true" style="background:#0B4F6C;" title="Deep Ocean"></button>
+              <button type="button" class="swatch" data-color="#071826" aria-pressed="false" style="background:#071826;" title="Navy"></button>
+              <button type="button" class="swatch" data-color="#1B7A43" aria-pressed="false" style="background:#1B7A43;" title="Palm Green"></button>
+              <button type="button" class="swatch" data-color="#F59E0B" aria-pressed="false" style="background:#F59E0B;" title="Mango"></button>
+              <button type="button" class="swatch" data-color="#D21034" aria-pressed="false" style="background:#D21034;" title="Haiti Red"></button>
             </div>
           </div>
           <div class="toggle-row">

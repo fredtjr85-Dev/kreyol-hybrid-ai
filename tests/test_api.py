@@ -105,8 +105,11 @@ def test_studio_embed_sdk_and_cors_routes() -> None:
 
     studio_resp = client.get("/studio")
     assert studio_resp.status_code == 200
-    assert "Kreyòl AI" in studio_resp.text
+    assert "BAZ" in studio_resp.text
+    assert "Pale ak Baz ou." in studio_resp.text
+    assert "MWEN" not in studio_resp.text
     assert "settings-drawer" in studio_resp.text
+    assert studio_resp.text.count("baz-bar ") == 8
 
     css_resp = client.get("/studio/assets/styles.css")
     assert css_resp.status_code == 200
