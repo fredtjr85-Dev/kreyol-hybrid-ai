@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import tempfile
 import uuid
 from collections import OrderedDict
@@ -13,10 +14,11 @@ from typing import Any, Literal
 import gradio as gr
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from src.config import AppConfig, RoutingMode, load_config
+from src.config import PROJECT_ROOT, AppConfig, RoutingMode, load_config
 from src.pipeline import KreyolHybridPipeline, PipelineResult
 
 logging.basicConfig(
@@ -262,8 +264,22 @@ def create_app(
         version="0.1.0",
         description="Local-first Haitian Creole voice & text AI with seamless cloud escalation.",
     )
+    cors_origins_env = os.getenv("KREYOL_CORS_ORIGINS", "*").strip()
+    cors_origins = (
+        ["*"]
+        if cors_origins_env == "*"
+        else [origin.strip() for origin in cors_origins_env.split(",") if origin.strip()]
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.pipeline = pipe
     app.state.audio_registry = audio_registry
+    web_dir = PROJECT_ROOT / "web"
 
     def _serialize_result(result: PipelineResult, include_b64: bool) -> ChatResponse:
         audio_url: str | None = None
@@ -351,6 +367,43 @@ def create_app(
         if path is None:
             raise HTTPException(status_code=404, detail="Audio clip not found or expired.")
         return FileResponse(path=str(path), media_type="audio/wav", filename=f"{audio_id}.wav")
+
+    @app.get("/studio")
+    @app.get("/studio/")
+    def studio_app() -> FileResponse:
+        index_path = web_dir / "index.html"
+        if not index_path.exists():
+            raise HTTPException(status_code=404, detail="Studio UI not found.")
+        return FileResponse(path=str(index_path), media_type="text/html")
+
+    @app.get("/studio/assets/{asset_name}")
+    def studio_assets(asset_name: str) -> FileResponse:
+        allowed_assets = {
+            "styles.css": "text/css",
+            "app.js": "application/javascript",
+        }
+        media_type = allowed_assets.get(asset_name)
+        if media_type is None:
+            raise HTTPException(status_code=404, detail="Asset not found.")
+        asset_path = web_dir / asset_name
+        if not asset_path.exists():
+            raise HTTPException(status_code=404, detail="Asset not found.")
+        return FileResponse(path=str(asset_path), media_type=media_type)
+
+    @app.get("/embed")
+    @app.get("/embed/")
+    def embed_app() -> FileResponse:
+        embed_path = web_dir / "embed.html"
+        if not embed_path.exists():
+            raise HTTPException(status_code=404, detail="Embed UI not found.")
+        return FileResponse(path=str(embed_path), media_type="text/html")
+
+    @app.get("/sdk/kreyol-widget.js")
+    def widget_sdk() -> FileResponse:
+        sdk_path = web_dir / "sdk" / "kreyol-widget.js"
+        if not sdk_path.exists():
+            raise HTTPException(status_code=404, detail="Widget SDK not found.")
+        return FileResponse(path=str(sdk_path), media_type="application/javascript")
 
     if mount_gradio:
         demo = build_gradio_interface(pipe)

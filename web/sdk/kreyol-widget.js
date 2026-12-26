@@ -1,0 +1,813 @@
+/**
+ * Kreyòl Ayisyen Hybrid AI — Zero-Dependency Embeddable Web Component SDK
+ *
+ * Usage:
+ *   <script src="https://your-host/sdk/kreyol-widget.js"></script>
+ *   <kreyol-ai-widget
+ *     api-url="http://localhost:7860"
+ *     mode="local_first"
+ *     theme="light"
+ *     position="bottom-right"
+ *     accent="#133B5C"
+ *     title="Asistan Kreyòl"
+ *     voice="true"
+ *     autoplay="true"
+ *   ></kreyol-ai-widget>
+ *
+ * Programmatic API:
+ *   const el = document.querySelector("kreyol-ai-widget");
+ *   el.open(); el.close(); el.sendMessage("Bonjou!");
+ *   el.addEventListener("kreyol:response", (e) => console.log(e.detail));
+ */
+(function (global) {
+  "use strict";
+
+  const ESCALATION_KEYWORDS = [
+    "chèche sou entènèt",
+    "ekri kòd",
+    "analize",
+    "--cloud",
+  ];
+
+  const IPN_QUICK_KEYS = ["è", "ò", "à", "—"];
+
+  function stripMarkdownForTTS(text) {
+    return String(text || "")
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .replace(/```[\s\S]*?```/g, " Men kòd la anba a. ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[`*_#>~]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function predictRoute(prompt, mode, maxChars = 600) {
+    const raw = (prompt || "").trim();
+    const lowered = raw.toLowerCase();
+    if (/(?:^|\s)--local(?=\s|$)/i.test(raw)) {
+      return { backend: "local", reason: "explicit_local_flag" };
+    }
+    if (mode === "local_only") {
+      return { backend: "local", reason: "mode=local_only" };
+    }
+    if (mode === "cloud_first") {
+      return { backend: "cloud", reason: "mode=cloud_first" };
+    }
+    for (const kw of ESCALATION_KEYWORDS) {
+      if (lowered.includes(kw)) {
+        return { backend: "cloud", reason: `escalation_keyword:${kw}` };
+      }
+    }
+    if (raw.length > maxChars) {
+      return { backend: "cloud", reason: `prompt_length>${maxChars}` };
+    }
+    return { backend: "local", reason: "default_local_first" };
+  }
+
+  /**
+   * Encode Float32 PCM samples into a mono 16-bit RIFF WAV Blob for /api/chat/audio.
+   */
+  function encodeWavBlob(floatSamples, sampleRate) {
+    const buffer = new ArrayBuffer(44 + floatSamples.length * 2);
+    const view = new DataView(buffer);
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + floatSamples.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, floatSamples.length * 2, true);
+
+    let offset = 44;
+    for (let i = 0; i < floatSamples.length; i++) {
+      const s = Math.max(-1, Math.min(1, floatSamples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([view], { type: "audio/wav" });
+  }
+
+  function simulateReply(prompt, mode) {
+    const route = predictRoute(prompt, mode);
+    const lower = prompt.toLowerCase();
+    let response;
+    if (lower.includes("ekri kòd") || lower.includes("python") || lower.includes("fibonachi")) {
+      response =
+        "Men yon kòd Python kout pou kalkile fibonachi:\n\n" +
+        "def fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\n" +
+        "Chak nimewo se sòm de nimewo ki vin anvan l yo.";
+    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye")) {
+      response =
+        "Bonjou! Mwen anfòm anpil, mèsi. Kijan mwen kapab ede w jodi a an Kreyòl Ayisyen?";
+    } else if (lower.includes("istwa") || lower.includes("ayiti")) {
+      response =
+        "Ayiti se premye repiblik nwa endepandan nan mond lan, li pran endepandans li premye janvye 1804 apre yon gwo lit pou libète.";
+    } else {
+      response =
+        route.backend === "cloud"
+          ? "Mèsi pou kesyon konplèks sa a. Sistèm lan voye demann ou an sou Cloud pou ba w yon repons klè, presi, epi natirèl an Kreyòl Ayisyen estanda."
+          : "Mwen byen resevwa mesaj ou a lokalman san entènèt nesesè. Mwen la pou ede w an Kreyòl Ayisyen estanda (òtograf IPN).";
+    }
+    return {
+      user_text: prompt,
+      response,
+      tts_text: stripMarkdownForTTS(response),
+      backend: route.backend,
+      badge: route.backend === "local" ? "🟢 Local" : "☁️ Cloud",
+      route_reason: `${route.reason} (demo)`,
+      fallback_triggered: false,
+      audio_url: null,
+      latency_ms: route.backend === "cloud" ? 840 : 410,
+    };
+  }
+
+  class KreyolAIWidget extends HTMLElement {
+    static get observedAttributes() {
+      return [
+        "api-url",
+        "mode",
+        "theme",
+        "position",
+        "accent",
+        "title",
+        "subtitle",
+        "placeholder",
+        "launcher-label",
+        "voice",
+        "autoplay",
+        "demo-fallback",
+        "open",
+      ];
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._messages = [];
+      this._isOpen = false;
+      this._busy = false;
+      this._recording = false;
+      this._audioCtx = null;
+      this._stream = null;
+      this._processor = null;
+      this._pcmChunks = [];
+      this._sampleRate = 16000;
+      this._rendered = false;
+    }
+
+    connectedCallback() {
+      this._isOpen = this.getAttribute("position") === "inline" || this.hasAttribute("open");
+      this._render();
+      this._syncState();
+      this.dispatchEvent(new CustomEvent("kreyol:ready", { bubbles: true, composed: true }));
+    }
+
+    disconnectedCallback() {
+      this._stopRecording(true);
+    }
+
+    attributeChangedCallback() {
+      if (!this._rendered) return;
+      if (this.getAttribute("position") === "inline") {
+        this._isOpen = true;
+      }
+      this._applyThemeTokens();
+      this._syncState();
+    }
+
+    get apiUrl() {
+      return (this.getAttribute("api-url") || "").replace(/\/+$/, "");
+    }
+    get routingMode() {
+      return this.getAttribute("mode") || "local_first";
+    }
+    get theme() {
+      const t = this.getAttribute("theme") || "light";
+      if (t === "auto") {
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+      }
+      return t;
+    }
+    get position() {
+      return this.getAttribute("position") || "bottom-right";
+    }
+    get accent() {
+      return this.getAttribute("accent") || "#133B5C";
+    }
+    get voiceEnabled() {
+      return this.getAttribute("voice") !== "false";
+    }
+    get autoplayEnabled() {
+      return this.getAttribute("autoplay") !== "false";
+    }
+    get demoFallback() {
+      return this.getAttribute("demo-fallback") !== "false";
+    }
+
+    open() {
+      this._isOpen = true;
+      this._syncState();
+    }
+
+    close() {
+      if (this.position === "inline") return;
+      this._isOpen = false;
+      this._syncState();
+    }
+
+    toggle() {
+      this._isOpen ? this.close() : this.open();
+    }
+
+    clear() {
+      this._messages = [];
+      this._renderMessages();
+    }
+
+    async sendMessage(text) {
+      const cleaned = String(text || "").trim();
+      if (!cleaned || this._busy) return null;
+      this._isOpen = true;
+      this._appendMessage({ role: "user", content: cleaned });
+      this._setBusy(true);
+
+      const historyPayload = this._messages
+        .slice(-9, -1)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      let data = null;
+      try {
+        if (this.apiUrl) {
+          const res = await fetch(`${this.apiUrl}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: cleaned,
+              history: historyPayload,
+              mode: this.routingMode,
+              generate_audio: this.voiceEnabled,
+            }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          data = await res.json();
+        } else if (this.demoFallback) {
+          await new Promise((r) => setTimeout(r, 380));
+          data = simulateReply(cleaned, this.routingMode);
+        } else {
+          throw new Error("No api-url configured");
+        }
+      } catch (err) {
+        if (this.demoFallback) {
+          data = simulateReply(cleaned, this.routingMode);
+          data.route_reason = `${data.route_reason} · offline-sim`;
+        } else {
+          data = {
+            response: `Pa kapab konekte ak sèvè a (${err.message}). Verifye api-url la.`,
+            backend: "local",
+            badge: "🟢 Local",
+            route_reason: "connection_error",
+            audio_url: null,
+            latency_ms: 0,
+          };
+        }
+      } finally {
+        this._setBusy(false);
+      }
+
+      const fullAudioUrl =
+        data.audio_url && this.apiUrl && data.audio_url.startsWith("/")
+          ? `${this.apiUrl}${data.audio_url}`
+          : data.audio_url;
+
+      const assistantMsg = {
+        role: "assistant",
+        content: data.response,
+        backend: data.backend,
+        reason: data.route_reason,
+        latencyMs: data.latency_ms,
+        audioUrl: fullAudioUrl,
+      };
+      this._appendMessage(assistantMsg);
+
+      if (fullAudioUrl && this.autoplayEnabled) {
+        const audioEl = this.shadowRoot.querySelector(".kw-audio:last-of-type");
+        if (audioEl) audioEl.play().catch(() => {});
+      }
+
+      this.dispatchEvent(
+        new CustomEvent("kreyol:response", {
+          bubbles: true,
+          composed: true,
+          detail: data,
+        })
+      );
+      return data;
+    }
+
+    async _sendAudioBlob(wavBlob) {
+      if (this._busy) return;
+      this._setBusy(true);
+      try {
+        if (!this.apiUrl) {
+          throw new Error("Odyo an dirèk mande yon api-url aktif");
+        }
+        const form = new FormData();
+        form.append("file", wavBlob, "recording.wav");
+        form.append("mode", this.routingMode);
+        form.append("generate_audio", String(this.voiceEnabled));
+        const res = await fetch(`${this.apiUrl}/api/chat/audio`, {
+          method: "POST",
+          body: form,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.user_text) {
+          this._appendMessage({ role: "user", content: `🎙 ${data.user_text}` });
+        }
+        const fullAudioUrl =
+          data.audio_url && data.audio_url.startsWith("/")
+            ? `${this.apiUrl}${data.audio_url}`
+            : data.audio_url;
+        this._appendMessage({
+          role: "assistant",
+          content: data.response,
+          backend: data.backend,
+          reason: data.route_reason,
+          latencyMs: data.latency_ms,
+          audioUrl: fullAudioUrl,
+        });
+        this.dispatchEvent(
+          new CustomEvent("kreyol:response", { bubbles: true, composed: true, detail: data })
+        );
+      } catch (err) {
+        this._appendMessage({
+          role: "assistant",
+          content: `Anrejistreman vwa pa t kapab voye: ${err.message}.`,
+          backend: "local",
+          reason: "audio_error",
+          latencyMs: 0,
+        });
+      } finally {
+        this._setBusy(false);
+      }
+    }
+
+    async _toggleRecording() {
+      if (this._recording) {
+        this._stopRecording(false);
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        this._appendMessage({
+          role: "assistant",
+          content: "Navigatè sa a pa sipòte aksè mikwofòn. Ou ka ekri an Kreyòl Ayisyen anba a.",
+          backend: "local",
+          reason: "mic_unavailable",
+          latencyMs: 0,
+        });
+        return;
+      }
+      try {
+        this._stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this._audioCtx = new AudioCtx();
+        this._sampleRate = this._audioCtx.sampleRate || 16000;
+        const source = this._audioCtx.createMediaStreamSource(this._stream);
+        this._processor = this._audioCtx.createScriptProcessor(4096, 1, 1);
+        this._pcmChunks = [];
+        this._processor.onaudioprocess = (e) => {
+          if (!this._recording) return;
+          this._pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        };
+        source.connect(this._processor);
+        this._processor.connect(this._audioCtx.destination);
+        this._recording = true;
+        this._syncState();
+      } catch (err) {
+        this._appendMessage({
+          role: "assistant",
+          content: `Pèmisyon mikwofòn refize: ${err.message}`,
+          backend: "local",
+          reason: "mic_denied",
+          latencyMs: 0,
+        });
+      }
+    }
+
+    _stopRecording(cancelOnly) {
+      if (!this._recording) return;
+      this._recording = false;
+      try {
+        if (this._processor) this._processor.disconnect();
+        if (this._audioCtx) this._audioCtx.close();
+        if (this._stream) this._stream.getTracks().forEach((t) => t.stop());
+      } catch (_) {}
+      this._processor = null;
+      this._audioCtx = null;
+      this._stream = null;
+      this._syncState();
+
+      if (!cancelOnly && this._pcmChunks.length > 0) {
+        const total = this._pcmChunks.reduce((acc, c) => acc + c.length, 0);
+        const merged = new Float32Array(total);
+        let offset = 0;
+        for (const chunk of this._pcmChunks) {
+          merged.set(chunk, offset);
+          offset += chunk.length;
+        }
+        const wavBlob = encodeWavBlob(merged, this._sampleRate);
+        this._sendAudioBlob(wavBlob);
+      }
+      this._pcmChunks = [];
+    }
+
+    _appendMessage(msg) {
+      this._messages.push(msg);
+      this._renderMessages();
+    }
+
+    _setBusy(flag) {
+      this._busy = flag;
+      this._syncState();
+    }
+
+    _applyThemeTokens() {
+      const host = this.shadowRoot.host;
+      const dark = this.theme === "dark";
+      host.style.setProperty("--kw-accent", this.accent);
+      host.style.setProperty("--kw-surface", dark ? "#141A21" : "#FFFFFF");
+      host.style.setProperty("--kw-bg", dark ? "#0E1318" : "#F7F4EE");
+      host.style.setProperty("--kw-border", dark ? "#26313D" : "#E5DFD3");
+      host.style.setProperty("--kw-fg", dark ? "#EFF3F8" : "#151D26");
+      host.style.setProperty("--kw-muted", dark ? "#93A1B1" : "#5B6673");
+      host.style.setProperty("--kw-user-bg", this.accent);
+      host.style.setProperty("--kw-bot-bg", dark ? "#1B232D" : "#FFFFFF");
+      host.style.setProperty("--kw-local-bg", dark ? "#103224" : "#E8F6EE");
+      host.style.setProperty("--kw-local-fg", dark ? "#68DDA5" : "#116B42");
+      host.style.setProperty("--kw-cloud-bg", dark ? "#12294A" : "#E9F1FE");
+      host.style.setProperty("--kw-cloud-fg", dark ? "#88B7FF" : "#1755B8");
+    }
+
+    _syncState() {
+      if (!this._rendered) return;
+      const root = this.shadowRoot;
+      const shell = root.getElementById("kw-shell");
+      const panel = root.getElementById("kw-panel");
+      const launcher = root.getElementById("kw-launcher");
+      const closeBtn = root.getElementById("kw-close");
+      const titleEl = root.getElementById("kw-title");
+      const subEl = root.getElementById("kw-subtitle");
+      const launcherText = root.getElementById("kw-launcher-text");
+      const inputEl = root.getElementById("kw-input");
+      const sendBtn = root.getElementById("kw-send");
+      const micBtn = root.getElementById("kw-mic");
+
+      const pos = this.position;
+      shell.className = `kw-shell kw-pos-${pos}`;
+      const isInline = pos === "inline";
+      panel.hidden = !isInline && !this._isOpen;
+      launcher.hidden = isInline || this._isOpen;
+      closeBtn.hidden = isInline;
+
+      titleEl.textContent = this.getAttribute("title") || "Asistan Kreyòl";
+      subEl.textContent =
+        this.getAttribute("subtitle") ||
+        (this.apiUrl ? `Konekte · ${this.routingMode}` : `Mòd Demo · ${this.routingMode}`);
+      launcherText.textContent = this.getAttribute("launcher-label") || "Pale Kreyòl";
+      inputEl.placeholder =
+        this.getAttribute("placeholder") || "Ekri an Kreyòl Ayisyen...";
+      sendBtn.disabled = this._busy;
+      micBtn.hidden = !this.voiceEnabled;
+      micBtn.classList.toggle("recording", this._recording);
+      micBtn.setAttribute(
+        "aria-label",
+        this._recording ? "Kanpe anrejistreman" : "Pale nan mikwo"
+      );
+      this._updateRouteHint();
+    }
+
+    _updateRouteHint() {
+      const hint = this.shadowRoot.getElementById("kw-route-hint");
+      const input = this.shadowRoot.getElementById("kw-input");
+      if (!hint || !input) return;
+      if (this._busy) {
+        hint.textContent = "Ap reponn...";
+        hint.dataset.target = "busy";
+        return;
+      }
+      const val = input.value.trim();
+      if (!val) {
+        hint.textContent =
+          this.routingMode === "local_only" ? "Lokal sèlman" : "Lokal an premye";
+        hint.dataset.target = "local";
+        return;
+      }
+      const pred = predictRoute(val, this.routingMode);
+      hint.textContent =
+        pred.backend === "cloud" ? `Cloud (${pred.reason})` : `Local (${pred.reason})`;
+      hint.dataset.target = pred.backend;
+    }
+
+    _renderMessages() {
+      const list = this.shadowRoot.getElementById("kw-messages");
+      if (!list) return;
+      if (this._messages.length === 0) {
+        list.innerHTML = `
+          <div class="kw-empty">
+            <p class="kw-empty-title">Bonjou! Kijan mwen kapab ede w?</p>
+            <p class="kw-empty-sub">Poze yon kesyon an Kreyòl Ayisyen oubyen klike yon egzanp anba a.</p>
+            <div class="kw-chips">
+              <button type="button" class="kw-chip" data-q="Bonjou! Kijan ou ye jodi a?">Bonjou! Kijan ou ye?</button>
+              <button type="button" class="kw-chip" data-q="Ekri kòd Python pou fibonachi">Ekri kòd (Cloud)</button>
+            </div>
+          </div>`;
+        list.querySelectorAll(".kw-chip").forEach((btn) => {
+          btn.addEventListener("click", () => this.sendMessage(btn.dataset.q));
+        });
+        return;
+      }
+
+      list.innerHTML = "";
+      for (const m of this._messages) {
+        const row = document.createElement("div");
+        row.className = `kw-msg kw-msg-${m.role}`;
+        if (m.role === "assistant") {
+          const meta = document.createElement("div");
+          meta.className = "kw-meta";
+          const badge = document.createElement("span");
+          badge.className = `kw-badge kw-badge-${m.backend || "local"}`;
+          badge.textContent = m.backend === "cloud" ? "Cloud" : "Local";
+          meta.appendChild(badge);
+          if (m.latencyMs) {
+            const lat = document.createElement("span");
+            lat.className = "kw-lat";
+            lat.textContent = `${Math.round(m.latencyMs)} ms`;
+            meta.appendChild(lat);
+          }
+          row.appendChild(meta);
+        }
+        const body = document.createElement("div");
+        body.className = "kw-bubble";
+        body.textContent = m.content;
+        row.appendChild(body);
+
+        if (m.audioUrl) {
+          const audio = document.createElement("audio");
+          audio.className = "kw-audio";
+          audio.controls = true;
+          audio.src = m.audioUrl;
+          row.appendChild(audio);
+        }
+        list.appendChild(row);
+      }
+      list.scrollTop = list.scrollHeight;
+    }
+
+    _render() {
+      this._applyThemeTokens();
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host {
+            display: block;
+            font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-size: 14px;
+            color: var(--kw-fg);
+            box-sizing: border-box;
+          }
+          *, *::before, *::after { box-sizing: border-box; }
+          .kw-shell.kw-pos-bottom-right {
+            position: fixed; right: 20px; bottom: 20px; z-index: 2147483000;
+          }
+          .kw-shell.kw-pos-bottom-left {
+            position: fixed; left: 20px; bottom: 20px; z-index: 2147483000;
+          }
+          .kw-shell.kw-pos-inline {
+            position: relative; width: 100%; height: 100%;
+          }
+          .kw-launcher {
+            display: inline-flex; align-items: center; gap: 10px;
+            padding: 12px 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14);
+            background: var(--kw-accent); color: #ffffff; cursor: pointer;
+            font: 600 14px/1 inherit; letter-spacing: -0.01em;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+            transition: transform 160ms ease, box-shadow 160ms ease;
+          }
+          .kw-launcher:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28); }
+          .kw-launcher-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: #5CE1A4;
+          }
+          .kw-panel {
+            width: min(390px, calc(100vw - 24px));
+            height: min(560px, calc(100vh - 40px));
+            background: var(--kw-bg); border: 1px solid var(--kw-border);
+            border-radius: 18px; overflow: hidden;
+            display: flex; flex-direction: column;
+            box-shadow: 0 20px 48px rgba(15, 23, 42, 0.2);
+          }
+          .kw-pos-inline .kw-panel {
+            width: 100%; height: 100%; min-height: 460px; box-shadow: none; border-radius: 16px;
+          }
+          .kw-panel[hidden], .kw-launcher[hidden], .kw-icon-btn[hidden] { display: none !important; }
+          .kw-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 14px 16px; background: var(--kw-surface);
+            border-bottom: 1px solid var(--kw-border);
+          }
+          .kw-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+          .kw-crest {
+            width: 32px; height: 32px; border-radius: 10px; background: var(--kw-accent);
+            color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex-shrink: 0;
+          }
+          .kw-title { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; margin: 0; }
+          .kw-subtitle { font-size: 12px; color: var(--kw-muted); margin: 2px 0 0; }
+          .kw-header-actions { display: flex; gap: 4px; }
+          .kw-icon-btn {
+            width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent;
+            background: transparent; color: var(--kw-muted); cursor: pointer;
+            display: grid; place-items: center; transition: background 140ms, color 140ms;
+          }
+          .kw-icon-btn:hover { background: var(--kw-bg); color: var(--kw-fg); }
+          .kw-messages {
+            flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;
+          }
+          .kw-empty {
+            margin: auto; text-align: center; max-width: 280px; padding: 16px 8px;
+          }
+          .kw-empty-title { font-weight: 600; font-size: 15px; margin: 0 0 6px; }
+          .kw-empty-sub { font-size: 12.5px; color: var(--kw-muted); margin: 0 0 14px; line-height: 1.5; }
+          .kw-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+          .kw-chip {
+            border: 1px solid var(--kw-border); background: var(--kw-surface); color: var(--kw-fg);
+            padding: 6px 11px; border-radius: 999px; font-size: 12px; cursor: pointer;
+            transition: border-color 140ms, transform 140ms;
+          }
+          .kw-chip:hover { border-color: var(--kw-accent); transform: translateY(-1px); }
+          .kw-msg { display: flex; flex-direction: column; max-width: 88%; gap: 4px; }
+          .kw-msg-user { align-self: flex-end; align-items: flex-end; }
+          .kw-msg-assistant { align-self: flex-start; align-items: flex-start; }
+          .kw-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--kw-muted); }
+          .kw-badge {
+            padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 11px;
+          }
+          .kw-badge-local { background: var(--kw-local-bg); color: var(--kw-local-fg); }
+          .kw-badge-cloud { background: var(--kw-cloud-bg); color: var(--kw-cloud-fg); }
+          .kw-bubble {
+            padding: 10px 13px; border-radius: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+          }
+          .kw-msg-user .kw-bubble {
+            background: var(--kw-user-bg); color: #fff; border-bottom-right-radius: 4px;
+          }
+          .kw-msg-assistant .kw-bubble {
+            background: var(--kw-bot-bg); color: var(--kw-fg);
+            border: 1px solid var(--kw-border); border-bottom-left-radius: 4px;
+          }
+          .kw-audio { width: 100%; max-width: 260px; height: 34px; margin-top: 2px; }
+          .kw-footer {
+            background: var(--kw-surface); border-top: 1px solid var(--kw-border); padding: 10px 12px 12px;
+          }
+          .kw-ipn-bar {
+            display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px;
+          }
+          .kw-ipn-keys { display: flex; gap: 4px; }
+          .kw-ipn-key {
+            border: 1px solid var(--kw-border); background: var(--kw-bg); color: var(--kw-fg);
+            border-radius: 6px; padding: 2px 7px; font-size: 12px; cursor: pointer;
+          }
+          .kw-ipn-key:hover { border-color: var(--kw-accent); }
+          .kw-route-hint {
+            font-size: 11px; color: var(--kw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+          }
+          .kw-route-hint[data-target="cloud"] { color: var(--kw-cloud-fg); font-weight: 600; }
+          .kw-route-hint[data-target="local"] { color: var(--kw-local-fg); }
+          .kw-form { display: flex; align-items: center; gap: 6px; }
+          .kw-input {
+            flex: 1; min-width: 0; border: 1px solid var(--kw-border); background: var(--kw-bg);
+            color: var(--kw-fg); border-radius: 10px; padding: 9px 11px; font: inherit; outline: none;
+          }
+          .kw-input:focus { border-color: var(--kw-accent); }
+          .kw-mic {
+            width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--kw-border);
+            background: var(--kw-bg); color: var(--kw-fg); cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
+          }
+          .kw-mic.recording { background: #C84B31; color: #fff; border-color: #C84B31; }
+          .kw-send {
+            padding: 0 14px; height: 36px; border-radius: 10px; border: none;
+            background: var(--kw-accent); color: #fff; font: 600 13px/1 inherit; cursor: pointer; flex-shrink: 0;
+          }
+          .kw-send:disabled { opacity: 0.55; cursor: default; }
+        </style>
+        <div id="kw-shell" class="kw-shell">
+          <button id="kw-launcher" class="kw-launcher" type="button" aria-label="Louvri asistan Kreyòl">
+            <span class="kw-launcher-dot"></span>
+            <span id="kw-launcher-text">Pale Kreyòl</span>
+          </button>
+          <section id="kw-panel" class="kw-panel" aria-label="Asistan Kreyòl Ayisyen">
+            <header class="kw-header">
+              <div class="kw-brand">
+                <div class="kw-crest">KR</div>
+                <div>
+                  <h2 id="kw-title" class="kw-title">Asistan Kreyòl</h2>
+                  <p id="kw-subtitle" class="kw-subtitle">Lokal an premye</p>
+                </div>
+              </div>
+              <div class="kw-header-actions">
+                <button id="kw-clear" class="kw-icon-btn" type="button" title="Efase" aria-label="Efase konvèsasyon">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+                </button>
+                <button id="kw-close" class="kw-icon-btn" type="button" title="Fèmen" aria-label="Fèmen">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </header>
+            <div id="kw-messages" class="kw-messages" role="log" aria-live="polite"></div>
+            <footer class="kw-footer">
+              <div class="kw-ipn-bar">
+                <div class="kw-ipn-keys" aria-label="Klav Kreyòl IPN">
+                  ${IPN_QUICK_KEYS.map((ch) => `<button type="button" class="kw-ipn-key" data-char="${ch}">${ch}</button>`).join("")}
+                </div>
+                <span id="kw-route-hint" class="kw-route-hint">Lokal an premye</span>
+              </div>
+              <form id="kw-form" class="kw-form">
+                <button id="kw-mic" class="kw-mic" type="button" title="Pale nan mikwo">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 19v3M8 22h8"/></svg>
+                </button>
+                <input id="kw-input" class="kw-input" type="text" autocomplete="off" />
+                <button id="kw-send" class="kw-send" type="submit">Voye</button>
+              </form>
+            </footer>
+          </section>
+        </div>
+      `;
+
+      const root = this.shadowRoot;
+      root.getElementById("kw-launcher").addEventListener("click", () => this.open());
+      root.getElementById("kw-close").addEventListener("click", () => this.close());
+      root.getElementById("kw-clear").addEventListener("click", () => this.clear());
+      root.getElementById("kw-mic").addEventListener("click", () => this._toggleRecording());
+
+      const input = root.getElementById("kw-input");
+      input.addEventListener("input", () => this._updateRouteHint());
+      root.querySelectorAll(".kw-ipn-key").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ch = btn.dataset.char;
+          const start = input.selectionStart ?? input.value.length;
+          const end = input.selectionEnd ?? input.value.length;
+          input.value = input.value.slice(0, start) + ch + input.value.slice(end);
+          input.focus();
+          input.setSelectionRange(start + ch.length, start + ch.length);
+          this._updateRouteHint();
+        });
+      });
+
+      root.getElementById("kw-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value;
+        input.value = "";
+        this._updateRouteHint();
+        this.sendMessage(text);
+      });
+
+      this._rendered = true;
+      this._renderMessages();
+    }
+  }
+
+  if (!customElements.get("kreyol-ai-widget")) {
+    customElements.define("kreyol-ai-widget", KreyolAIWidget);
+  }
+
+  global.KreyolHybridSDK = {
+    version: "0.1.0",
+    predictRoute,
+    stripMarkdownForTTS,
+    encodeWavBlob,
+    mount(target, options = {}) {
+      const container = typeof target === "string" ? document.querySelector(target) : target;
+      if (!container) throw new Error("KreyolHybridSDK.mount: target container not found");
+      const el = document.createElement("kreyol-ai-widget");
+      el.setAttribute("position", options.position || "inline");
+      if (options.apiUrl) el.setAttribute("api-url", options.apiUrl);
+      if (options.mode) el.setAttribute("mode", options.mode);
+      if (options.theme) el.setAttribute("theme", options.theme);
+      if (options.accent) el.setAttribute("accent", options.accent);
+      if (options.title) el.setAttribute("title", options.title);
+      if (options.subtitle) el.setAttribute("subtitle", options.subtitle);
+      if (options.voice === false) el.setAttribute("voice", "false");
+      if (options.autoplay === false) el.setAttribute("autoplay", "false");
+      container.innerHTML = "";
+      container.appendChild(el);
+      return el;
+    },
+  };
+})(typeof window !== "undefined" ? window : globalThis);

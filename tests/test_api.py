@@ -98,3 +98,33 @@ def test_api_chat_audio_endpoint() -> None:
     assert data["audio_url"]
     if data.get("audio_path"):
         Path(data["audio_path"]).unlink(missing_ok=True)
+
+
+def test_studio_embed_sdk_and_cors_routes() -> None:
+    client = _make_test_client(cloud_ready=True)
+
+    studio_resp = client.get("/studio")
+    assert studio_resp.status_code == 200
+    assert "Kreyòl Hybrid AI" in studio_resp.text
+
+    css_resp = client.get("/studio/assets/styles.css")
+    assert css_resp.status_code == 200
+    assert "text/css" in css_resp.headers["content-type"]
+
+    js_resp = client.get("/studio/assets/app.js")
+    assert js_resp.status_code == 200
+    assert "KreyolHybridSDK" in js_resp.text
+
+    embed_resp = client.get("/embed")
+    assert embed_resp.status_code == 200
+    assert "kreyol-widget.js" in embed_resp.text
+
+    sdk_resp = client.get("/sdk/kreyol-widget.js")
+    assert sdk_resp.status_code == 200
+    assert "kreyol-ai-widget" in sdk_resp.text
+
+    # Verify cross-origin CORS header so external apps can embed and call /api/chat
+    cors_resp = client.get("/health", headers={"Origin": "https://partner-app.example"})
+    assert cors_resp.status_code == 200
+    assert cors_resp.headers.get("access-control-allow-origin") == "*"
+

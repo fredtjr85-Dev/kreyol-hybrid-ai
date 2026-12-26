@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ht">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kreyòl Ayisyen Hybrid AI — Testing & Integration Studio</title>
+  <meta name="description" content="Standalone Haitian Creole voice and text AI testing studio and embeddable widget configurator for integrating Kreyòl Ayisyen support into any app." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/studio/assets/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">KR</div>
+        <div>
+          <h1 class="brand-title">Kreyòl Hybrid AI</h1>
+          <p class="brand-sub">Estidyo Tès &amp; Modil Entegrasyon (Local-First + Cloud)</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Workspace mode">
+        <button id="tab-studio" class="nav-tab" role="tab" aria-selected="true" aria-controls="view-studio" type="button">
+          Testing Studio
+        </button>
+        <button id="tab-embed" class="nav-tab" role="tab" aria-selected="false" aria-controls="view-embed" type="button">
+          Embed &amp; Integrate
+        </button>
+      </nav>
+
+      <div class="conn-bar">
+        <input id="api-url-input" class="conn-input" type="url" aria-label="Backend API URL" placeholder="http://localhost:7860" />
+        <button id="ping-btn" class="btn" type="button">Verifye</button>
+        <span id="conn-pill" class="status-pill" data-state="demo">
+          <span class="status-dot"></span>
+          <span id="conn-label">Ap tcheke...</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- VIEW 1: TESTING STUDIO -->
+    <section id="view-studio" class="view-panel" role="tabpanel" aria-labelledby="tab-studio">
+      <div class="studio-grid">
+        <article class="card chat-card">
+          <div class="chat-header">
+            <div class="chat-header-meta">
+              <span class="section-label">Konvèsasyon Kreyòl Ayisyen</span>
+              <span id="active-models-label" style="font-size:12px;color:var(--fg-secondary);"></span>
+            </div>
+            <button id="clear-chat-btn" class="btn" type="button">Efase</button>
+          </div>
+
+          <div id="chat-stream" class="chat-stream" role="log" aria-live="polite"></div>
+
+          <div class="composer">
+            <div class="composer-toolbar">
+              <div class="ipn-keys" aria-label="Haitian Creole IPN accent buttons">
+                <span class="ipn-label">IPN:</span>
+                <button type="button" class="ipn-btn" data-insert="è">è</button>
+                <button type="button" class="ipn-btn" data-insert="ò">ò</button>
+                <button type="button" class="ipn-btn" data-insert="à">à</button>
+                <button type="button" class="ipn-btn" data-insert="—">—</button>
+                <button type="button" class="ipn-btn" data-insert=" --local">--local</button>
+                <button type="button" class="ipn-btn" data-insert=" --cloud">--cloud</button>
+              </div>
+              <span id="route-preview" class="route-preview" data-target="local">
+                Route: local (default_local_first)
+              </span>
+            </div>
+
+            <form id="chat-form" class="composer-row">
+              <button id="mic-btn" class="icon-square" type="button" title="Anrejistre vwa (Whisper HT)" aria-label="Anrejistre vwa">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="2" width="6" height="12" rx="3" />
+                  <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" />
+                </svg>
+              </button>
+              <label class="icon-square" title="Chaje yon fichye odyo (.wav)" aria-label="Chaje fichye odyo">
+                <input id="audio-upload-input" type="file" accept="audio/*" hidden />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
+                </svg>
+              </label>
+              <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Ekri an Kreyòl Ayisyen... (Enter pou voye, Shift+Enter pou nouvo liy)"></textarea>
+              <button id="send-btn" class="btn btn-primary send-btn" type="submit">Voye</button>
+            </form>
+          </div>
+        </article>
+
+        <aside class="sidebar-stack">
+          <div class="card panel-pad">
+            <h2 class="panel-title">Paramèt Routaj &amp; Vwa</h2>
+            <div class="field">
+              <label for="mode-select">Mòd Routaj</label>
+              <select id="mode-select">
+                <option value="local_first" selected>local_first (Lokal an premye + Cloud eskalasyon)</option>
+                <option value="local_only">local_only (100% Lokal / San entènèt)</option>
+                <option value="cloud_first">cloud_first (Cloud an premye + sekou Lokal)</option>
+              </select>
+            </div>
+            <div class="toggle-row">
+              <span>Jenere Vwa (Local MMS-TTS)</span>
+              <input id="tts-toggle" type="checkbox" checked />
+            </div>
+            <div class="toggle-row">
+              <span>Jwe Odyo Otomatikman</span>
+              <input id="autoplay-toggle" type="checkbox" checked />
+            </div>
+            <div class="toggle-row">
+              <span>Mòd Demo si API pa konekte</span>
+              <input id="demo-fallback-toggle" type="checkbox" checked />
+            </div>
+          </div>
+
+          <div class="card panel-pad">
+            <h2 class="panel-title">Senaryo Tès Rapid</h2>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" class="btn scenario-btn" data-scenario="greeting" style="justify-content:flex-start;">
+                🟢 Salitasyon Lokal (kakugo-3B-hat)
+              </button>
+              <button type="button" class="btn scenario-btn" data-scenario="code" style="justify-content:flex-start;">
+                ☁️ Eskalasyon Mo-Kle ("ekri kòd")
+              </button>
+              <button type="button" class="btn scenario-btn" data-scenario="long" style="justify-content:flex-start;">
+                ☁️ Eskalasyon Longè (&gt;600 karaktè)
+              </button>
+              <button type="button" class="btn scenario-btn" data-scenario="local_flag" style="justify-content:flex-start;">
+                🟢 Fòse Lokal (--local sou kesyon kòd)
+              </button>
+            </div>
+          </div>
+
+          <div class="card panel-pad">
+            <h2 class="panel-title">Enspektè Teknik</h2>
+            <div class="subtabs" role="tablist">
+              <button id="insp-tab-norm" class="subtab" role="tab" aria-selected="true" type="button">TTS Normalizer</button>
+              <button id="insp-tab-json" class="subtab" role="tab" aria-selected="false" type="button">JSON Payload</button>
+            </div>
+            <div id="insp-panel-norm" class="diff-block">
+              <div class="diff-pane">
+                <div class="diff-pane-title">Tèks Afichaj (IPN)</div>
+                <div id="insp-display">Voye yon mesaj pou enspekte sòti a.</div>
+              </div>
+              <div class="diff-pane">
+                <div class="diff-pane-title">Tèks Netwaye pou TTS (San Markdown)</div>
+                <div id="insp-tts">—</div>
+              </div>
+            </div>
+            <div id="insp-panel-json" hidden>
+              <pre id="insp-json" class="code-box">{}</pre>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: EMBED & INTEGRATION STUDIO -->
+    <section id="view-embed" class="view-panel" role="tabpanel" aria-labelledby="tab-embed" hidden>
+      <div class="embed-grid">
+        <aside class="card panel-pad">
+          <h2 class="panel-title">Konfigire Widget la</h2>
+          <div class="field">
+            <label for="emb-api-url">API Endpoint URL</label>
+            <input id="emb-api-url" type="url" value="http://localhost:7860" />
+          </div>
+          <div class="field">
+            <label for="emb-position">Mod Afichaj</label>
+            <select id="emb-position">
+              <option value="inline" selected>Inline (Anndan yon div / paj)</option>
+              <option value="bottom-right">Floating (Kwen Anba Adwat)</option>
+              <option value="bottom-left">Floating (Kwen Anba Agòch)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="emb-theme">Tèm</label>
+            <select id="emb-theme">
+              <option value="light" selected>Light (Klè)</option>
+              <option value="dark">Dark (Fonse)</option>
+              <option value="auto">Auto (Sistèm itilizatè a)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="emb-mode">Mòd Routaj Pa Defo</label>
+            <select id="emb-mode">
+              <option value="local_first" selected>local_first</option>
+              <option value="local_only">local_only</option>
+              <option value="cloud_first">cloud_first</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="emb-title">Tit Asistan an</label>
+            <input id="emb-title" type="text" value="Asistan Kreyòl" />
+          </div>
+          <div class="field">
+            <label for="emb-launcher">Tèks Bouton Floating</label>
+            <input id="emb-launcher" type="text" value="Pale Kreyòl" />
+          </div>
+          <div class="field">
+            <label>Koulè Aksan</label>
+            <div class="swatch-row" id="accent-swatches">
+              <button type="button" class="swatch" data-color="#133B5C" aria-pressed="true" style="background:#133B5C;" title="Haitian Indigo"></button>
+              <button type="button" class="swatch" data-color="#116B42" aria-pressed="false" style="background:#116B42;" title="Palm Emerald"></button>
+              <button type="button" class="swatch" data-color="#C84B31" aria-pressed="false" style="background:#C84B31;" title="Terracotta"></button>
+              <button type="button" class="swatch" data-color="#1755B8" aria-pressed="false" style="background:#1755B8;" title="Cerulean"></button>
+              <button type="button" class="swatch" data-color="#222B35" aria-pressed="false" style="background:#222B35;" title="Slate Ink"></button>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <span>Aktive Vwa (Mikwo + TTS)</span>
+            <input id="emb-voice" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <span>Autoplay Vwa</span>
+            <input id="emb-autoplay" type="checkbox" checked />
+          </div>
+        </aside>
+
+        <div class="sidebar-stack">
+          <div class="card stage-card">
+            <div class="stage-browser-bar">
+              <div class="stage-dots"><span></span><span></span><span></span></div>
+              <span>Apèsi an Dirèk — &lt;kreyol-ai-widget&gt; nan yon aplikasyon ekstèn</span>
+              <span id="stage-mode-badge" style="font-weight:600;">Inline</span>
+            </div>
+            <div class="stage-canvas">
+              <div class="mock-host-page">
+                <h3>Aplikasyon Kliyan (Egzanp Entegrasyon)</h3>
+                <p>
+                  Widget Kreyòl Ayisyen an izole nan Shadow DOM — li pa janm kraze CSS sit ou a,
+                  li sipòte tèks IPN, mikwofòn Whisper HT, ak vwa MMS-TTS. Teste l an dirèk isit la.
+                </p>
+              </div>
+              <div id="embed-preview-mount" class="inline-preview-mount"></div>
+            </div>
+          </div>
+
+          <div class="card panel-pad">
+            <div class="snippet-header">
+              <div class="subtabs" role="tablist" style="margin-bottom:0;border-bottom:none;">
+                <button class="subtab snippet-tab" data-snippet="webcomponent" aria-selected="true" type="button">Web Component</button>
+                <button class="subtab snippet-tab" data-snippet="iframe" aria-selected="false" type="button">iframe Embed</button>
+                <button class="subtab snippet-tab" data-snippet="react" aria-selected="false" type="button">React / Next.js</button>
+                <button class="subtab snippet-tab" data-snippet="rest" aria-selected="false" type="button">REST API</button>
+              </div>
+              <button id="copy-snippet-btn" class="btn btn-primary" type="button">Kopye Kòd</button>
+            </div>
+            <pre id="embed-code-box" class="code-box"></pre>
+            <div id="embed-event-log" class="event-log">Evenman SDK yo ap parèt isit la (`kreyol:ready`, `kreyol:response`)...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/sdk/kreyol-widget.js"></script>
+  <script src="/studio/assets/app.js"></script>
+</body>
+</html>

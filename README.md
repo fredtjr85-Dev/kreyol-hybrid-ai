@@ -63,10 +63,27 @@ cp .env.example .env
 python -m src.main
 ```
 
+- **Standalone Testing & Integration Studio:** `http://localhost:7860/studio`
+- **Iframe Embed Widget:** `http://localhost:7860/embed`
+- **Web Component SDK:** `http://localhost:7860/sdk/kreyol-widget.js`
 - **Gradio Web UI:** `http://localhost:7860/`
 - **Health Check:** `GET http://localhost:7860/health`
 - **Text Chat API:** `POST http://localhost:7860/api/chat`
 - **Audio Chat API:** `POST http://localhost:7860/api/chat/audio`
+
+### Embedding into Any App (Web Component)
+
+```html
+<script src="http://localhost:7860/sdk/kreyol-widget.js"></script>
+<kreyol-ai-widget
+  api-url="http://localhost:7860"
+  mode="local_first"
+  theme="light"
+  position="bottom-right"
+  title="Asistan Kreyòl"
+  voice="true">
+</kreyol-ai-widget>
+```
 
 ### Example API Request
 

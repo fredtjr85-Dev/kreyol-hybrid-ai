@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ht">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kreyòl Ayisyen AI — Embed</title>
+  <meta name="description" content="Embeddable Haitian Creole Hybrid AI chat and voice widget." />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    #mount {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="mount"></div>
+  <script src="/sdk/kreyol-widget.js"></script>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const apiUrl = params.get("api") || window.location.origin;
+      const widget = window.KreyolHybridSDK.mount("#mount", {
+        apiUrl,
+        position: "inline",
+        mode: params.get("mode") || "local_first",
+        theme: params.get("theme") || "light",
+        accent: params.get("accent") || "#133B5C",
+        title: params.get("title") || "Asistan Kreyòl",
+        subtitle: params.get("subtitle") || "",
+        voice: params.get("voice") !== "false",
+        autoplay: params.get("autoplay") !== "false",
+      });
+
+      // Bridge events to parent window for seamless iframe integration
+      widget.addEventListener("kreyol:ready", () => {
+        window.parent.postMessage({ type: "kreyol:ready" }, "*");
+      });
+      widget.addEventListener("kreyol:response", (e) => {
+        window.parent.postMessage({ type: "kreyol:response", payload: e.detail }, "*");
+      });
+      window.addEventListener("message", (e) => {
+        if (!e.data || typeof e.data !== "object") return;
+        if (e.data.type === "kreyol:send" && e.data.message) {
+          widget.sendMessage(e.data.message);
+        } else if (e.data.type === "kreyol:clear") {
+          widget.clear();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
