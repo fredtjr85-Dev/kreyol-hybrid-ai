@@ -128,3 +128,20 @@ def test_studio_embed_sdk_and_cors_routes() -> None:
     assert cors_resp.status_code == 200
     assert cors_resp.headers.get("access-control-allow-origin") == "*"
 
+
+def test_api_tts_endpoint() -> None:
+    client = _make_test_client(cloud_ready=False)
+    resp = client.post(
+        "/api/tts",
+        json={"text": "Bonjou! Mwen anfòm wi, mèsi anpil.", "include_audio_base64": True},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["sampling_rate"] == 16000
+    assert data["audio_url"].startswith("/api/audio/")
+    assert data["audio_base64"]
+    wav_resp = client.get(data["audio_url"])
+    assert wav_resp.status_code == 200
+    assert wav_resp.content[:4] == b"RIFF"
+
+

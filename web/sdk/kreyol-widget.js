@@ -96,26 +96,88 @@
     return new Blob([view], { type: "audio/wav" });
   }
 
+  function pickCreoleVoice() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    return (
+      voices.find((v) => /^ht(-|$)/i.test(v.lang)) ||
+      voices.find((v) => /haiti|kreyol|creole/i.test(v.name)) ||
+      voices.find((v) => /^fr-HT$/i.test(v.lang)) ||
+      voices.find((v) => /^fr(-|$)/i.test(v.lang)) ||
+      voices[0] ||
+      null
+    );
+  }
+
+  function speakCreoleBrowser(text, callbacks = {}) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      if (callbacks.onError) callbacks.onError("Navigatè sa a pa sipòte lekti vwa.");
+      return false;
+    }
+    const clean = stripMarkdownForTTS(text);
+    if (!clean) return false;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      const voice = pickCreoleVoice();
+      if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang;
+      } else {
+        utter.lang = "ht-HT";
+      }
+      utter.rate = 0.94;
+      utter.pitch = 1.0;
+      utter.onstart = () => callbacks.onStart && callbacks.onStart(voice ? voice.name : "Browser TTS");
+      utter.onend = () => callbacks.onEnd && callbacks.onEnd();
+      utter.onerror = (ev) => callbacks.onError && callbacks.onError(ev.error || "tts_error");
+      window.speechSynthesis.speak(utter);
+      return true;
+    } catch (err) {
+      if (callbacks.onError) callbacks.onError(err.message);
+      return false;
+    }
+  }
+
+  function stopBrowserSpeech() {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function resolveAudioSrc(data, apiUrl) {
+    if (data && data.audio_base64) {
+      return `data:audio/wav;base64,${data.audio_base64}`;
+    }
+    if (data && data.audio_url) {
+      return apiUrl && data.audio_url.startsWith("/") ? `${apiUrl}${data.audio_url}` : data.audio_url;
+    }
+    return null;
+  }
+
   function simulateReply(prompt, mode) {
     const route = predictRoute(prompt, mode);
     const lower = prompt.toLowerCase();
     let response;
     if (lower.includes("ekri kòd") || lower.includes("python") || lower.includes("fibonachi")) {
       response =
-        "Men yon kòd Python kout pou kalkile fibonachi:\n\n" +
+        "Pa gen pwoblèm! Men yon ti kòd Python byen senp pou kalkile sekans Fibonachi a:\n\n" +
         "def fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\n" +
-        "Chak nimewo se sòm de nimewo ki vin anvan l yo.";
-    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye")) {
+        "Men kijan sa mache: nou kòmanse ak zewo epi youn, epi nan chak etap nou ajoute de dènye chif yo ansanm pou jwenn sa k vin apre a.";
+    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye") || lower.includes("sak pase")) {
       response =
-        "Bonjou! Mwen anfòm anpil, mèsi. Kijan mwen kapab ede w jodi a an Kreyòl Ayisyen?";
+        "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?";
     } else if (lower.includes("istwa") || lower.includes("ayiti")) {
       response =
-        "Ayiti se premye repiblik nwa endepandan nan mond lan, li pran endepandans li premye janvye 1804 apre yon gwo lit pou libète.";
+        "Ayiti se premye repiblik nwa lib nan lemonn. Zansèt nou yo te goumen ak kouraj pou yo kraze lesklavaj, epi yo te pwoklame endepandans peyi a premye janvye 1804.";
+    } else if (lower.includes("entèlijans atifisyèl") || lower.includes("ai")) {
+      response =
+        "Entèlijans atifisyèl se yon teknoloji ki pèmèt òdinatè aprann nan egzanp, konprann lang moun pale, epi ede w rezoud pwoblèm vit, tankou reponn kesyon oswa ekri tèks an Kreyòl.";
     } else {
       response =
         route.backend === "cloud"
-          ? "Mèsi pou kesyon konplèks sa a. Sistèm lan voye demann ou an sou Cloud pou ba w yon repons klè, presi, epi natirèl an Kreyòl Ayisyen estanda."
-          : "Mwen byen resevwa mesaj ou a lokalman san entènèt nesesè. Mwen la pou ede w an Kreyòl Ayisyen estanda (òtograf IPN).";
+          ? "Bon kesyon wi! M ap voye sa sou Cloud la pou m ka ba w yon esplikasyon pi konplè, byen klè, epi nan bon Kreyòl Ayisyen."
+          : "Mwen tande w byen! M ap reponn ou dirèkteman lokalman — di m egzakteman sa w bezwen konnen pou m ede w pi byen.";
     }
     return {
       user_text: prompt,
@@ -126,6 +188,7 @@
       route_reason: `${route.reason} (demo)`,
       fallback_triggered: false,
       audio_url: null,
+      audio_base64: null,
       latency_ms: route.backend === "cloud" ? 840 : 410,
     };
   }
@@ -257,6 +320,7 @@
               history: historyPayload,
               mode: this.routingMode,
               generate_audio: this.voiceEnabled,
+              include_audio_base64: this.voiceEnabled,
             }),
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -274,10 +338,12 @@
         } else {
           data = {
             response: `Pa kapab konekte ak sèvè a (${err.message}). Verifye api-url la.`,
+            tts_text: `Pa kapab konekte ak sèvè a. Verifye api-url la.`,
             backend: "local",
             badge: "🟢 Local",
             route_reason: "connection_error",
             audio_url: null,
+            audio_base64: null,
             latency_ms: 0,
           };
         }
@@ -285,14 +351,12 @@
         this._setBusy(false);
       }
 
-      const fullAudioUrl =
-        data.audio_url && this.apiUrl && data.audio_url.startsWith("/")
-          ? `${this.apiUrl}${data.audio_url}`
-          : data.audio_url;
+      const fullAudioUrl = resolveAudioSrc(data, this.apiUrl);
 
       const assistantMsg = {
         role: "assistant",
         content: data.response,
+        ttsText: data.tts_text || stripMarkdownForTTS(data.response),
         backend: data.backend,
         reason: data.route_reason,
         latencyMs: data.latency_ms,
@@ -300,9 +364,14 @@
       };
       this._appendMessage(assistantMsg);
 
-      if (fullAudioUrl && this.autoplayEnabled) {
-        const audioEl = this.shadowRoot.querySelector(".kw-audio:last-of-type");
-        if (audioEl) audioEl.play().catch(() => {});
+      if (this.voiceEnabled && this.autoplayEnabled) {
+        if (fullAudioUrl) {
+          const audios = this.shadowRoot.querySelectorAll(".kw-audio");
+          const lastAudio = audios[audios.length - 1];
+          if (lastAudio) lastAudio.play().catch(() => {});
+        } else {
+          speakCreoleBrowser(assistantMsg.ttsText);
+        }
       }
 
       this.dispatchEvent(
@@ -326,6 +395,7 @@
         form.append("file", wavBlob, "recording.wav");
         form.append("mode", this.routingMode);
         form.append("generate_audio", String(this.voiceEnabled));
+        form.append("include_audio_base64", String(this.voiceEnabled));
         const res = await fetch(`${this.apiUrl}/api/chat/audio`, {
           method: "POST",
           body: form,
@@ -335,18 +405,21 @@
         if (data.user_text) {
           this._appendMessage({ role: "user", content: `🎙 ${data.user_text}` });
         }
-        const fullAudioUrl =
-          data.audio_url && data.audio_url.startsWith("/")
-            ? `${this.apiUrl}${data.audio_url}`
-            : data.audio_url;
+        const fullAudioUrl = resolveAudioSrc(data, this.apiUrl);
         this._appendMessage({
           role: "assistant",
           content: data.response,
+          ttsText: data.tts_text || stripMarkdownForTTS(data.response),
           backend: data.backend,
           reason: data.route_reason,
           latencyMs: data.latency_ms,
           audioUrl: fullAudioUrl,
         });
+        if (this.voiceEnabled && this.autoplayEnabled && fullAudioUrl) {
+          const audios = this.shadowRoot.querySelectorAll(".kw-audio");
+          const lastAudio = audios[audios.length - 1];
+          if (lastAudio) lastAudio.play().catch(() => {});
+        }
         this.dispatchEvent(
           new CustomEvent("kreyol:response", { bubbles: true, composed: true, detail: data })
         );
@@ -568,6 +641,33 @@
           audio.controls = true;
           audio.src = m.audioUrl;
           row.appendChild(audio);
+        } else if (m.role === "assistant" && this.voiceEnabled) {
+          const speakBtn = document.createElement("button");
+          speakBtn.type = "button";
+          speakBtn.className = "kw-chip";
+          speakBtn.textContent = "🔊 Koute Vwa";
+          let playing = false;
+          speakBtn.addEventListener("click", () => {
+            if (playing) {
+              stopBrowserSpeech();
+              playing = false;
+              speakBtn.textContent = "🔊 Koute Vwa";
+              return;
+            }
+            playing = true;
+            speakBtn.textContent = "⏹ Kanpe";
+            speakCreoleBrowser(m.ttsText || m.content, {
+              onEnd: () => {
+                playing = false;
+                speakBtn.textContent = "🔊 Koute Vwa";
+              },
+              onError: () => {
+                playing = false;
+                speakBtn.textContent = "🔊 Koute Vwa";
+              },
+            });
+          });
+          row.appendChild(speakBtn);
         }
         list.appendChild(row);
       }
@@ -788,10 +888,13 @@
   }
 
   global.KreyolHybridSDK = {
-    version: "0.1.0",
+    version: "0.2.0",
     predictRoute,
     stripMarkdownForTTS,
     encodeWavBlob,
+    speakCreoleBrowser,
+    stopBrowserSpeech,
+    resolveAudioSrc,
     mount(target, options = {}) {
       const container = typeof target === "string" ? document.querySelector(target) : target;
       if (!container) throw new Error("KreyolHybridSDK.mount: target container not found");

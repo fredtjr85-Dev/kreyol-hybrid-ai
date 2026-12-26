@@ -11,7 +11,7 @@ import threading
 from typing import Any
 
 from src.config import AppConfig
-from src.normalizer import CREOLE_SYSTEM_PROMPT
+from src.normalizer import CREOLE_FEW_SHOT_EXAMPLES, CREOLE_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,9 @@ class LocalCreoleLLM:
                 content = (turn.get("content") or "").strip()
                 if role in ("user", "assistant") and content:
                     messages.append({"role": role, "content": content})
+        else:
+            # Anchor natural spoken Haitian Creole cadence on first turn
+            messages.extend(CREOLE_FEW_SHOT_EXAMPLES)
         messages.append({"role": "user", "content": prompt})
         return messages
 

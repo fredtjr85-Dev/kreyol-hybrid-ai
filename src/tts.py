@@ -12,7 +12,7 @@ import numpy as np
 from scipy.io import wavfile
 
 from src.config import AppConfig
-from src.normalizer import normalize_for_tts
+from src.normalizer import normalize_for_tts, split_tts_sentences
 
 logger = logging.getLogger(__name__)
 
@@ -82,36 +82,55 @@ class LocalCreoleTTS:
             self._model = VitsModel.from_pretrained(self.model_id).to(self._device)
             self._model.eval()
 
+    def _synthesize_chunk(self, mms_text: str) -> np.ndarray:
+        import torch
+
+        torch.manual_seed(self.seed)
+        if self._device == "cuda":
+            torch.cuda.manual_seed_all(self.seed)
+
+        inputs = self._tokenizer(mms_text, return_tensors="pt")
+        inputs = {k: v.to(self._device) for k, v in inputs.items()}
+        with torch.no_grad():
+            output = self._model(**inputs).waveform
+        return output.detach().cpu().float().numpy().squeeze()
+
     def synthesize(self, text: str) -> tuple[Path, int]:
         """Synthesize Haitian Creole text into a normalized int16 WAV temp file.
+
+        Splits multi-sentence responses into clean sentence chunks with natural
+        220 ms pauses so VITS alignment and prosody remain crisp.
 
         Returns:
             A tuple `(wav_path, sampling_rate)`.
         """
-        prepared = normalize_for_tts(text, for_mms_vocab=True)
-        if not prepared:
-            prepared = "bonjou"
+        sentences = split_tts_sentences(text, max_chars=180)
+        mms_chunks = [normalize_for_tts(s, for_mms_vocab=True) for s in sentences]
+        mms_chunks = [c for c in mms_chunks if c]
+        if not mms_chunks:
+            mms_chunks = ["bonjou"]
 
         self._load()
-        import torch
-
-        with self._lock:
-            # Deterministic duration prediction on MMS VITS
-            torch.manual_seed(self.seed)
-            if self._device == "cuda":
-                torch.cuda.manual_seed_all(self.seed)
-
-            inputs = self._tokenizer(prepared, return_tensors="pt")
-            inputs = {k: v.to(self._device) for k, v in inputs.items()}
-            with torch.no_grad():
-                output = self._model(**inputs).waveform
-
-        waveform_np = output.detach().cpu().float().numpy()
-        pcm16 = waveform_to_int16(waveform_np)
         sr = self.sampling_rate
+        pause = np.zeros(int(sr * 0.22), dtype=np.float32)
+
+        segments: list[np.ndarray] = []
+        with self._lock:
+            for idx, chunk in enumerate(mms_chunks):
+                wave = self._synthesize_chunk(chunk)
+                if wave.ndim > 1:
+                    wave = wave.reshape(-1)
+                if wave.size > 0:
+                    segments.append(wave.astype(np.float32))
+                    if idx < len(mms_chunks) - 1:
+                        segments.append(pause)
+
+        combined = np.concatenate(segments) if segments else np.zeros(int(sr * 0.2), dtype=np.float32)
+        pcm16 = waveform_to_int16(combined)
         wav_path = save_wav_tempfile(pcm16, sr)
         logger.info(
-            "Synthesized %d samples (%d Hz) -> %s",
+            "Synthesized %d chunks / %d samples (%d Hz) -> %s",
+            len(mms_chunks),
             pcm16.size,
             sr,
             wav_path,

@@ -66,3 +66,27 @@ def test_strip_thinking_blocks_for_granite_models() -> None:
     assert normalize_for_display(raw) == "Bonjou! Kijan ou ye jodi a?"
     assert normalize_for_tts(raw) == "Bonjou! Kijan ou ye jodi a?"
 
+
+def test_prose_idiom_cleanup_preserves_code_blocks() -> None:
+    raw = (
+        "Bonjour! Merci anpil, c'est très bon, abò dabò.\n"
+        "```python\n# bonjour merci\nprint('bonjour')\n```\n"
+        "Nan kote sa a, nou tcheke zewo oubyen en."
+    )
+    cleaned = normalize_for_display(raw)
+    assert "Bonjou! Mèsi anpil, se trè bon, elatriye." in cleaned
+    assert "nan kòd sa a, nou tcheke zewo oubyen youn." in cleaned.lower()
+    # Code block content remains untouched
+    assert "print('bonjour')" in cleaned
+
+
+def test_split_tts_sentences_chunks_cleanly() -> None:
+    from src.normalizer import split_tts_sentences
+
+    text = "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?"
+    chunks = split_tts_sentences(text, max_chars=80)
+    assert len(chunks) == 4
+    assert chunks[0] == "Bonjou!"
+    assert chunks[-1].endswith("jodi a?")
+
+

@@ -7,7 +7,7 @@ import os
 from typing import Any
 
 from src.config import AppConfig
-from src.normalizer import CREOLE_SYSTEM_PROMPT
+from src.normalizer import CREOLE_FEW_SHOT_EXAMPLES, CREOLE_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -64,16 +64,16 @@ class CloudCreoleLLM:
 
         client = self._get_gemini_client()
         contents: list[Any] = []
-        if history:
-            for turn in history[-8:]:
-                role = turn.get("role", "")
-                text = (turn.get("content") or "").strip()
-                if not text:
-                    continue
-                gemini_role = "model" if role == "assistant" else "user"
-                contents.append(
-                    types.Content(role=gemini_role, parts=[types.Part.from_text(text=text)])
-                )
+        turns = history[-8:] if history else CREOLE_FEW_SHOT_EXAMPLES
+        for turn in turns:
+            role = turn.get("role", "")
+            text = (turn.get("content") or "").strip()
+            if not text:
+                continue
+            gemini_role = "model" if role == "assistant" else "user"
+            contents.append(
+                types.Content(role=gemini_role, parts=[types.Part.from_text(text=text)])
+            )
         contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
 
         response = client.models.generate_content(
@@ -81,9 +81,9 @@ class CloudCreoleLLM:
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=system_prompt,
-                temperature=self.config.generation.temperature,
+                temperature=min(self.config.generation.temperature, 0.65),
                 top_p=self.config.generation.top_p,
-                max_output_tokens=max(self.config.generation.max_new_tokens, 512),
+                max_output_tokens=max(self.config.generation.max_new_tokens, 1024),
             ),
         )
         text = getattr(response, "text", None)
@@ -99,20 +99,20 @@ class CloudCreoleLLM:
     ) -> str:
         client = self._get_openai_client()
         messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-        if history:
-            for turn in history[-8:]:
-                role = turn.get("role", "")
-                text = (turn.get("content") or "").strip()
-                if role in ("user", "assistant") and text:
-                    messages.append({"role": role, "content": text})
+        turns = history[-8:] if history else CREOLE_FEW_SHOT_EXAMPLES
+        for turn in turns:
+            role = turn.get("role", "")
+            text = (turn.get("content") or "").strip()
+            if role in ("user", "assistant") and text:
+                messages.append({"role": role, "content": text})
         messages.append({"role": "user", "content": prompt})
 
         completion = client.chat.completions.create(
             model=self.model_name,
             messages=messages,
-            temperature=self.config.generation.temperature,
+            temperature=min(self.config.generation.temperature, 0.65),
             top_p=self.config.generation.top_p,
-            max_tokens=max(self.config.generation.max_new_tokens, 512),
+            max_tokens=max(self.config.generation.max_new_tokens, 1024),
         )
         content = completion.choices[0].message.content
         if not content:

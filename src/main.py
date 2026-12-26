@@ -58,6 +58,18 @@ class ChatResponse(BaseModel):
     latency_ms: float
 
 
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="Haitian Creole text to synthesize into speech.")
+    include_audio_base64: bool = Field(default=True, description="Include inline base64 WAV payload.")
+
+
+class TTSResponse(BaseModel):
+    tts_text: str
+    audio_url: str
+    sampling_rate: int
+    audio_base64: str | None = None
+
+
 class AudioRegistry:
     """Bounded registry mapping opaque UUIDs to generated WAV temp files."""
 
@@ -367,6 +379,25 @@ def create_app(
         if path is None:
             raise HTTPException(status_code=404, detail="Audio clip not found or expired.")
         return FileResponse(path=str(path), media_type="audio/wav", filename=f"{audio_id}.wav")
+
+    @app.post("/api/tts", response_model=TTSResponse)
+    def api_tts(req: TTSRequest) -> TTSResponse:
+        from src.normalizer import normalize_for_tts
+
+        tts_text = normalize_for_tts(req.text, for_mms_vocab=False) or req.text.strip()
+        wav_path, sr = pipe.tts.synthesize(tts_text)
+        audio_id = audio_registry.register(wav_path)
+        audio_b64 = (
+            base64.b64encode(Path(wav_path).read_bytes()).decode("ascii")
+            if req.include_audio_base64
+            else None
+        )
+        return TTSResponse(
+            tts_text=tts_text,
+            audio_url=f"/api/audio/{audio_id}",
+            sampling_rate=sr,
+            audio_base64=audio_b64,
+        )
 
     @app.get("/studio")
     @app.get("/studio/")

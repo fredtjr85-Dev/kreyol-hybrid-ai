@@ -241,6 +241,71 @@
           audio.src = msg.fullAudioUrl;
           actions.appendChild(audio);
         }
+
+        const speakBtn = document.createElement("button");
+        speakBtn.type = "button";
+        speakBtn.className = "inspect-link";
+        speakBtn.textContent = msg.fullAudioUrl ? "🔊 Rejwe Vwa" : "🔊 Koute Vwa";
+        let playing = false;
+        speakBtn.addEventListener("click", async () => {
+          if (playing) {
+            SDK.stopBrowserSpeech();
+            playing = false;
+            speakBtn.textContent = msg.fullAudioUrl ? "🔊 Rejwe Vwa" : "🔊 Koute Vwa";
+            return;
+          }
+          // If real MMS-TTS audio already exists, play it directly
+          if (msg.fullAudioUrl) {
+            const audioEl = el.querySelector("audio");
+            if (audioEl) {
+              audioEl.currentTime = 0;
+              audioEl.play().catch(() => {});
+              return;
+            }
+          }
+          // If live API is connected, request real MMS-TTS WAV on demand via /api/tts
+          const ttsText = (msg.rawResult && msg.rawResult.tts_text) || SDK.stripMarkdownForTTS(msg.content);
+          if (state.isLive && state.apiUrl) {
+            speakBtn.textContent = "⏳ Ap jenere vwa...";
+            try {
+              const res = await fetch(`${state.apiUrl}/api/tts`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: ttsText, include_audio_base64: true }),
+              });
+              if (res.ok) {
+                const ttsData = await res.json();
+                msg.fullAudioUrl = SDK.resolveAudioSrc(ttsData, state.apiUrl);
+                renderChat();
+                const allAudios = chatStream.querySelectorAll("audio");
+                const latest = allAudios[allAudios.length - 1];
+                if (latest) latest.play().catch(() => {});
+                return;
+              }
+            } catch (_) {}
+          }
+          // Browser Speech Synthesis fallback (instant in demo/offline mode)
+          playing = true;
+          speakBtn.textContent = "⏹ Kanpe";
+          const voiceStatus = $("voice-status");
+          SDK.speakCreoleBrowser(ttsText, {
+            onStart: (name) => {
+              if (voiceStatus) voiceStatus.textContent = `Vwa: ${name}`;
+            },
+            onEnd: () => {
+              playing = false;
+              speakBtn.textContent = "🔊 Koute Vwa";
+              if (voiceStatus) voiceStatus.textContent = "Prè";
+            },
+            onError: () => {
+              playing = false;
+              speakBtn.textContent = "🔊 Koute Vwa";
+              if (voiceStatus) voiceStatus.textContent = "Vwa navigatè pa disponib";
+            },
+          });
+        });
+        actions.appendChild(speakBtn);
+
         if (msg.rawResult) {
           const inspBtn = document.createElement("button");
           inspBtn.type = "button";
@@ -263,17 +328,23 @@
     let response;
     if (lower.includes("ekri kòd") || lower.includes("fibonachi")) {
       response =
-        "Men yon kòd Python kout pou sekans Fibonacci a:\n\n" +
-        "def fibonacci(n):\n    if n <= 1:\n        return n\n    return fibonacci(n - 1) + fibonacci(n - 2)\n\n" +
-        "Chak nouvo nimewo se adisyon de nimewo ki vin anvan l yo.";
-    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye")) {
+        "Pa gen pwoblèm! Men yon ti kòd Python byen senp pou kalkile sekans Fibonachi a:\n\n" +
+        "def fibonacci(n):\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\n" +
+        "Men kijan sa mache: nou kòmanse ak zewo epi youn, epi nan chak etap nou ajoute de dènye chif yo ansanm pou jwenn sa k vin apre a.";
+    } else if (lower.includes("bonjou") || lower.includes("kijan ou ye") || lower.includes("sak pase")) {
       response =
-        "Bonjou! Mwen anfòm anpil, mèsi. Mwen se asistan Kreyòl Ayisyen ou ki travay lokalman an premye.";
+        "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?";
+    } else if (lower.includes("istwa") || lower.includes("ayiti")) {
+      response =
+        "Ayiti se premye repiblik nwa lib nan lemonn. Zansèt nou yo te goumen ak kouraj pou yo kraze lesklavaj, epi yo te pwoklame endepandans peyi a premye janvye 1804.";
+    } else if (lower.includes("entèlijans atifisyèl") || lower.includes("ai")) {
+      response =
+        "Entèlijans atifisyèl se yon teknoloji ki pèmèt òdinatè aprann nan egzanp, konprann lang moun pale, epi ede w rezoud pwoblèm vit, tankou reponn kesyon oswa ekri tèks an Kreyòl.";
     } else {
       response =
         pred.backend === "cloud"
-          ? "Repons sa a pase sou Cloud pou analiz ki pi pwofon an Kreyòl Ayisyen estanda (òtograf IPN)."
-          : "Mwen byen konprann mesaj ou a lokalman! Mwen prè pou ede w an Kreyòl Ayisyen natirèl.";
+          ? "Bon kesyon wi! M ap voye sa sou Cloud la pou m ka ba w yon esplikasyon pi konplè, byen klè, epi nan bon Kreyòl Ayisyen."
+          : "Mwen tande w byen! M ap reponn ou dirèkteman lokalman — di m egzakteman sa w bezwen konnen pou m ede w pi byen.";
     }
     return {
       user_text: prompt,
@@ -284,6 +355,7 @@
       route_reason: `${pred.reason} (demo)`,
       fallback_triggered: false,
       audio_url: null,
+      audio_base64: null,
       latency_ms: pred.backend === "cloud" ? 890 : 380,
     };
   }
@@ -314,6 +386,7 @@
             history,
             mode: modeSelect.value,
             generate_audio: ttsToggle.checked,
+            include_audio_base64: ttsToggle.checked,
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -338,6 +411,7 @@
           route_reason: "connection_error",
           fallback_triggered: true,
           audio_url: null,
+          audio_base64: null,
           latency_ms: 0,
         };
       }
@@ -347,10 +421,7 @@
       sendBtn.textContent = "Voye";
     }
 
-    const fullAudioUrl =
-      data.audio_url && state.apiUrl && data.audio_url.startsWith("/")
-        ? `${state.apiUrl}${data.audio_url}`
-        : data.audio_url;
+    const fullAudioUrl = SDK.resolveAudioSrc(data, state.apiUrl);
 
     state.messages.push({
       role: "assistant",
@@ -364,10 +435,23 @@
     renderChat();
     updateInspector(data);
 
-    if (fullAudioUrl && autoplayToggle.checked) {
-      const audios = chatStream.querySelectorAll("audio");
-      const lastAudio = audios[audios.length - 1];
-      if (lastAudio) lastAudio.play().catch(() => {});
+    if (ttsToggle.checked && autoplayToggle.checked) {
+      const voiceStatus = $("voice-status");
+      if (fullAudioUrl) {
+        if (voiceStatus) voiceStatus.textContent = "Vwa: MMS-TTS (WAV)";
+        const audios = chatStream.querySelectorAll("audio");
+        const lastAudio = audios[audios.length - 1];
+        if (lastAudio) lastAudio.play().catch(() => {});
+      } else if (data.tts_text) {
+        SDK.speakCreoleBrowser(data.tts_text, {
+          onStart: (name) => {
+            if (voiceStatus) voiceStatus.textContent = `Vwa: ${name}`;
+          },
+          onEnd: () => {
+            if (voiceStatus) voiceStatus.textContent = "Prè";
+          },
+        });
+      }
     }
   }
 
@@ -394,6 +478,7 @@
       form.append("file", fileOrBlob, filename || "recording.wav");
       form.append("mode", modeSelect.value);
       form.append("generate_audio", String(ttsToggle.checked));
+      form.append("include_audio_base64", String(ttsToggle.checked));
       const res = await fetch(`${state.apiUrl}/api/chat/audio`, {
         method: "POST",
         body: form,
@@ -403,10 +488,7 @@
       if (data.user_text) {
         state.messages.push({ role: "user", content: `🎙 ${data.user_text}` });
       }
-      const fullAudioUrl =
-        data.audio_url && data.audio_url.startsWith("/")
-          ? `${state.apiUrl}${data.audio_url}`
-          : data.audio_url;
+      const fullAudioUrl = SDK.resolveAudioSrc(data, state.apiUrl);
       state.messages.push({
         role: "assistant",
         content: data.response,
@@ -418,6 +500,11 @@
       });
       renderChat();
       updateInspector(data);
+      if (fullAudioUrl && autoplayToggle.checked) {
+        const audios = chatStream.querySelectorAll("audio");
+        const lastAudio = audios[audios.length - 1];
+        if (lastAudio) lastAudio.play().catch(() => {});
+      }
     } catch (err) {
       state.messages.push({
         role: "assistant",
@@ -509,9 +596,44 @@
   });
 
   $("clear-chat-btn").addEventListener("click", () => {
+    SDK.stopBrowserSpeech();
     state.messages = [];
     renderChat();
   });
+
+  const testVoiceBtn = $("test-voice-btn");
+  if (testVoiceBtn) {
+    testVoiceBtn.addEventListener("click", async () => {
+      const sample = "Bonjou! Mwen anfòm wi, mèsi anpil. Vwa Kreyòl Ayisyen an ap mache byen kounye a.";
+      const voiceStatus = $("voice-status");
+      if (state.isLive && state.apiUrl) {
+        if (voiceStatus) voiceStatus.textContent = "Ap jenere MMS-TTS...";
+        try {
+          const res = await fetch(`${state.apiUrl}/api/tts`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: sample, include_audio_base64: true }),
+          });
+          if (res.ok) {
+            const ttsData = await res.json();
+            const src = SDK.resolveAudioSrc(ttsData, state.apiUrl);
+            if (src) {
+              const audio = new Audio(src);
+              if (voiceStatus) voiceStatus.textContent = "Ap jwe MMS-TTS WAV...";
+              audio.onended = () => { if (voiceStatus) voiceStatus.textContent = "MMS-TTS OK"; };
+              await audio.play();
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+      SDK.speakCreoleBrowser(sample, {
+        onStart: (name) => { if (voiceStatus) voiceStatus.textContent = `Ap li (${name})`; },
+        onEnd: () => { if (voiceStatus) voiceStatus.textContent = "Vwa OK"; },
+        onError: () => { if (voiceStatus) voiceStatus.textContent = "Vwa pa sipòte"; },
+      });
+    });
+  }
 
   // One-click acceptance scenarios
   const SCENARIOS = {

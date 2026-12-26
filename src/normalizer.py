@@ -8,10 +8,47 @@ import unicodedata
 # Canonical system prompt shared across all local and cloud LLM backends
 CREOLE_SYSTEM_PROMPT = (
     "Ou se yon asistan entèlijans atifisyèl ki entèlijan, ki poli, epi ki pale "
-    "Kreyòl Ayisyen estanda (òtograf IPN) trè byen. Toujou reponn an Kreyòl Ayisyen "
-    "natirèl sof si itilizatè a mande yon lòt lang. Rete klè epi presi paske repons "
-    "ou pral transfòme an vwa (TTS). Evite senbòl markdown konplike."
+    "Kreyòl Ayisyen estanda (òtograf IPN) trè byen tankou yon moun ki fèt epi grandi an Ayiti. "
+    "Toujou reponn an Kreyòl Ayisyen natirèl sof si itilizatè a mande yon lòt lang. "
+    "Pale ak yon ton cho, klè, epi natirèl: sèvi ak bon estrikti fraz Kreyòl (ap, te, pral, ta, fèk), "
+    "bon atik defini (la, a, an, nan, lan, yo), ak ekspresyon moun Ayiti pale tout bon "
+    "(pa egzanp: 'Mwen anfòm wi, mèsi', 'Men kijan sa mache', 'Pa gen pwoblèm', 'elatriye'). "
+    "Pa tradui fraz angle oswa franse mo pou mo, pa melanje òtograf franse (ekri 'bonjou', 'mèsi', 'trè', 'se', 'youn'), "
+    "epi pa janm di fraz mekanik tankou 'Mwen se yon modèl AI ki pa gen lavi fizik'. "
+    "Rete klè epi presi paske repons ou pral transfòme an vwa (TTS). Evite senbòl markdown konplike."
 )
+
+# Short native Haitian Creole few-shot turns to anchor natural spoken cadence
+CREOLE_FEW_SHOT_EXAMPLES: list[dict[str, str]] = [
+    {"role": "user", "content": "Bonjou! Kijan ou ye jodi a?"},
+    {
+        "role": "assistant",
+        "content": "Bonjou! Mwen anfòm wi, mèsi anpil. E ou menm, kijan w ye? Ki sa m ka ede w avè l jodi a?",
+    },
+    {"role": "user", "content": "Eksplike m ki sa entèlijans atifisyèl ye an Kreyòl senp."},
+    {
+        "role": "assistant",
+        "content": (
+            "Entèlijans atifisyèl se yon teknoloji ki pèmèt òdinatè aprann nan egzanp, "
+            "konprann lang moun pale, epi ede rezoud pwoblèm vit, tankou reponn kesyon oswa ekri tèks."
+        ),
+    },
+]
+
+# Common French/English leakage & awkward calques fixed in prose (outside code blocks)
+_PROSE_IDIOM_FIXES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bBonjour\b"), "Bonjou"),
+    (re.compile(r"\bbonjour\b"), "bonjou"),
+    (re.compile(r"\bMerci\b"), "Mèsi"),
+    (re.compile(r"\bmerci\b"), "mèsi"),
+    (re.compile(r"\btrès\b", re.IGNORECASE), "trè"),
+    (re.compile(r"\bC'est\b"), "Se"),
+    (re.compile(r"\bc'est\b"), "se"),
+    (re.compile(r"\babò dabò\b", re.IGNORECASE), "elatriye"),
+    (re.compile(r"\bnan kote sa a\b", re.IGNORECASE), "nan kòd sa a"),
+    (re.compile(r"\bpremye nwa libète\b", re.IGNORECASE), "premye repiblik nwa lib"),
+    (re.compile(r"\boubyen en\b", re.IGNORECASE), "oubyen youn"),
+]
 
 # Common abbreviations expanded into spoken Kreyòl Ayisyen for TTS clarity
 _ABBREVIATIONS: list[tuple[re.Pattern[str], str]] = [
@@ -174,16 +211,55 @@ def strip_thinking_blocks(text: str) -> str:
     return cleaned.strip()
 
 
+def _fix_prose_idioms(text: str) -> str:
+    """Fix common French/English orthography leakage in prose while preserving fenced code blocks."""
+    parts = re.split(r"(```[\s\S]*?```)", text)
+    for idx in range(0, len(parts), 2):
+        segment = parts[idx]
+        for pattern, replacement in _PROSE_IDIOM_FIXES:
+            segment = pattern.sub(replacement, segment)
+        parts[idx] = segment
+    return "".join(parts)
+
+
 def normalize_for_display(text: str) -> str:
-    """Clean up whitespace, reasoning traces, and unicode normalization for display."""
+    """Clean up whitespace, reasoning traces, French/English calques, and unicode normalization."""
     if not text:
         return ""
     cleaned = unicodedata.normalize("NFC", strip_thinking_blocks(text))
     # Remove invisible control characters except newlines and tabs
     cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+    cleaned = _fix_prose_idioms(cleaned)
     # Collapse excessive blank lines
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
+
+
+def split_tts_sentences(text: str, max_chars: int = 180) -> list[str]:
+    """Split normalized Haitian Creole text into natural sentence chunks for clear MMS-TTS pacing."""
+    cleaned = normalize_for_tts(text, for_mms_vocab=False)
+    if not cleaned:
+        return []
+    raw_sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    chunks: list[str] = []
+    for sent in raw_sentences:
+        if len(sent) <= max_chars:
+            chunks.append(sent)
+            continue
+        # Split long sentences on natural clause boundaries (commas / semicolons / colons)
+        clauses = [c.strip() for c in re.split(r"(?<=[,;:])\s+", sent) if c.strip()]
+        buf = ""
+        for clause in clauses:
+            candidate = f"{buf} {clause}".strip() if buf else clause
+            if len(candidate) <= max_chars:
+                buf = candidate
+            else:
+                if buf:
+                    chunks.append(buf)
+                buf = clause
+        if buf:
+            chunks.append(buf)
+    return chunks
 
 
 def strip_markdown(text: str) -> str:
