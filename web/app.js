@@ -22,7 +22,7 @@
       apiUrl: DEFAULT_ORIGIN,
       position: "inline",
       theme: "dark",
-      mode: "local_first",
+      mode: "cloud_first",
       title: "BAZ",
       launcherLabel: "Hey Baz",
       accent: "#0B4F6C",
@@ -303,6 +303,54 @@
     return SDK.simulateReply(prompt, modeSelect.value);
   }
 
+  const CACHE_KEY = "baz_reply_cache_v1";
+  const CACHE_MAX = 50;
+
+  function _cacheNormalize(text) {
+    return String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function _cacheLoad() {
+    try {
+      return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function _cacheGet(prompt) {
+    const key = _cacheNormalize(prompt);
+    const entry = _cacheLoad()[key];
+    return entry && entry.response ? { ...entry, route_reason: `${entry.route_reason || "cloud"} · cached` } : null;
+  }
+
+  function _cacheSet(prompt, data) {
+    if (!data || !data.response || data.fallback_triggered) return;
+    const key = _cacheNormalize(prompt);
+    if (!key) return;
+    try {
+      const store = _cacheLoad();
+      delete store[key];
+      store[key] = {
+        user_text: data.user_text,
+        response: data.response,
+        tts_text: data.tts_text,
+        backend: data.backend,
+        badge: data.badge,
+        route_reason: data.route_reason,
+        fallback_triggered: false,
+        audio_url: null,
+        audio_base64: null,
+        latency_ms: 0,
+      };
+      const keys = Object.keys(store);
+      while (keys.length > CACHE_MAX) {
+        delete store[keys.shift()];
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
   async function submitText(text) {
     const cleaned = String(text || "").trim();
     if (!cleaned || state.busy) return;
@@ -337,7 +385,7 @@
           audio_base64: null,
           latency_ms: 10,
         };
-      } else if (state.isLive && state.apiUrl) {
+      } else if (state.isLive && state.apiUrl && modeSelect.value !== "local_only") {
         const res = await fetch(`${state.apiUrl}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -351,15 +399,21 @@
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         data = await res.json();
+        _cacheSet(cleaned, data);
       } else if (demoFallbackToggle.checked) {
-        await new Promise((r) => setTimeout(r, 350));
-        data = simulateTurn(cleaned);
+        const cached = _cacheGet(cleaned);
+        if (cached) {
+          data = cached;
+        } else {
+          await new Promise((r) => setTimeout(r, 250));
+          data = simulateTurn(cleaned);
+        }
       } else {
         throw new Error("Sèvè API pa konekte epi mòd Demo dezaktive");
       }
     } catch (err) {
       if (demoFallbackToggle.checked) {
-        data = simulateTurn(cleaned);
+        data = _cacheGet(cleaned) || simulateTurn(cleaned);
         data.route_reason = `${data.route_reason} · fallback`;
       } else {
         data = {

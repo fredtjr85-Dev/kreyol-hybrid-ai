@@ -83,7 +83,7 @@ class ServerConfig:
 
 @dataclass
 class AppConfig:
-    mode: RoutingMode = "local_first"
+    mode: RoutingMode = "cloud_first"
     models: ModelsConfig = field(default_factory=ModelsConfig)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
     generation: GenerationConfig = field(default_factory=GenerationConfig)
@@ -138,7 +138,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
                 raw = loaded
 
     cfg = AppConfig(
-        mode=raw.get("mode", "local_first"),
+        mode=raw.get("mode", "cloud_first"),
         models=ModelsConfig(**_filter_dataclass_kwargs(ModelsConfig, raw.get("models"))),
         routing=RoutingConfig(**_filter_dataclass_kwargs(RoutingConfig, raw.get("routing"))),
         generation=GenerationConfig(

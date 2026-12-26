@@ -1,4 +1,4 @@
-mode: "local_first" # Options: local_only, local_first, cloud_first
+mode: "cloud_first" # Options: cloud_first, local_first, local_only
 
 models:
   asr_local: "alphaedge-ai/whisper-tiny-hat-16384"
