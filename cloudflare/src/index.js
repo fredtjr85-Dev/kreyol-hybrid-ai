@@ -247,6 +247,7 @@ export default {
     if (pathname === "/health") {
       const groqConfigured = Boolean((env.GROQ_API_KEY || "").trim());
       const geminiConfigured = Boolean((env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim());
+      const ttsSpaceConfigured = Boolean((env.TTS_SPACE_URL || "").trim());
       return json({
         status: "ok",
         runtime: "cloudflare-workers",
@@ -255,6 +256,7 @@ export default {
         cloud_status: groqConfigured || geminiConfigured ? "cloud_ready" : "missing_cloud_api_key",
         groq_configured: groqConfigured,
         gemini_configured: geminiConfigured,
+        server_tts: ttsSpaceConfigured,
         asr_provider: groqConfigured ? "groq" : "browser",
         asr_active: groqConfigured ? "groq" : "unavailable",
         models: {
@@ -279,9 +281,9 @@ export default {
     if (pathname === "/api/chat/audio" && request.method === "POST") {
       try {
         const form = await request.formData();
-        const audio = form.get("audio");
+        const audio = form.get("file") || form.get("audio");
         if (!audio || typeof audio === "string") {
-          return json({ error: "Missing 'audio' file field" }, 400);
+          return json({ error: "Missing 'file' or 'audio' field" }, 400);
         }
         let history = [];
         const rawHistory = form.get("history_json");
@@ -291,6 +293,21 @@ export default {
           } catch {}
         }
         const transcript = await transcribeWithGroqWhisper(audio, env);
+        if (!transcript) {
+          return json({
+            user_text: "",
+            response: "M pa tande w, repete sa.",
+            tts_text: "M pa tande w, repete sa.",
+            backend: "cloud",
+            badge: "BAZ",
+            route_reason: "empty_audio_transcript",
+            fallback_triggered: false,
+            asr_backend: "groq",
+            audio_url: null,
+            audio_base64: null,
+            latency_ms: 0,
+          });
+        }
         const result = await runChatTurn(transcript, history, env);
         result.asr_backend = "groq";
         return json(result);

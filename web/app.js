@@ -21,13 +21,13 @@
     embed: {
       apiUrl: DEFAULT_ORIGIN,
       position: "inline",
-      theme: "light",
+      theme: "dark",
       mode: "local_first",
-      title: "Asistan Kreyòl",
-      launcherLabel: "Pale Kreyòl",
-      accent: "#133B5C",
+      title: "BAZ",
+      launcherLabel: "Hey Baz",
+      accent: "#0B4F6C",
       voice: true,
-      autoplay: true,
+      autoplay: false,
       snippetKind: "webcomponent",
     },
   };
@@ -50,6 +50,24 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
+  function setSendBusy(busy) {
+    state.busy = busy;
+    sendBtn.disabled = busy;
+    const label = sendBtn.querySelector("span");
+    if (label) label.textContent = busy ? "..." : "Voye";
+  }
+
+  function hasServerTTS() {
+    if (!state.isLive || !state.health) return false;
+    if (typeof state.health.server_tts === "boolean") return state.health.server_tts;
+    return Boolean(state.health.models && state.health.models.tts_local);
+  }
+
+  function autoResizeInput() {
+    promptInput.style.height = "auto";
+    promptInput.style.height = `${Math.min(promptInput.scrollHeight, 140)}px`;
+  }
+
   // Top-level view switching
   const tabStudio = $("tab-studio");
   const tabEmbed = $("tab-embed");
@@ -66,7 +84,6 @@
       renderEmbedPreview();
       renderEmbedCode();
     } else {
-      // Remove any floating preview widget when returning to Testing Studio
       const floating = document.getElementById("floating-preview-widget");
       if (floating) floating.remove();
     }
@@ -75,7 +92,7 @@
   tabStudio.addEventListener("click", () => switchView("studio"));
   tabEmbed.addEventListener("click", () => switchView("embed"));
 
-  // Health Check
+  // Health Check (works safely for BOTH Cloudflare Workers and FastAPI backends)
   async function pingServer() {
     state.apiUrl = (apiUrlInput.value || "").trim().replace(/\/+$/, "");
     connLabel.textContent = "Ap konekte...";
@@ -87,18 +104,20 @@
       state.isLive = true;
       state.health = data;
       connPill.dataset.state = "live";
-      connLabel.textContent = data.cloud_available
-        ? "Live · Local + Cloud"
-        : "Live · Local sèlman";
-      if (data.models) {
-        activeModelsLabel.textContent = `Local: ${data.models.llm_local_gguf.split("/").pop()} · Cloud: ${data.models.llm_cloud}`;
-      }
+      connLabel.textContent = "Pale ak Baz ou.";
+      const m = data.models || {};
+      const parts = [];
+      if (m.llm_local_gguf) parts.push(`Local: ${String(m.llm_local_gguf).split("/").pop()}`);
+      if (m.llm_groq) parts.push(`Groq: ${String(m.llm_groq).split("/").pop()}`);
+      else if (m.llm_cloud) parts.push(`Cloud: ${m.llm_cloud}`);
+      if (m.asr_cloud) parts.push(`ASR: ${m.asr_cloud}`);
+      activeModelsLabel.textContent = parts.join(" · ") || "BAZ konekte";
     } catch (_) {
       state.isLive = false;
       state.health = null;
       connPill.dataset.state = "demo";
-      connLabel.textContent = "Mòd Demo (API pa reponn)";
-      activeModelsLabel.textContent = "Similatè lokal pou tès rapid";
+      connLabel.textContent = "Mòd lokal";
+      activeModelsLabel.textContent = "API pa reponn — mòd lokal aktif";
     }
     updateRoutePreview();
   }
@@ -183,26 +202,6 @@
       const el = document.createElement("div");
       el.className = `msg msg-${msg.role}`;
 
-      if (msg.role === "assistant") {
-        const meta = document.createElement("div");
-        meta.className = "msg-meta";
-        const badge = document.createElement("span");
-        badge.className = `backend-badge ${msg.backend}`;
-        badge.textContent = msg.backend === "cloud" ? "☁️ Cloud" : "🟢 Local";
-        meta.appendChild(badge);
-
-        const reason = document.createElement("span");
-        reason.textContent = msg.route_reason || "";
-        meta.appendChild(reason);
-
-        if (typeof msg.latency_ms === "number") {
-          const lat = document.createElement("span");
-          lat.textContent = `· ${Math.round(msg.latency_ms)} ms`;
-          meta.appendChild(lat);
-        }
-        el.appendChild(meta);
-      }
-
       const bubble = document.createElement("div");
       bubble.className = "msg-bubble";
       bubble.textContent = msg.content;
@@ -216,22 +215,27 @@
           audio.className = "msg-audio";
           audio.controls = true;
           audio.src = msg.fullAudioUrl;
+          audio.onplay = () => window.__setBazState && window.__setBazState("speaking", "");
+          audio.onended = () => window.__setBazState && window.__setBazState("idle", "");
+          audio.onpause = () => window.__setBazState && window.__setBazState("idle", "");
           actions.appendChild(audio);
         }
 
         const speakBtn = document.createElement("button");
         speakBtn.type = "button";
-        speakBtn.className = "inspect-link";
-        speakBtn.textContent = msg.fullAudioUrl ? "🔊 Rejwe Vwa" : "🔊 Koute Vwa";
+        speakBtn.className = "speak-btn";
+        speakBtn.setAttribute("aria-label", "Koute");
+        speakBtn.title = "Koute";
+        speakBtn.textContent = "🔊";
         let playing = false;
         speakBtn.addEventListener("click", async () => {
           if (playing) {
             SDK.stopBrowserSpeech();
             playing = false;
-            speakBtn.textContent = msg.fullAudioUrl ? "🔊 Rejwe Vwa" : "🔊 Koute Vwa";
+            speakBtn.textContent = "🔊";
+            if (window.__setBazState) window.__setBazState("idle", "");
             return;
           }
-          // If real MMS-TTS audio already exists, play it directly
           if (msg.fullAudioUrl) {
             const audioEl = el.querySelector("audio");
             if (audioEl) {
@@ -240,10 +244,9 @@
               return;
             }
           }
-          // If live API is connected, request real MMS-TTS WAV on demand via /api/tts
           const ttsText = (msg.rawResult && msg.rawResult.tts_text) || SDK.stripMarkdownForTTS(msg.content);
-          if (state.isLive && state.apiUrl) {
-            speakBtn.textContent = "⏳ Ap jenere vwa...";
+          if (hasServerTTS()) {
+            speakBtn.textContent = "⏳";
             try {
               const res = await fetch(`${state.apiUrl}/api/tts`, {
                 method: "POST",
@@ -252,48 +255,44 @@
               });
               if (res.ok) {
                 const ttsData = await res.json();
-                msg.fullAudioUrl = SDK.resolveAudioSrc(ttsData, state.apiUrl);
-                renderChat();
-                const allAudios = chatStream.querySelectorAll("audio");
-                const latest = allAudios[allAudios.length - 1];
-                if (latest) latest.play().catch(() => {});
-                return;
+                const src = SDK.resolveAudioSrc(ttsData, state.apiUrl);
+                if (src) {
+                  msg.fullAudioUrl = src;
+                  renderChat();
+                  const allAudios = chatStream.querySelectorAll("audio");
+                  const latest = allAudios[allAudios.length - 1];
+                  if (latest) latest.play().catch(() => {});
+                  return;
+                }
               }
             } catch (_) {}
           }
-          // Browser Speech Synthesis fallback (instant in demo/offline mode)
           playing = true;
-          speakBtn.textContent = "⏹ Kanpe";
+          speakBtn.textContent = "⏹";
           const voiceStatus = $("voice-status");
           SDK.speakCreoleBrowser(ttsText, {
-            apiUrl: state.isLive ? state.apiUrl : null,
-            fallbackAudioSrc: msg.audioUrl || null,
+            apiUrl: hasServerTTS() ? state.apiUrl : null,
+            fallbackAudioSrc: msg.fullAudioUrl || null,
             onStart: (name) => {
+              if (window.__setBazState) window.__setBazState("speaking", "");
               if (voiceStatus) voiceStatus.textContent = `Vwa: ${name}`;
             },
             onEnd: () => {
               playing = false;
-              speakBtn.textContent = "🔊 Koute Vwa";
+              speakBtn.textContent = "🔊";
+              if (window.__setBazState) window.__setBazState("idle", "");
               if (voiceStatus) voiceStatus.textContent = "Prè";
             },
             onError: (err) => {
               playing = false;
-              speakBtn.textContent = "🔊 Koute Vwa";
-              if (voiceStatus) voiceStatus.textContent = `Vwa pa disponib (${err || "erè"})`;
+              speakBtn.textContent = "🔊";
+              if (window.__setBazState) window.__setBazState("idle", "");
+              if (voiceStatus) voiceStatus.textContent = `Pa gen vwa (${err || "erè"})`;
             },
           });
         });
         actions.appendChild(speakBtn);
-
-        if (msg.rawResult) {
-          const inspBtn = document.createElement("button");
-          inspBtn.type = "button";
-          inspBtn.className = "inspect-link";
-          inspBtn.textContent = "Enspekte JSON / TTS";
-          inspBtn.addEventListener("click", () => updateInspector(msg.rawResult));
-          actions.appendChild(inspBtn);
-        }
-        if (actions.childElementCount > 0) el.appendChild(actions);
+        el.appendChild(actions);
       }
       chatStream.appendChild(el);
     });
@@ -311,9 +310,7 @@
     state.messages.push({ role: "user", content: cleaned });
     renderChat();
 
-    state.busy = true;
-    sendBtn.disabled = true;
-    sendBtn.textContent = "...";
+    setSendBusy(true);
     if (typeof window.__setBazState === "function") {
       window.__setBazState("thinking", "Baz ap reflechi...");
     }
@@ -379,9 +376,7 @@
         };
       }
     } finally {
-      state.busy = false;
-      sendBtn.disabled = false;
-      sendBtn.textContent = "Voye";
+      setSendBusy(false);
       if (typeof window.__setBazState === "function") {
         window.__setBazState("idle", "");
       }
@@ -481,10 +476,56 @@
       });
       renderChat();
     } finally {
-      state.busy = false;
-      sendBtn.disabled = false;
-      sendBtn.textContent = "Voye";
+      setSendBusy(false);
+      if (window.__setBazState) window.__setBazState("idle", "");
     }
+  }
+
+  // Real amplitude-reactive bar loop for the 8 internal BAZ bars
+  let _meterRaf = null;
+  let _analyser = null;
+
+  function _stopMicMeter() {
+    if (_meterRaf) {
+      cancelAnimationFrame(_meterRaf);
+      _meterRaf = null;
+    }
+    _analyser = null;
+    const logo = $("baz-header-logo");
+    if (logo) {
+      logo.removeAttribute("data-baz-driven");
+      logo.querySelectorAll(".baz-bar").forEach((bar) => {
+        bar.style.transform = "";
+      });
+    }
+  }
+
+  function _startMicMeter(audioCtx, source) {
+    try {
+      const logo = $("baz-header-logo");
+      if (!logo) return;
+      _analyser = audioCtx.createAnalyser();
+      _analyser.fftSize = 64;
+      source.connect(_analyser);
+      const bins = new Uint8Array(_analyser.frequencyBinCount);
+      const bars = Array.from(logo.querySelectorAll(".baz-bar"));
+      logo.setAttribute("data-baz-driven", "true");
+
+      const tick = () => {
+        if (!state.recording || !_analyser) {
+          _stopMicMeter();
+          return;
+        }
+        _analyser.getByteFrequencyData(bins);
+        for (let i = 0; i < bars.length; i++) {
+          const val = bins[(i * 2) % bins.length] / 255;
+          const scale = 0.48 + Math.min(1.05, val * 1.35);
+          bars[i].style.transform = `scaleY(${scale.toFixed(2)})`;
+        }
+        _meterRaf = requestAnimationFrame(tick);
+      };
+      _meterRaf = requestAnimationFrame(tick);
+    } catch (_) {}
   }
 
   // Microphone recording (WAV PCM)
@@ -492,6 +533,7 @@
     if (state.recording) {
       state.recording = false;
       micBtn.classList.remove("recording");
+      _stopMicMeter();
       try {
         if (state.processor) state.processor.disconnect();
         if (state.audioCtx) state.audioCtx.close();
@@ -506,7 +548,11 @@
           offset += chunk.length;
         }
         const wav = SDK.encodeWavBlob(merged, state.sampleRate);
+        if (window.__setBazState) window.__setBazState("thinking", "Baz ap reflechi...");
         await submitAudioFile(wav, "mic.wav");
+      } else {
+        if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
+        setTimeout(() => { if (!state.busy && !state.recording && window.__setBazState) window.__setBazState("idle", ""); }, 2200);
       }
       state.pcmChunks = [];
       return;
@@ -532,8 +578,11 @@
       state.processor.connect(state.audioCtx.destination);
       state.recording = true;
       micBtn.classList.add("recording");
-    } catch (err) {
-      alert(`Pa kapab jwenn aksè mikwofòn: ${err.message}`);
+      if (window.__setBazState) window.__setBazState("listening", "Pale ave m.");
+      _startMicMeter(state.audioCtx, source);
+    } catch (_) {
+      if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
+      setTimeout(() => { if (!state.busy && !state.recording && window.__setBazState) window.__setBazState("idle", ""); }, 2200);
     }
   }
 
@@ -550,9 +599,12 @@
     e.preventDefault();
     const val = promptInput.value;
     promptInput.value = "";
+    autoResizeInput();
     updateRoutePreview();
     submitText(val);
   });
+
+  promptInput.addEventListener("input", autoResizeInput);
 
   promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
