@@ -1,0 +1,43 @@
+mode: "local_first" # Options: local_only, local_first, cloud_first
+
+models:
+  asr_local: "alphaedge-ai/whisper-tiny-hat-16384"
+  asr_primary: "rish-madan/whisper-large-v3-turbo"
+  llm_local_gguf: "Deemug/kakugo-3B-hat-GGUF"
+  llm_local_gguf_file: "kakugo-3B-hat-Q4_K_M.gguf"
+  llm_local_hf: "ptrdvn/kakugo-3B-hat"
+  llm_cloud: "gemini-2.5-flash"
+  llm_cloud_provider: "gemini" # Options: gemini, openai
+  mt_orthography_gguf: "Atomic-Germ/Hy-MT3-1.8B-i1-GGUF"
+  tts_local: "facebook/mms-tts-hat"
+  tts_primary: "multilingual-tts/F5-TTS-OpenBible-Haitian-Creole"
+
+routing:
+  max_local_prompt_chars: 600
+  cloud_escalation_keywords:
+    - "chèche sou entènèt"
+    - "ekri kòd"
+    - "analize"
+    - "--cloud"
+  timeout_seconds: 15
+  network_check_host: "generativelanguage.googleapis.com"
+  network_check_port: 443
+  network_check_timeout: 2.0
+
+generation:
+  max_new_tokens: 256
+  temperature: 0.7
+  top_p: 0.9
+  repeat_penalty: 1.05
+  n_ctx: 4096
+  n_threads: 4
+  n_gpu_layers: 0
+  prefer_gguf: true
+
+tts:
+  seed: 42
+  enabled: true
+
+server:
+  host: "0.0.0.0"
+  port: 7860

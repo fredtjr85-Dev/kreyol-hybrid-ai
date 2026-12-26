@@ -1,0 +1,136 @@
+"""Cloud LLM fallback wrapper supporting Google Gemini (`google-genai`) and OpenAI."""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
+from src.config import AppConfig
+from src.normalizer import CREOLE_SYSTEM_PROMPT
+
+logger = logging.getLogger(__name__)
+
+
+class CloudLLMError(RuntimeError):
+    """Raised when cloud LLM inference fails or credentials are missing."""
+
+
+class CloudCreoleLLM:
+    """Cloud escalation backend sharing the canonical Haitian Creole system prompt."""
+
+    def __init__(self, config: AppConfig) -> None:
+        self.config = config
+        self._gemini_client: Any = None
+        self._openai_client: Any = None
+
+    @property
+    def provider(self) -> str:
+        return self.config.models.llm_cloud_provider
+
+    @property
+    def model_name(self) -> str:
+        return self.config.models.llm_cloud
+
+    def _get_gemini_client(self) -> Any:
+        api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        if not api_key:
+            raise CloudLLMError("GEMINI_API_KEY is not set.")
+        if self._gemini_client is None:
+            from google import genai  # type: ignore[import-untyped]
+
+            self._gemini_client = genai.Client(api_key=api_key)
+        return self._gemini_client
+
+    def _get_openai_client(self) -> Any:
+        api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+        if not api_key:
+            raise CloudLLMError("OPENAI_API_KEY is not set.")
+        if self._openai_client is None:
+            from openai import OpenAI  # type: ignore[import-untyped]
+
+            self._openai_client = OpenAI(api_key=api_key)
+        return self._openai_client
+
+    def _generate_gemini(
+        self,
+        prompt: str,
+        history: list[dict[str, str]] | None,
+        system_prompt: str,
+    ) -> str:
+        from google.genai import types  # type: ignore[import-untyped]
+
+        client = self._get_gemini_client()
+        contents: list[Any] = []
+        if history:
+            for turn in history[-8:]:
+                role = turn.get("role", "")
+                text = (turn.get("content") or "").strip()
+                if not text:
+                    continue
+                gemini_role = "model" if role == "assistant" else "user"
+                contents.append(
+                    types.Content(role=gemini_role, parts=[types.Part.from_text(text=text)])
+                )
+        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=prompt)]))
+
+        response = client.models.generate_content(
+            model=self.model_name,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=self.config.generation.temperature,
+                top_p=self.config.generation.top_p,
+                max_output_tokens=max(self.config.generation.max_new_tokens, 512),
+            ),
+        )
+        text = getattr(response, "text", None)
+        if not text:
+            raise CloudLLMError("Gemini returned an empty response.")
+        return text.strip()
+
+    def _generate_openai(
+        self,
+        prompt: str,
+        history: list[dict[str, str]] | None,
+        system_prompt: str,
+    ) -> str:
+        client = self._get_openai_client()
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        if history:
+            for turn in history[-8:]:
+                role = turn.get("role", "")
+                text = (turn.get("content") or "").strip()
+                if role in ("user", "assistant") and text:
+                    messages.append({"role": role, "content": text})
+        messages.append({"role": "user", "content": prompt})
+
+        completion = client.chat.completions.create(
+            model=self.model_name,
+            messages=messages,
+            temperature=self.config.generation.temperature,
+            top_p=self.config.generation.top_p,
+            max_tokens=max(self.config.generation.max_new_tokens, 512),
+        )
+        content = completion.choices[0].message.content
+        if not content:
+            raise CloudLLMError("OpenAI returned an empty response.")
+        return content.strip()
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        history: list[dict[str, str]] | None = None,
+        system_prompt: str = CREOLE_SYSTEM_PROMPT,
+    ) -> str:
+        """Generate a Haitian Creole response from the configured cloud provider."""
+        logger.info("Dispatching prompt to cloud provider=%s model=%s", self.provider, self.model_name)
+        try:
+            if self.provider == "openai":
+                return self._generate_openai(prompt, history, system_prompt)
+            return self._generate_gemini(prompt, history, system_prompt)
+        except CloudLLMError:
+            raise
+        except Exception as exc:
+            raise CloudLLMError(f"Cloud LLM request failed ({self.provider}): {exc}") from exc
