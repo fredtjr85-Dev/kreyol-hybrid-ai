@@ -304,8 +304,25 @@ export default {
       try {
         body = await request.json();
       } catch {}
+      const text = String(body?.text || "").trim();
+      const ttsBase = String(env.TTS_SPACE_URL || "").replace(/\/+$/, "");
+      if (ttsBase && text) {
+        try {
+          const upstream = await fetch(`${ttsBase}/api/tts`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, include_audio_base64: true }),
+          });
+          if (upstream.ok) {
+            const data = await upstream.json();
+            return json(data);
+          }
+        } catch (err) {
+          console.log(JSON.stringify({ event: "hf_tts_proxy_error", error: String(err) }));
+        }
+      }
       return json({
-        tts_text: stripMarkdownForTTS(body?.text || ""),
+        tts_text: stripMarkdownForTTS(text),
         audio_url: null,
         audio_base64: null,
         sampling_rate: null,
