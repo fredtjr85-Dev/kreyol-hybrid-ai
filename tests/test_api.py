@@ -105,7 +105,8 @@ def test_studio_embed_sdk_and_cors_routes() -> None:
 
     studio_resp = client.get("/studio")
     assert studio_resp.status_code == 200
-    assert "Kreyòl Hybrid AI" in studio_resp.text
+    assert "Kreyòl AI" in studio_resp.text
+    assert "settings-drawer" in studio_resp.text
 
     css_resp = client.get("/studio/assets/styles.css")
     assert css_resp.status_code == 200

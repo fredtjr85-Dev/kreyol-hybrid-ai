@@ -570,34 +570,19 @@
 
   const testVoiceBtn = $("test-voice-btn");
   if (testVoiceBtn) {
-    testVoiceBtn.addEventListener("click", async () => {
+    testVoiceBtn.addEventListener("click", () => {
       const sample = "Bonjou! Mwen anfòm wi, mèsi anpil. Vwa Kreyòl Ayisyen an ap mache byen kounye a.";
       const voiceStatus = $("voice-status");
-      if (state.isLive && state.apiUrl) {
-        if (voiceStatus) voiceStatus.textContent = "Ap jenere MMS-TTS...";
-        try {
-          const res = await fetch(`${state.apiUrl}/api/tts`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: sample, include_audio_base64: true }),
-          });
-          if (res.ok) {
-            const ttsData = await res.json();
-            const src = SDK.resolveAudioSrc(ttsData, state.apiUrl);
-            if (src) {
-              const audio = new Audio(src);
-              if (voiceStatus) voiceStatus.textContent = "Ap jwe MMS-TTS WAV...";
-              audio.onended = () => { if (voiceStatus) voiceStatus.textContent = "MMS-TTS OK"; };
-              await audio.play();
-              return;
-            }
-          }
-        } catch (_) {}
-      }
+      if (voiceStatus) voiceStatus.textContent = "Ap li...";
       SDK.speakCreoleBrowser(sample, {
+        apiUrl: state.isLive ? state.apiUrl : null,
         onStart: (name) => { if (voiceStatus) voiceStatus.textContent = `Ap li (${name})`; },
         onEnd: () => { if (voiceStatus) voiceStatus.textContent = "Vwa OK"; },
-        onError: () => { if (voiceStatus) voiceStatus.textContent = "Vwa pa sipòte"; },
+        onError: (err) => {
+          if (voiceStatus) {
+            voiceStatus.textContent = `Pa gen vwa sou aparèy la (${err || "erè"})`;
+          }
+        },
       });
     });
   }
@@ -829,6 +814,35 @@ console.log(data.backend, data.response, data.audio_url);`;
       setTimeout(() => ($("copy-snippet-btn").textContent = "Kopye Kòd"), 1400);
     } catch (_) {
       $("copy-snippet-btn").textContent = "Chwazi tèks la";
+    }
+  });
+
+  // Settings slide-over drawer
+  const settingsBtn = $("settings-btn");
+  const settingsDrawer = $("settings-drawer");
+  const drawerBackdrop = $("drawer-backdrop");
+  const drawerCloseBtn = $("drawer-close-btn");
+
+  function openSettingsDrawer() {
+    if (!settingsDrawer || !drawerBackdrop) return;
+    settingsDrawer.hidden = false;
+    drawerBackdrop.hidden = false;
+    if (settingsBtn) settingsBtn.setAttribute("aria-expanded", "true");
+  }
+
+  function closeSettingsDrawer() {
+    if (!settingsDrawer || !drawerBackdrop) return;
+    settingsDrawer.hidden = true;
+    drawerBackdrop.hidden = true;
+    if (settingsBtn) settingsBtn.setAttribute("aria-expanded", "false");
+  }
+
+  if (settingsBtn) settingsBtn.addEventListener("click", openSettingsDrawer);
+  if (drawerCloseBtn) drawerCloseBtn.addEventListener("click", closeSettingsDrawer);
+  if (drawerBackdrop) drawerBackdrop.addEventListener("click", closeSettingsDrawer);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && settingsDrawer && !settingsDrawer.hidden) {
+      closeSettingsDrawer();
     }
   });
 
