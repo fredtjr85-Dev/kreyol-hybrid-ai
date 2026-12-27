@@ -5,8 +5,11 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
 import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -15,17 +18,26 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.text.SimpleDateFormat;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Date;
+import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final String BAZ_URL = "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/studio";
     private static final int REQ_RECORD_AUDIO = 1001;
     private WebView webView;
     private PermissionRequest pendingWebPermission;
+    private TextToSpeech nativeTts;
+    private boolean ttsReady = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        nativeTts = new TextToSpeech(this, this);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#071826"));
@@ -43,6 +55,10 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        // Native on-system bridges required by Master Spec
+        webView.addJavascriptInterface(new AndroidTTSBridge(), "AndroidTTS");
+        webView.addJavascriptInterface(new AndroidSystemBridge(), "AndroidSystem");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -91,6 +107,55 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onInit(int status) {
+        if (status != TextToSpeech.SUCCESS || nativeTts == null) return;
+        Locale[] preferred = new Locale[]{
+                new Locale("ht", "HT"),
+                new Locale("ht"),
+                new Locale("fr", "HT"),
+                Locale.CANADA_FRENCH,
+                Locale.FRANCE
+        };
+        for (Locale loc : preferred) {
+            int avail = nativeTts.isLanguageAvailable(loc);
+            if (avail >= TextToSpeech.LANG_AVAILABLE) {
+                nativeTts.setLanguage(loc);
+                break;
+            }
+        }
+        nativeTts.setSpeechRate(0.95f);
+        ttsReady = true;
+    }
+
+    private final class AndroidTTSBridge {
+        @JavascriptInterface
+        public void speak(String text) {
+            if (nativeTts != null && ttsReady && text != null && !text.trim().isEmpty()) {
+                nativeTts.speak(text.trim(), TextToSpeech.QUEUE_FLUSH, null, "baz_tts");
+            }
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            if (nativeTts != null) {
+                nativeTts.stop();
+            }
+        }
+    }
+
+    private final class AndroidSystemBridge {
+        @JavascriptInterface
+        public String getLocalDateTime() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                DateTimeFormatter fmt = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy 'at' h:mm a z", Locale.US);
+                return ZonedDateTime.now().format(fmt);
+            }
+            SimpleDateFormat sdf = new SimpleDateFormat("EEEE, MMMM d, yyyy 'at' h:mm a z", Locale.US);
+            return sdf.format(new Date());
+        }
+    }
+
+    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_RECORD_AUDIO && pendingWebPermission != null) {
@@ -107,6 +172,16 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (webView != null) webView.saveState(outState);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (nativeTts != null) {
+            nativeTts.stop();
+            nativeTts.shutdown();
+            nativeTts = null;
+        }
+        super.onDestroy();
     }
 
     @Override

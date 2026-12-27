@@ -1,19 +1,15 @@
 /**
- * Single-Tap Hands-Free Mobile Mic & Offline Voice Client for BAZ.
- *
- * Solves mobile autoplay blocking, manual double-tap recording, slow uploads,
- * and offline TTS silence:
- *  - Pre-unlocks AudioContext + <audio> directly inside the user's tap gesture
- *  - Records compact audio/webm;codecs=opus with echoCancellation & noiseSuppression
- *  - Uses RMS Voice Activity Detection (1.8s silence timer) to auto-send & auto-resume
- *  - Plays Fatiman-TTS-v2 WAV when reachable, falling back to device speechSynthesis
+ * Wake Word ("Baz") + Always-Listening VAD + 3-Tier TTS + Native Android Clock Bridge
  */
+const WAKE_WORD_REGEX = /\b(baz|báz|bas|boss|hey baz|bonjou baz|ok baz)\b/i;
+
 export class MobileKreyolVoiceClient {
   constructor({
-    ttsUrl = "http://localhost:8000/tts",
+    ttsUrl = "http://192.168.1.50:8000/tts",
     voice = "female1",
-    silenceMs = 1800,
-    rmsThreshold = 0.02,
+    silenceMs = 1600,
+    rmsThreshold = 0.018,
+    requireWakeWord = true,
     onAudioReady,
     onStatusChange = () => {},
   } = {}) {
@@ -21,6 +17,7 @@ export class MobileKreyolVoiceClient {
     this.voice = voice;
     this.silenceMs = silenceMs;
     this.rmsThreshold = rmsThreshold;
+    this.requireWakeWord = requireWakeWord;
     this.onAudioReady = onAudioReady;
     this.onStatusChange = onStatusChange;
 
@@ -30,11 +27,42 @@ export class MobileKreyolVoiceClient {
     this.recorder = null;
     this.chunks = [];
     this.vadTimer = null;
+    this.wakeRec = null;
     this.player = new Audio();
     this.player.preload = "auto";
   }
 
-  /** Must be called directly inside the user's tap/click handler on mobile */
+  getDeviceClockString() {
+    if (
+      typeof window !== "undefined" &&
+      window.AndroidSystem &&
+      typeof window.AndroidSystem.getLocalDateTime === "function"
+    ) {
+      try {
+        return window.AndroidSystem.getLocalDateTime();
+      } catch {}
+    }
+    return new Intl.DateTimeFormat("en-US", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(new Date());
+  }
+
+  async startAlwaysListening() {
+    this.active = true;
+    await this._unlockAudio();
+    if (this.requireWakeWord && this._supportsSpeechRecognition()) {
+      this._startWakeWordListener();
+    } else {
+      await this._startListeningLoop();
+    }
+  }
+
   async toggle() {
     if (this.active) {
       this.stop();
@@ -45,18 +73,64 @@ export class MobileKreyolVoiceClient {
     await this._startListeningLoop();
   }
 
+  _supportsSpeechRecognition() {
+    return typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  }
+
+  _startWakeWordListener() {
+    if (!this.active) return;
+    this._stopWakeWordListener();
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    this.wakeRec = new SpeechRec();
+    this.wakeRec.continuous = true;
+    this.wakeRec.interimResults = true;
+    this.wakeRec.lang = "fr-FR";
+
+    this.onStatusChange("waiting_wake_word");
+
+    this.wakeRec.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript.trim();
+        if (WAKE_WORD_REGEX.test(transcript)) {
+          this._stopWakeWordListener();
+          this._startListeningLoop();
+          break;
+        }
+      }
+    };
+
+    this.wakeRec.onend = () => {
+      if (this.active && !this.recorder) {
+        setTimeout(() => this._startWakeWordListener(), 250);
+      }
+    };
+
+    try {
+      this.wakeRec.start();
+    } catch {
+      this._startListeningLoop();
+    }
+  }
+
+  _stopWakeWordListener() {
+    if (this.wakeRec) {
+      try {
+        this.wakeRec.onend = null;
+        this.wakeRec.stop();
+      } catch {}
+      this.wakeRec = null;
+    }
+  }
+
   async _unlockAudio() {
     try {
       this.audioCtx = this.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (this.audioCtx.state === "suspended") {
-        await this.audioCtx.resume();
-      }
+      if (this.audioCtx.state === "suspended") await this.audioCtx.resume();
       this.player.src =
         "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
       await this.player.play().catch(() => {});
-    } catch {
-      // Ignore unlock errors on restricted WebViews
-    }
+    } catch {}
   }
 
   async _startListeningLoop() {
@@ -82,7 +156,7 @@ export class MobileKreyolVoiceClient {
         ? "audio/webm;codecs=opus"
         : "";
     this.recorder = mimeType
-      ? new MediaRecorder(this.stream, { mimeType, audioBitsPerSecond: 24000 })
+      ? new MediaRecorder(this.stream, { mimeType, audioBitsPerSecond: 32000 })
       : new MediaRecorder(this.stream);
 
     this.chunks = [];
@@ -96,27 +170,35 @@ export class MobileKreyolVoiceClient {
     this.recorder.onstop = async () => {
       clearInterval(this.vadTimer);
       this._releaseStream();
+      const recordedMime = this.recorder?.mimeType || "audio/webm";
+      this.recorder = null;
 
-      const blob = new Blob(this.chunks, { type: this.recorder.mimeType || "audio/webm" });
+      const blob = new Blob(this.chunks, { type: recordedMime });
       if (!heardSpeech || blob.size < 1000) {
-        if (this.active) this._startListeningLoop();
+        if (this.active) {
+          this.requireWakeWord && this._supportsSpeechRecognition()
+            ? this._startWakeWordListener()
+            : this._startListeningLoop();
+        }
         return;
       }
 
       this.onStatusChange("processing");
       try {
-        const replyText = await this.onAudioReady(blob);
+        const replyText = await this.onAudioReady(blob, this.getDeviceClockString());
         if (replyText) {
           this.onStatusChange("speaking");
           await this.speakWithFallback(replyText);
         }
       } catch (err) {
         console.error("[Baz VoiceClient] Turn failed:", err);
-        await this.speakOffline("Eskize mwen, koneksyon an koupe. Tanpri eseye ankò.");
+        await this.speakOffline("Eskize m, koneksyon an koupe. Tanpri eseye ankò.");
       }
 
       if (this.active) {
-        this._startListeningLoop();
+        this.requireWakeWord && this._supportsSpeechRecognition()
+          ? this._startWakeWordListener()
+          : this._startListeningLoop();
       }
     };
 
@@ -134,52 +216,61 @@ export class MobileKreyolVoiceClient {
         lastSoundTime = Date.now();
       } else if (heardSpeech && Date.now() - lastSoundTime >= this.silenceMs) {
         clearInterval(this.vadTimer);
-        if (this.recorder.state === "recording") {
+        if (this.recorder && this.recorder.state === "recording") {
           this.recorder.stop();
         }
       }
     }, 100);
   }
 
-  /** Plays Fatiman-TTS-v2 WAV if reachable; otherwise falls back to on-device TTS */
   async speakWithFallback(text) {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      return this.speakOffline(text);
+    if (typeof navigator !== "undefined" && navigator.onLine) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch(this.ttsUrl, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice: this.voice }),
+        });
+        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        const wavBlob = await res.blob();
+        const url = URL.createObjectURL(wavBlob);
+        await new Promise((resolve) => {
+          this.player.src = url;
+          this.player.onended = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          this.player.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          this.player.play().catch(() => resolve());
+        });
+        return;
+      } catch (err) {
+        console.warn("[Baz] Fatiman TTS unreachable, falling back to on-system TTS:", err.message);
+      } finally {
+        clearTimeout(timer);
+      }
     }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const res = await fetch(this.ttsUrl, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: this.voice }),
-      });
-      if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-      const wavBlob = await res.blob();
-      const url = URL.createObjectURL(wavBlob);
-      await new Promise((resolve) => {
-        this.player.src = url;
-        this.player.onended = () => {
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        this.player.onerror = () => {
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        this.player.play().catch(() => resolve());
-      });
-    } catch (err) {
-      console.warn("[Baz VoiceClient] Fatiman server unreachable, using offline TTS:", err.message);
-      await this.speakOffline(text);
-    } finally {
-      clearTimeout(timer);
-    }
+    await this.speakOffline(text);
   }
 
-  /** On-device fallback using device speechSynthesis (ht-HT -> fr-HT -> fr-FR) */
   speakOffline(text) {
+    if (
+      typeof window !== "undefined" &&
+      window.AndroidTTS &&
+      typeof window.AndroidTTS.speak === "function"
+    ) {
+      try {
+        window.AndroidTTS.speak(text);
+        return Promise.resolve();
+      } catch {}
+    }
+
     return new Promise((resolve) => {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return resolve();
       window.speechSynthesis.cancel();
@@ -194,7 +285,6 @@ export class MobileKreyolVoiceClient {
         utter.lang = preferred.lang;
       }
       utter.rate = 0.95;
-      utter.volume = 1.0;
       utter.onend = () => resolve();
       utter.onerror = () => resolve();
       window.speechSynthesis.speak(utter);
@@ -210,10 +300,9 @@ export class MobileKreyolVoiceClient {
 
   stop() {
     this.active = false;
+    this._stopWakeWordListener();
     clearInterval(this.vadTimer);
-    if (this.recorder && this.recorder.state === "recording") {
-      this.recorder.stop();
-    }
+    if (this.recorder && this.recorder.state === "recording") this.recorder.stop();
     this._releaseStream();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();

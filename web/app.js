@@ -267,6 +267,23 @@
               }
             } catch (_) {}
           }
+          if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
+            playing = true;
+            speakBtn.textContent = "⏹";
+            if (window.__setBazState) window.__setBazState("speaking", "");
+            const voiceStatus = $("voice-status");
+            if (voiceStatus) voiceStatus.textContent = "Vwa: Android TTS";
+            try {
+              window.AndroidTTS.speak(ttsText);
+            } catch (_) {}
+            setTimeout(() => {
+              playing = false;
+              speakBtn.textContent = "🔊";
+              if (window.__setBazState) window.__setBazState("idle", "");
+              if (voiceStatus) voiceStatus.textContent = "Prè";
+            }, Math.min(12000, Math.max(1500, ttsText.length * 65)));
+            return;
+          }
           playing = true;
           speakBtn.textContent = "⏹";
           const voiceStatus = $("voice-status");
@@ -351,6 +368,28 @@
     } catch (_) {}
   }
 
+  function getDeviceClockString() {
+    try {
+      if (window.AndroidSystem && typeof window.AndroidSystem.getLocalDateTime === "function") {
+        const v = String(window.AndroidSystem.getLocalDateTime() || "").trim();
+        if (v) return v;
+      }
+    } catch (_) {}
+    try {
+      return new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(new Date());
+    } catch (_) {
+      return new Date().toISOString();
+    }
+  }
+
   async function submitText(text) {
     const cleaned = String(text || "").trim();
     if (!cleaned || state.busy) return;
@@ -395,6 +434,7 @@
             mode: modeSelect.value,
             generate_audio: ttsToggle.checked,
             include_audio_base64: ttsToggle.checked,
+            device_clock: getDeviceClockString(),
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -494,6 +534,7 @@
       form.append("mode", modeSelect.value);
       form.append("generate_audio", String(ttsToggle.checked));
       form.append("include_audio_base64", String(ttsToggle.checked));
+      form.append("device_clock", getDeviceClockString());
       const res = await fetch(`${state.apiUrl}/api/chat/audio`, {
         method: "POST",
         body: form,

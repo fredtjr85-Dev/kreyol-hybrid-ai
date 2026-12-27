@@ -1,11 +1,14 @@
-"""Local CPU FastAPI fallback server for jsbeaudry/Fatiman-TTS-v2 (pocket-tts)."""
+"""Local CPU FastAPI server for Baz (jsbeaudry/Fatiman-TTS-v2 + Feedback + App Version)."""
 
 from __future__ import annotations
 
 import io
+import json
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -13,7 +16,6 @@ from huggingface_hub import snapshot_download
 from pydantic import BaseModel, Field
 from scipy.io import wavfile
 import torch
-import yaml
 
 from pocket_tts import TTSModel
 
@@ -22,17 +24,39 @@ ALLOWED_VOICES = {
     "female1", "female2", "female3", "female4", "female5", "female6",
     "man1", "man2", "man3",
 }
+FEEDBACK_LOG = Path("feedback_log.jsonl")
+CURRENT_APP_VERSION = "1.3.1"
 
 model: TTSModel | None = None
 model_dir: Path | None = None
 voice_states: dict[str, object] = {}
 
 
+def tensor_to_pcm16_wav(audio_tensor: torch.Tensor, sample_rate: int) -> bytes:
+    """Convert raw float32 model output into clean 16-bit mono PCM WAV for mobile/APK."""
+    audio = audio_tensor.detach().cpu().numpy().astype(np.float32)
+    audio = np.squeeze(audio)
+    if audio.ndim > 1:
+        audio = audio.mean(axis=0)
+
+    audio = np.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0)
+    if audio.size > 0:
+        audio = audio - float(np.mean(audio))
+
+    peak = float(np.max(np.abs(audio))) if audio.size > 0 else 0.0
+    if peak > 1e-5:
+        audio = (audio / peak) * 0.95
+
+    pcm16 = np.clip(audio * 32767.0, -32768, 32767).astype(np.int16)
+    wav_buffer = io.BytesIO()
+    wavfile.write(wav_buffer, int(sample_rate), pcm16)
+    return wav_buffer.getvalue()
+
+
 def _resolve_config_path(local_dir: Path) -> Path:
-    """Resolve concrete model/tokenizer paths inside config.template.yaml if needed."""
+    """Materialize concrete local paths inside config.template.yaml (@MODEL_DIR@)."""
     template_path = local_dir / "config.template.yaml"
     if not template_path.exists():
-        # Fall back to any yaml config present in the downloaded repo
         yamls = list(local_dir.glob("*.yaml")) + list(local_dir.glob("*.yml"))
         if not yamls:
             raise FileNotFoundError(f"No YAML config found in {local_dir}")
@@ -42,19 +66,13 @@ def _resolve_config_path(local_dir: Path) -> Path:
     if "@MODEL_DIR@" not in text and "{{" not in text and "$MODEL_DIR" not in text:
         return template_path
 
-    # Materialize concrete local paths (Fatiman-TTS-v2 uses @MODEL_DIR@)
-    weights = local_dir / "model.safetensors"
-    tokenizer = local_dir / "tokenizer.json"
-    materialized = text
-    for placeholder, target in (
-        ("@MODEL_DIR@", str(local_dir)),
-        ("{{MODEL_DIR}}", str(local_dir)),
-        ("{{WEIGHTS_PATH}}", str(weights)),
-        ("{{TOKENIZER_PATH}}", str(tokenizer)),
-        ("$MODEL_DIR", str(local_dir)),
-    ):
-        materialized = materialized.replace(placeholder, target)
-
+    materialized = (
+        text.replace("@MODEL_DIR@", str(local_dir))
+        .replace("{{MODEL_DIR}}", str(local_dir))
+        .replace("{{WEIGHTS_PATH}}", str(local_dir / "model.safetensors"))
+        .replace("{{TOKENIZER_PATH}}", str(local_dir / "tokenizer.json"))
+        .replace("$MODEL_DIR", str(local_dir))
+    )
     out_path = local_dir / "config.resolved.yaml"
     out_path.write_text(materialized, encoding="utf-8")
     return out_path
@@ -65,10 +83,7 @@ def load_voice_state(voice_name: str):
         assert model_dir is not None and model is not None
         voice_path = model_dir / "voices" / f"{voice_name}.safetensors"
         if not voice_path.exists():
-            raise HTTPException(
-                status_code=404,
-                detail=f"Voice file not found: {voice_path}",
-            )
+            raise HTTPException(status_code=404, detail=f"Voice not found: {voice_path}")
         voice_states[voice_name] = model.get_state_for_audio_prompt(str(voice_path))
     return voice_states[voice_name]
 
@@ -88,14 +103,12 @@ async def lifespan(app: FastAPI):
             load_voice_state(default_voice)
         except Exception:
             pass
-
     yield
     voice_states.clear()
 
 
-app = FastAPI(title="Baz — Fatiman-TTS-v2 CPU Server", lifespan=lifespan)
+app = FastAPI(title="Baz — Fatiman-TTS-v2 + Feedback + Update Server", lifespan=lifespan)
 
-# Required for mobile APK / WebView / browser requests over LAN or tunnel
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -106,8 +119,18 @@ app.add_middleware(
 
 
 class TTSRequest(BaseModel):
-    text: str = Field(..., min_length=1, description="Haitian Creole text (spell out numbers)")
-    voice: str = Field("female1", description="female1-female6 or man1-man3")
+    text: str = Field(..., min_length=1)
+    voice: str = Field("female1")
+
+
+class FeedbackItem(BaseModel):
+    category: str = Field(..., description="stt_error | tts_error | creole_quality | wrong_fact | bug | feature")
+    user_transcript: str | None = None
+    bot_reply: str | None = None
+    correction: str | None = None
+    device_info: str | None = None
+    app_version: str | None = None
+    timestamp: str | None = None
 
 
 @app.get("/health")
@@ -116,9 +139,40 @@ def health():
         "status": "ok",
         "assistant": "Baz",
         "model": REPO_ID,
+        "format": "pcm_s16le_mono_wav",
         "cached_voices": list(voice_states.keys()),
-        "sample_rate": model.sample_rate if model else None,
+        "sample_rate": int(model.sample_rate) if model else None,
+        "app_version": CURRENT_APP_VERSION,
     }
+
+
+@app.get("/app-version")
+def app_version():
+    return {
+        "latest_version": CURRENT_APP_VERSION,
+        "notes_ht": "Vwa natif Android, mo kle Baz amelyore, ak sistèm kòmantè pou amelyore Kreyòl la.",
+        "download_url": "https://github.com/fredtjr85-Dev/kreyol-hybrid-ai/releases/latest",
+    }
+
+
+@app.post("/feedback")
+def collect_feedback(item: FeedbackItem):
+    record = item.model_dump()
+    record["received_at"] = datetime.now(timezone.utc).isoformat()
+    with FEEDBACK_LOG.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return {"status": "saved", "received_at": record["received_at"]}
+
+
+@app.get("/test-audio")
+def test_audio(voice: str = "female1"):
+    """Open http://<YOUR_PC_LAN_IP>:8000/test-audio on your phone to verify voice works."""
+    return synthesize(
+        TTSRequest(
+            text="Bonjou! Mwen rele Baz. Vwa mwen ap mache byen kounye a, ki sa m ka fè pou ou?",
+            voice=voice,
+        )
+    )
 
 
 @app.post("/tts")
@@ -128,20 +182,23 @@ def synthesize(req: TTSRequest):
 
     voice = req.voice.strip().lower()
     if voice not in ALLOWED_VOICES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid voice '{voice}'. Choose one of: {sorted(ALLOWED_VOICES)}",
-        )
+        raise HTTPException(status_code=400, detail=f"Invalid voice '{voice}'.")
 
     try:
         state = load_voice_state(voice)
         with torch.no_grad():
             audio_tensor = model.generate_audio(state, req.text.strip())
 
-        wav_buffer = io.BytesIO()
-        wavfile.write(wav_buffer, model.sample_rate, audio_tensor.cpu().numpy())
-        return Response(content=wav_buffer.getvalue(), media_type="audio/wav")
-
+        wav_bytes = tensor_to_pcm16_wav(audio_tensor, model.sample_rate)
+        return Response(
+            content=wav_bytes,
+            media_type="audio/wav",
+            headers={
+                "Content-Length": str(len(wav_bytes)),
+                "Accept-Ranges": "bytes",
+                "Cache-Control": "no-store",
+            },
+        )
     except HTTPException:
         raise
     except Exception as exc:

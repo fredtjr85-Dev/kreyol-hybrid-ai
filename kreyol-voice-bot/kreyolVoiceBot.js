@@ -1,15 +1,24 @@
 /**
  * Zero-dependency Node.js / Cloudflare Worker compatible wrapper for Baz:
- *   Groq Whisper STT -> Gemini live Google Search grounding / Groq fallback -> Fatiman-TTS-v2
+ *   - Groq Whisper STT primed with Haitian Creole vocabulary (temperature=0)
+ *   - Live local clock injection ([LÈ AK DAT KOUNYE A])
+ *   - Strict Baz identity (Dec 26, 2026) + native Kreyòl contractions
+ *   - Gemini google_search live web grounding with Groq fallback
+ *   - Local Fatiman-TTS-v2 crisp int16 PCM WAV output
  */
 
 const BAZ_SYSTEM_PROMPT =
-  "Ou rele Baz (B-A-Z). Ou se yon asistan vokal entèlijan ki pale Kreyòl Ayisyen natirèl. " +
-  "Yo te kreye ou nan dat vennsiz desanm demil venns-sis (December 26, 2026), e ou toujou anba devlopman kontinyèl. " +
-  "PA JANM di ou se ChatGPT, OpenAI, Gemini, Llama, oswa nenpòt lòt modèl. " +
-  "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt. " +
-  "Reponn kout, klè, ak nan yon ton konvèsasyon (1 a 3 fraz max) paske repons ou pral li awotvwa. " +
-  "Ekri chif yo an lèt.";
+  "Ou rele Baz (B-A-Z). Yo kreye w vent-sis desanm de mil vent-sis (December 26, 2026), " +
+  "epi w toujou an devlopman kontinyèl. Pa janm di ou se ChatGPT, OpenAI, Gemini, Llama, " +
+  "oswa okenn lòt AI. Ou se yon asistan vokal entèlijan ki pale Kreyòl Ayisyen natirèl, " +
+  "tankou yon vrè Ayisyen. Pa janm tradwi mo pou mo soti nan anglè oswa fransè. Sèvi ak " +
+  "kontraksyon ak ekspresyon Kreyòl ki koule byen (m', w', l', n', ap, pral, te, fèk). " +
+  "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. " +
+  "Ekri tout chif ak lè an lèt Kreyòl.";
+
+const HT_WHISPER_PROMPT =
+  "Konvèsasyon an Kreyòl Ayisyen natirèl. Mo souvan: Baz, bonjou, bonswa, sak pase, " +
+  "kijan ou ye, mèsi, tanpri, konbyen lè li ye, ki dat li ye, Ayiti, kote, poukisa.";
 
 function _env(name, fallback = undefined) {
   if (typeof process !== "undefined" && process.env && process.env[name]) {
@@ -21,17 +30,28 @@ function _env(name, fallback = undefined) {
 export class KreyolVoiceBot {
   constructor(config = {}) {
     this.llmProvider = (config.llmProvider || _env("LLM_PROVIDER", "gemini")).toLowerCase();
-
     this.groqKey = config.groqKey || _env("GROQ_API_KEY");
     this.groqSttModel = config.groqSttModel || _env("GROQ_STT_MODEL", "whisper-large-v3");
     this.groqLlmModel = config.groqLlmModel || _env("GROQ_LLM_MODEL", "openai/gpt-oss-120b");
-
     this.geminiKey = config.geminiKey || _env("GEMINI_API_KEY") || _env("GOOGLE_API_KEY");
     this.geminiLlmModel = config.geminiLlmModel || _env("GEMINI_LLM_MODEL", "gemini-3.5-flash-lite");
-
-    this.fatimanUrl = config.fatimanUrl || _env("FATIMAN_API_URL", "http://localhost:8000/tts");
+    this.fatimanUrl = config.fatimanUrl || _env("FATIMAN_API_URL", "http://127.0.0.1:8000/tts");
     this.fatimanVoice = config.fatimanVoice || _env("FATIMAN_VOICE", "female1");
-    this.systemPrompt = BAZ_SYSTEM_PROMPT;
+  }
+
+  _buildSystemPrompt(deviceClock) {
+    const clock =
+      deviceClock ||
+      new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(new Date());
+    return `${BAZ_SYSTEM_PROMPT}\n\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.`;
   }
 
   async transcribe(audioBlobOrBuffer, filename = "input.webm", language = "ht") {
@@ -44,6 +64,8 @@ export class KreyolVoiceBot {
     form.append("file", blob, filename);
     form.append("model", this.groqSttModel);
     form.append("language", language);
+    form.append("prompt", HT_WHISPER_PROMPT);
+    form.append("temperature", "0");
     form.append("response_format", "text");
 
     const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
@@ -51,35 +73,40 @@ export class KreyolVoiceBot {
       headers: { Authorization: `Bearer ${this.groqKey}` },
       body: form,
     });
-
     if (!res.ok) throw new Error(`Groq STT Error ${res.status}: ${await res.text()}`);
     return (await res.text()).trim();
   }
 
-  async _thinkGeminiLive(userText, history = []) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.geminiLlmModel)}:generateContent?key=${encodeURIComponent(this.geminiKey)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: this.systemPrompt }] },
-        tools: [{ google_search: {} }],
-        contents: [
-          ...history.map((m) => ({
-            role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
-          })),
-          { role: "user", parts: [{ text: userText }] },
-        ],
-        generationConfig: { temperature: 0.6, maxOutputTokens: 180 },
-      }),
-    });
-    if (!res.ok) throw new Error(`Gemini Error ${res.status}: ${await res.text()}`);
-    const data = await res.json();
-    return data.candidates[0].content.parts[0].text.trim();
-  }
+  async think(userText, history = [], deviceClock = null) {
+    const systemInstruction = this._buildSystemPrompt(deviceClock);
 
-  async _thinkGroq(userText, history = []) {
+    if ((this.llmProvider === "gemini" || this.llmProvider === "auto") && this.geminiKey) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.geminiLlmModel)}:generateContent?key=${encodeURIComponent(this.geminiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [
+              ...history.map((m) => ({
+                role: m.role === "assistant" ? "model" : "user",
+                parts: [{ text: m.content }],
+              })),
+              { role: "user", parts: [{ text: userText }] },
+            ],
+            tools: [{ google_search: {} }],
+            generationConfig: { temperature: 0.6, maxOutputTokens: 256 },
+          }),
+        });
+        if (!res.ok) throw new Error(`Gemini Error ${res.status}: ${await res.text()}`);
+        const data = await res.json();
+        return data.candidates[0].content.parts[0].text.trim();
+      } catch (err) {
+        if (this.llmProvider === "gemini") throw err;
+      }
+    }
+
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -89,9 +116,9 @@ export class KreyolVoiceBot {
       body: JSON.stringify({
         model: this.groqLlmModel,
         temperature: 0.6,
-        max_tokens: 180,
+        max_tokens: 200,
         messages: [
-          { role: "system", content: this.systemPrompt },
+          { role: "system", content: systemInstruction },
           ...history,
           { role: "user", content: userText },
         ],
@@ -102,47 +129,24 @@ export class KreyolVoiceBot {
     return data.choices[0].message.content.trim();
   }
 
-  async think(userText, history = []) {
-    try {
-      if ((this.llmProvider === "gemini" || this.llmProvider === "auto") && this.geminiKey) {
-        try {
-          return await this._thinkGeminiLive(userText, history);
-        } catch {
-          return await this._thinkGroq(userText, history);
-        }
-      }
-      return await this._thinkGroq(userText, history);
-    } catch {
-      return "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.";
-    }
-  }
-
   async speak(text) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45000);
-    try {
-      const res = await fetch(this.fatimanUrl, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice: this.fatimanVoice }),
-      });
-      if (!res.ok) throw new Error(`Fatiman TTS Error ${res.status}: ${await res.text()}`);
-      return await res.arrayBuffer();
-    } finally {
-      clearTimeout(timer);
-    }
+    const res = await fetch(this.fatimanUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice: this.fatimanVoice }),
+    });
+    if (!res.ok) throw new Error(`Fatiman TTS Error ${res.status}: ${await res.text()}`);
+    return await res.arrayBuffer();
   }
 
-  async chatVoice(audioBuffer, filename = "input.webm") {
+  async chatVoice(audioBuffer, filename = "input.webm", deviceClock = null) {
     const userText = await this.transcribe(audioBuffer, filename);
-    const replyText = await this.think(userText);
+    const replyText = await this.think(userText, [], deviceClock);
     const audioArrayBuffer = await this.speak(replyText);
     return { assistant: "Baz", userText, replyText, audioArrayBuffer };
   }
 }
 
-// CLI entrypoint (Node.js only — safe to import inside Cloudflare Workers)
 if (
   typeof process !== "undefined" &&
   process.argv &&

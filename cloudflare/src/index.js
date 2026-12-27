@@ -5,17 +5,36 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
+const CURRENT_APP_VERSION = "1.3.1";
+
 const CREOLE_SYSTEM_PROMPT = [
-  "Ou rele Baz (B-A-Z). Ou se yon asistan vokal entèlijan ki pale Kreyòl Ayisyen natirèl (òtograf ofisyèl IPN).",
-  "Yo te kreye ou nan dat vennsiz desanm demil venns-sis (December 26, 2026), e ou toujou anba devlopman kontinyèl.",
-  "Règ enpòtan:",
-  "1. Rele tèt ou Baz (B-A-Z) sèlman. PA JANM di ou se ChatGPT, OpenAI, Gemini, Llama, oswa nenpòt lòt modèl. Pa janm ekri 'BAZ MWEN' an piblik.",
-  "2. Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
-  "3. Reponn kout, klè, ak nan yon ton konvèsasyon (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif yo an lèt.",
-  "4. Reponn toujou an Kreyòl Ayisyen natirèl — menm si itilizatè a melanje Angle oswa Fransè.",
-  "5. Pa mete prefiks tankou 'Local ·' oswa 'Cloud ·' nan kòmansman repons lan.",
-  "6. Kenbe kòd pwogramasyon an Angle si itilizatè a mande kòd, men esplike l an Kreyòl.",
-].join("\n");
+  "Ou rele Baz (B-A-Z). Yo kreye w vent-sis desanm de mil vent-sis (December 26, 2026),",
+  "epi w toujou an devlopman kontinyèl. Pa janm di ou se ChatGPT, OpenAI, Gemini, Llama,",
+  "oswa okenn lòt AI. Pa janm ekri 'BAZ MWEN' an piblik.",
+  "Ou se yon asistan vokal entèlijan ki pale Kreyòl Ayisyen natirèl, tankou yon vrè Ayisyen.",
+  "Pa janm tradwi mo pou mo soti nan anglè oswa fransè. Sèvi ak kontraksyon ak ekspresyon Kreyòl ki koule byen (m', w', l', n', ap, pral, te, fèk).",
+  "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
+  "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri tout chif ak lè an lèt Kreyòl.",
+].join(" ");
+
+const HT_WHISPER_PROMPT =
+  "Konvèsasyon an Kreyòl Ayisyen natirèl. Mo souvan: Baz, bonjou, bonswa, sak pase, " +
+  "kijan ou ye, mèsi, tanpri, konbyen lè li ye, ki dat li ye, Ayiti, kote, poukisa.";
+
+function buildSystemPrompt(deviceClock) {
+  const clock =
+    deviceClock ||
+    new Intl.DateTimeFormat("en-US", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(new Date());
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.`;
+}
 
 const FEW_SHOT = [
   { role: "user", content: "Hey Baz" },
@@ -63,12 +82,12 @@ function normalizeDisplay(text) {
     .trim();
 }
 
-async function callGroqLLM(prompt, history, env) {
+async function callGroqLLM(prompt, history, env, deviceClock) {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
-  const messages = [{ role: "system", content: CREOLE_SYSTEM_PROMPT }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
     if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
@@ -101,7 +120,7 @@ async function callGroqLLM(prompt, history, env) {
   return { text: String(content).trim(), model };
 }
 
-async function callGeminiLLM(prompt, history, env) {
+async function callGeminiLLM(prompt, history, env, deviceClock) {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
@@ -123,7 +142,7 @@ async function callGeminiLLM(prompt, history, env) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: CREOLE_SYSTEM_PROMPT }] },
+      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock) }] },
       tools: [{ google_search: {} }],
       contents,
       generationConfig: {
@@ -152,6 +171,7 @@ async function transcribeWithGroqWhisper(file, env) {
   form.append("file", file, file.name || "audio.wav");
   form.append("model", model);
   form.append("language", "ht");
+  form.append("prompt", HT_WHISPER_PROMPT);
   form.append("response_format", "json");
   form.append("temperature", "0");
 
@@ -170,7 +190,7 @@ async function transcribeWithGroqWhisper(file, env) {
   return String(data?.text || "").trim();
 }
 
-async function runChatTurn(prompt, history, env) {
+async function runChatTurn(prompt, history, env, deviceClock) {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
   if (!cleaned) {
@@ -193,14 +213,14 @@ async function runChatTurn(prompt, history, env) {
   let fallbackTriggered = false;
 
   try {
-    const res = await callGeminiLLM(cleaned, history, env);
+    const res = await callGeminiLLM(cleaned, history, env, deviceClock);
     raw = res.text;
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGroqLLM(cleaned, history, env);
+      const res = await callGroqLLM(cleaned, history, env, deviceClock);
       raw = res.text;
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
@@ -270,6 +290,38 @@ export default {
       });
     }
 
+    if (pathname === "/api/app-version" && request.method === "GET") {
+      return json({
+        latest_version: CURRENT_APP_VERSION,
+        notes_ht: "Nouvo vèsyon Baz 1.3.1: vwa Fatiman PCM16 pi klè, lè ak dat an dirèk, pon AndroidTTS natif.",
+        download_url: "https://github.com/fredtjr85-Dev/kreyol-hybrid-ai/releases/latest",
+      });
+    }
+
+    if (pathname === "/api/feedback" && request.method === "POST") {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON body" }, 400);
+      }
+      console.log(
+        JSON.stringify({
+          event: "user_feedback",
+          app_version: String(body?.app_version || CURRENT_APP_VERSION),
+          rating: body?.rating ?? null,
+          category: String(body?.category || "general").slice(0, 64),
+          comment: String(body?.comment || "").slice(0, 1000),
+          user_text: String(body?.user_text || "").slice(0, 500),
+          bot_reply: String(body?.bot_reply || "").slice(0, 500),
+        })
+      );
+      return json({
+        status: "received",
+        received_at: new Date().toISOString(),
+      });
+    }
+
     if (pathname === "/api/chat" && request.method === "POST") {
       let body;
       try {
@@ -277,7 +329,12 @@ export default {
       } catch {
         return json({ error: "Invalid JSON body" }, 400);
       }
-      const result = await runChatTurn(body?.message || "", body?.history || [], env);
+      const result = await runChatTurn(
+        body?.message || "",
+        body?.history || [],
+        env,
+        body?.device_clock || null
+      );
       return json(result);
     }
 
@@ -295,6 +352,7 @@ export default {
             history = JSON.parse(rawHistory);
           } catch {}
         }
+        const deviceClock = typeof form.get("device_clock") === "string" ? form.get("device_clock") : null;
         const transcript = await transcribeWithGroqWhisper(audio, env);
         if (!transcript) {
           return json({
@@ -311,7 +369,7 @@ export default {
             latency_ms: 0,
           });
         }
-        const result = await runChatTurn(transcript, history, env);
+        const result = await runChatTurn(transcript, history, env, deviceClock);
         result.asr_backend = "groq";
         return json(result);
       } catch (err) {
