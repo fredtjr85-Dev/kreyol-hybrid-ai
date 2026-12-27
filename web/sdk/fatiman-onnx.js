@@ -4,8 +4,10 @@
  * Zero-server, zero-cost, 100% offline-capable 24 kHz Haitian Creole speech
  * powered by ONNX Runtime Web + Cache API persistence.
  *
- * Model files (~228 MB total, public & non-gated):
+ * Model files (~232 MB total incl. all 9 voices, public & non-gated):
  *   https://huggingface.co/jsbeaudry/Fatiman-TTS-v2-onnx/resolve/main/
+ * Full PyTorch server model (~1.47 GB, updated 2026-12-25):
+ *   https://huggingface.co/jsbeaudry/Fatiman-TTS-v2
  */
 (function (global) {
   "use strict";
@@ -514,12 +516,26 @@
     return _encodePcm16Wav(merged, sr);
   }
 
+  async function downloadAllVoices(onProgress) {
+    const cache = await _openCache();
+    let done = 0;
+    for (const v of ALLOWED_VOICES) {
+      await _fetchAndCache(cache, `voices/${v}.f32`);
+      done += 1;
+      if (onProgress) onProgress({ voice: v, done, total: ALLOWED_VOICES.length });
+    }
+    return { voices: ALLOWED_VOICES.length };
+  }
+
   global.BazFatimanOnnx = {
+    MODEL_ID: "jsbeaudry/Fatiman-TTS-v2-onnx",
+    FULL_SERVER_MODEL_ID: "jsbeaudry/Fatiman-TTS-v2",
     ALLOWED_VOICES,
     HF_BASE,
     checkStatus,
     downloadModel,
     downloadVoiceOnly,
+    downloadAllVoices,
     clearCache,
     synthesizeWav,
   };

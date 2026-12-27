@@ -1002,6 +1002,15 @@ export default {
           tts_server_url: ttsCandidates[0] || "",
           tts_candidates: ttsCandidates,
           tts_proxy_url: `${url.origin}/api/tts`,
+          offline_tts: {
+            best_server_model: "jsbeaudry/Fatiman-TTS-v2",
+            best_server_updated: "2026-12-25",
+            best_server_size_mb: 1470,
+            best_ondevice_model: "jsbeaudry/Fatiman-TTS-v2-onnx",
+            best_ondevice_size_mb: 232,
+            voices: ["female1", "female2", "female3", "female4", "female5", "female6", "man1", "man2", "man3"],
+            gated: false,
+          },
           models: {
             gemini_primary: models.gemini[0],
             gemini_candidates: models.gemini,
