@@ -28,9 +28,14 @@ from scipy.io import wavfile
 from pocket_tts import TTSModel
 
 REPO_ID = "jsbeaudry/Fatiman-TTS-v2"
+DEFAULT_VOICE_PROMPT = "hf://kyutai/tts-voices/alba-mackenna/casual.wav"
 ALLOWED_VOICES = {
     "female1", "female2", "female3", "female4", "female5", "female6",
-    "man1", "man2", "man3",
+    "man1", "man2", "man3", "alba",
+}
+VOICE_PROMPT_ALIASES = {
+    "alba": DEFAULT_VOICE_PROMPT,
+    "casual": DEFAULT_VOICE_PROMPT,
 }
 
 _model: TTSModel | None = None
@@ -88,20 +93,37 @@ def _tensor_to_pcm16_wav(audio_tensor: torch.Tensor, sample_rate: int) -> bytes:
 
 
 def _load_voice_state(voice_name: str):
-    if voice_name not in _voice_states:
-        if _model_dir is None or _model is None:
+    key = voice_name.strip()
+    if key.lower() in VOICE_PROMPT_ALIASES:
+        prompt_ref = VOICE_PROMPT_ALIASES[key.lower()]
+    elif key.startswith("hf://"):
+        prompt_ref = key
+    else:
+        prompt_ref = None
+
+    if key not in _voice_states:
+        if _model is None:
             raise HTTPException(status_code=503, detail="Model not loaded yet")
-        voice_path = _model_dir / "voices" / f"{voice_name}.safetensors"
-        if not voice_path.exists():
-            raise HTTPException(status_code=404, detail=f"Voice not found: {voice_name}")
-        _voice_states[voice_name] = _model.get_state_for_audio_prompt(str(voice_path))
-    return _voice_states[voice_name]
+        if prompt_ref is not None:
+            _voice_states[key] = _model.get_state_for_audio_prompt(prompt_ref)
+        else:
+            if _model_dir is None:
+                raise HTTPException(status_code=503, detail="Model not loaded yet")
+            voice_path = _model_dir / "voices" / f"{key.lower()}.safetensors"
+            if not voice_path.exists():
+                raise HTTPException(status_code=404, detail=f"Voice not found: {key}")
+            _voice_states[key] = _model.get_state_for_audio_prompt(str(voice_path))
+    return _voice_states[key]
 
 
 def _synthesize(text: str, voice: str) -> tuple[bytes, int, str]:
     if _model is None:
         raise HTTPException(status_code=503, detail="Model not loaded yet")
-    chosen = voice if voice in ALLOWED_VOICES else "female1"
+    raw = voice.strip()
+    if raw.startswith("hf://") or raw.lower() in ALLOWED_VOICES or raw.lower() in VOICE_PROMPT_ALIASES:
+        chosen = raw
+    else:
+        chosen = "female1"
     state = _load_voice_state(chosen)
     with torch.no_grad():
         audio_tensor = _model.generate_audio(state, text)

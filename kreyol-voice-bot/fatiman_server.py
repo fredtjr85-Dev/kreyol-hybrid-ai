@@ -20,9 +20,14 @@ import torch
 from pocket_tts import TTSModel
 
 REPO_ID = "jsbeaudry/Fatiman-TTS-v2"
+DEFAULT_VOICE_PROMPT = "hf://kyutai/tts-voices/alba-mackenna/casual.wav"
 ALLOWED_VOICES = {
     "female1", "female2", "female3", "female4", "female5", "female6",
-    "man1", "man2", "man3",
+    "man1", "man2", "man3", "alba",
+}
+VOICE_PROMPT_ALIASES = {
+    "alba": DEFAULT_VOICE_PROMPT,
+    "casual": DEFAULT_VOICE_PROMPT,
 }
 FEEDBACK_LOG = Path("feedback_log.jsonl")
 CURRENT_APP_VERSION = "1.3.1"
@@ -78,25 +83,41 @@ def _resolve_config_path(local_dir: Path) -> Path:
     return out_path
 
 
+def _load_fatiman_model() -> tuple[TTSModel, Path]:
+    """Load Fatiman-TTS-v2 cleanly on both pocket-tts==4.0.1 and newer versions."""
+    local_path = Path(snapshot_download(repo_id=REPO_ID))
+    config_path = _resolve_config_path(local_path)
+    tts_model = TTSModel.load_model(config=str(config_path))
+    tts_model.eval()
+    return tts_model, local_path
+
+
 def load_voice_state(voice_name: str):
-    if voice_name not in voice_states:
-        assert model_dir is not None and model is not None
-        voice_path = model_dir / "voices" / f"{voice_name}.safetensors"
-        if not voice_path.exists():
-            raise HTTPException(status_code=404, detail=f"Voice not found: {voice_path}")
-        voice_states[voice_name] = model.get_state_for_audio_prompt(str(voice_path))
-    return voice_states[voice_name]
+    key = voice_name.strip()
+    if key.lower() in VOICE_PROMPT_ALIASES:
+        prompt_ref = VOICE_PROMPT_ALIASES[key.lower()]
+    elif key.startswith("hf://"):
+        prompt_ref = key
+    else:
+        prompt_ref = None
+
+    if key not in voice_states:
+        assert model is not None
+        if prompt_ref is not None:
+            voice_states[key] = model.get_state_for_audio_prompt(prompt_ref)
+        else:
+            assert model_dir is not None
+            voice_path = model_dir / "voices" / f"{key.lower()}.safetensors"
+            if not voice_path.exists():
+                raise HTTPException(status_code=404, detail=f"Voice not found: {voice_path}")
+            voice_states[key] = model.get_state_for_audio_prompt(str(voice_path))
+    return voice_states[key]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global model, model_dir
-    local_path = snapshot_download(repo_id=REPO_ID)
-    model_dir = Path(local_path)
-
-    config_path = _resolve_config_path(model_dir)
-    model = TTSModel.load_model(config=str(config_path))
-    model.eval()
+    model, model_dir = _load_fatiman_model()
 
     for default_voice in ("female1", "man3"):
         try:
@@ -180,9 +201,13 @@ def synthesize(req: TTSRequest):
     if model is None:
         raise HTTPException(status_code=503, detail="Model not loaded yet")
 
-    voice = req.voice.strip().lower()
-    if voice not in ALLOWED_VOICES:
-        raise HTTPException(status_code=400, detail=f"Invalid voice '{voice}'.")
+    raw_voice = req.voice.strip()
+    if raw_voice.startswith("hf://"):
+        voice = raw_voice
+    else:
+        voice = raw_voice.lower()
+        if voice not in ALLOWED_VOICES and voice not in VOICE_PROMPT_ALIASES:
+            raise HTTPException(status_code=400, detail=f"Invalid voice '{voice}'.")
 
     try:
         state = load_voice_state(voice)
