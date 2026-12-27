@@ -105,22 +105,25 @@
   }
 
   function spellOutNumbersForCreoleTTS(text) {
-    let out = String(text || "");
+    let out = String(text || "").replace(/[\u00A0\u202F]/g, " ");
     out = out.replace(/\bB-A-Z\b/gi, "Baz");
     out = out.replace(/\bUTC\b/g, "u te se");
     out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (_, h, m, mer) =>
       htTimeToWords(h, m, mer)
     );
-    out = out.replace(/\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?/g, (_, intPart, dec) => {
-      const cleanInt = intPart.replace(/,/g, "");
+    out = out.replace(/\$\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?/g, (_, intPart, dec) => {
+      const cleanInt = intPart.replace(/[,\s]/g, "");
       const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
       return `${htIntToWords(cleanInt)}${decPart} dola`;
     });
-    out = out.replace(/\bHTG\s*(\d{1,3}(?:,\d{3})+|\d+)\b/gi, (_, intPart) =>
-      `${htIntToWords(intPart.replace(/,/g, ""))} goud`
+    out = out.replace(/\bHTG\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)\b/gi, (_, intPart) =>
+      `${htIntToWords(intPart.replace(/[,\s]/g, ""))} goud`
     );
-    out = out.replace(/(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*%/g, (_, intPart, dec) => {
-      const cleanInt = intPart.replace(/,/g, "");
+    out = out.replace(/(\d{1,3}(?:[,\s]\d{3})+|\d+)\s*HTG\b/gi, (_, intPart) =>
+      `${htIntToWords(intPart.replace(/[,\s]/g, ""))} goud`
+    );
+    out = out.replace(/(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?\s*%/g, (_, intPart, dec) => {
+      const cleanInt = intPart.replace(/[,\s]/g, "");
       const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
       return `${htIntToWords(cleanInt)}${decPart} pousan`;
     });
@@ -130,13 +133,13 @@
       if (num === 1) return "premye";
       return `${htIntToWords(num).replace(/e$/, "")}yèm`;
     });
-    out = out.replace(/\b(\d{1,3}(?:,\d{3})+|\d+)\.(\d+)\b/g, (_, intPart, dec) => {
-      const cleanInt = intPart.replace(/,/g, "");
+    out = out.replace(/\b(\d{1,3}(?:[,\s]\d{3})+|\d+)\.(\d+)\b/g, (_, intPart, dec) => {
+      const cleanInt = intPart.replace(/[,\s]/g, "");
       const decWords = dec.split("").map((d) => HT_ONES[Number(d)]).join(" ");
       return `${htIntToWords(cleanInt)} pwen ${decWords}`;
     });
-    out = out.replace(/\b(\d{1,3}(?:,\d{3})+|\d+)\b/g, (_, intPart) =>
-      htIntToWords(intPart.replace(/,/g, ""))
+    out = out.replace(/\b(\d{1,3}(?:[,\s]\d{3})+|\d+)\b/g, (_, intPart) =>
+      htIntToWords(intPart.replace(/[,\s]/g, ""))
     );
     return out;
   }
