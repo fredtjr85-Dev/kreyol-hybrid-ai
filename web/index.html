@@ -16,7 +16,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.4.1" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.4.2" />
 </head>
 <body>
   <div class="app-shell">
@@ -24,22 +24,7 @@
     <header class="topbar">
       <button id="baz-home-btn" class="brand" type="button" title="Hey Baz — Pale ak Baz ou." aria-label="BAZ">
         <span class="baz-logo-wrap" aria-hidden="true">
-          <svg id="baz-header-logo" class="baz-svg" data-baz-state="idle" viewBox="0 0 120 120" width="38" height="38" role="img" aria-label="BAZ logo">
-            <!-- Static B shell -->
-            <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
-            <path class="baz-shell" d="M20 34 C20 29 24 25 29 25 H33 V92 L20 105 Z" />
-            <!-- 8 internal multicolor waveform bars (ONLY these animate vertically from center) -->
-            <!-- Top loop (4 bars): red, mango, mango, palm green -->
-            <rect class="baz-bar baz-bar-1" x="40" y="30" width="7" height="22" rx="3.5" fill="#D21034" />
-            <rect class="baz-bar baz-bar-2" x="51" y="25" width="7" height="28" rx="3.5" fill="#F59E0B" />
-            <rect class="baz-bar baz-bar-3" x="62" y="28" width="7" height="22" rx="3.5" fill="#F59E0B" />
-            <rect class="baz-bar baz-bar-4" x="73" y="33" width="6.5" height="12" rx="3.25" fill="#1B7A43" />
-            <!-- Bottom loop (4 bars): palm green, red, mango, palm green -->
-            <rect class="baz-bar baz-bar-5" x="40" y="68" width="6.5" height="18" rx="3.25" fill="#1B7A43" />
-            <rect class="baz-bar baz-bar-6" x="50" y="62" width="7.5" height="32" rx="3.75" fill="#D21034" />
-            <rect class="baz-bar baz-bar-7" x="61.5" y="65" width="7" height="25" rx="3.5" fill="#F59E0B" />
-            <rect class="baz-bar baz-bar-8" x="73" y="69" width="6.5" height="16" rx="3.25" fill="#1B7A43" />
-          </svg>
+          <img class="baz-brand-img" src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="34" height="34" />
         </span>
         <span class="brand-text">
           <span class="brand-title">BAZ</span>
@@ -86,11 +71,27 @@
 
       <div class="composer-wrap">
         <form id="chat-form" class="composer-box">
-          <button id="mic-btn" class="icon-square mic-primary" type="button" title="Pale ave m. (Hey Baz)" aria-label="Pale ave m.">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="9" y="2" width="6" height="12" rx="3" />
-              <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" />
+          <button id="mic-btn" class="icon-square mic-primary baz-mic-btn" type="button" title="Peze pou pale · Tap to speak (Hey Baz)" aria-label="Peze pou pale ak Baz">
+            <svg id="baz-header-logo" class="baz-svg baz-mic-svg" data-baz-state="idle" viewBox="0 0 120 120" width="38" height="38" role="img" aria-hidden="true">
+              <!-- Static B shell -->
+              <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
+              <path class="baz-shell" d="M20 34 C20 29 24 25 29 25 H33 V92 L20 105 Z" />
+              <!-- 8 internal multicolor waveform bars (animate on wake, thinking, listening, speaking) -->
+              <rect class="baz-bar baz-bar-1" x="40" y="30" width="7" height="22" rx="3.5" fill="#D21034" />
+              <rect class="baz-bar baz-bar-2" x="51" y="25" width="7" height="28" rx="3.5" fill="#F59E0B" />
+              <rect class="baz-bar baz-bar-3" x="62" y="28" width="7" height="22" rx="3.5" fill="#F59E0B" />
+              <rect class="baz-bar baz-bar-4" x="73" y="33" width="6.5" height="12" rx="3.25" fill="#1B7A43" />
+              <rect class="baz-bar baz-bar-5" x="40" y="68" width="6.5" height="18" rx="3.25" fill="#1B7A43" />
+              <rect class="baz-bar baz-bar-6" x="50" y="62" width="7.5" height="32" rx="3.75" fill="#D21034" />
+              <rect class="baz-bar baz-bar-7" x="61.5" y="65" width="7" height="25" rx="3.5" fill="#F59E0B" />
+              <rect class="baz-bar baz-bar-8" x="73" y="69" width="6.5" height="16" rx="3.25" fill="#1B7A43" />
             </svg>
+            <span class="mic-badge" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0M12 19v3" />
+              </svg>
+            </span>
           </button>
 
           <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Pale ave m. oubyen ekri an Kreyòl..."></textarea>
@@ -102,7 +103,7 @@
             </svg>
           </button>
         </form>
-        <p class="composer-hint"><strong>Hey Baz</strong> · Pale ak Baz ou.</p>
+        <p class="composer-hint"><strong>Peze B pou pale</strong> · oubyen di <strong>Hey Baz</strong></p>
       </div>
     </main>
   </div>
