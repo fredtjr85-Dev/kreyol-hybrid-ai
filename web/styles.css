@@ -1667,3 +1667,63 @@ html[data-theme="light"] .suggestion-chip {
   border-color: rgba(180, 83, 9, 0.38);
   color: #071826;
 }
+
+/* === Multi-Page Research Reports === */
+.report-page-break {
+  position: relative;
+  border: none;
+  border-top: 1px dashed rgba(245, 158, 11, 0.45);
+  margin: 18px 0 14px;
+  page-break-before: always;
+  break-before: page;
+}
+
+.report-page-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--baz-mango);
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-bottom: 8px;
+}
+
+.research-mode-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--fg-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.research-mode-btn[aria-pressed="true"] {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: var(--baz-mango);
+  color: var(--baz-mango);
+}
+
+.composer-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+@media print {
+  .report-page-break {
+    page-break-before: always !important;
+    break-before: page !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+}

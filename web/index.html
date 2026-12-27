@@ -16,7 +16,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.5.2" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.5.7" />
 </head>
 <body>
   <div class="app-shell">
@@ -124,7 +124,10 @@
             </svg>
           </button>
         </form>
-        <p class="composer-hint"><strong>Peze B pou pale</strong> · oubyen di <strong>Hey Baz</strong></p>
+        <div class="composer-meta-row">
+          <p class="composer-hint" style="margin:0;"><strong>Peze B pou pale</strong> · oubyen di <strong>Hey Baz</strong></p>
+          <button id="research-mode-btn" class="research-mode-btn" type="button" aria-pressed="false" title="Aktive mòd rapò rechèch milti-paj">📚 Rechèch</button>
+        </div>
         <p class="ai-disclaimer">Baz ka fè erè. Tanpri verifye enfòmasyon enpòtan yo.</p>
       </div>
     </main>
@@ -455,7 +458,7 @@
 
   <script src="/sdk/kreyol-widget.js?v=1.4.2" defer></script>
   <script src="/sdk/fatiman-onnx.js?v=1.5.5" defer></script>
-  <script src="/sdk/export-connectors.js?v=1.5.0" defer></script>
-  <script src="/studio/assets/app.js?v=1.5.6" defer></script>
+  <script src="/sdk/export-connectors.js?v=1.5.7" defer></script>
+  <script src="/studio/assets/app.js?v=1.5.7" defer></script>
 </body>
 </html>

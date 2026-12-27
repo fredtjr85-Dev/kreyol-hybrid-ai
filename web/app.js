@@ -317,7 +317,14 @@
       const bubble = document.createElement("div");
       bubble.className = "msg-bubble";
       if (msg.role === "assistant" && window.BazExportConnectors) {
-        bubble.innerHTML = window.BazExportConnectors.formatMarkdownToHtml(msg.content);
+        const parts = String(msg.content || "").split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim());
+        if (parts.length > 1) {
+          bubble.innerHTML = parts
+            .map((p, idx) => `<div class="report-page"><span class="report-page-badge">Paj ${idx + 1} / ${parts.length}</span>${window.BazExportConnectors.formatMarkdownToHtml(p.trim())}</div>`)
+            .join('<hr class="report-page-break" />');
+        } else {
+          bubble.innerHTML = window.BazExportConnectors.formatMarkdownToHtml(msg.content);
+        }
       } else {
         bubble.textContent = msg.content;
       }
@@ -326,7 +333,7 @@
       if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length > 0) {
         const pills = document.createElement("div");
         pills.className = "source-pills";
-        const maxPills = msg.expandedSearch ? 12 : 6;
+        const maxPills = msg.expandedSearch ? 15 : 6;
         msg.sources.slice(0, maxPills).forEach((src) => {
           if (!src || !src.url || !/^https?:\/\//i.test(src.url)) return;
           const a = document.createElement("a");
@@ -688,7 +695,9 @@
   async function submitText(text, opts = {}) {
     const cleaned = String(text || "").trim();
     if (!cleaned) return;
-    const expandSearch = Boolean(opts && opts.expandSearch);
+    const researchBtnEl = $("research-mode-btn");
+    const researchToggleOn = Boolean(researchBtnEl && researchBtnEl.getAttribute("aria-pressed") === "true");
+    const expandSearch = Boolean((opts && opts.expandSearch) || researchToggleOn);
     learnFromUserMessage(cleaned);
 
     // Instant barge-in: silence any playing audio and cancel any stale in-flight LLM call
@@ -2849,6 +2858,15 @@ console.log(data.backend, data.response, data.audio_url);`;
   syncBestEndpointsAndModels();
   refreshVoiceOptionsForNetwork();
   checkWebAppUpdateBanner();
+
+  const researchModeBtn = $("research-mode-btn");
+  if (researchModeBtn) {
+    researchModeBtn.addEventListener("click", () => {
+      const next = researchModeBtn.getAttribute("aria-pressed") !== "true";
+      researchModeBtn.setAttribute("aria-pressed", String(next));
+      researchModeBtn.textContent = next ? "📚 Rechèch ON" : "📚 Rechèch";
+    });
+  }
 
   if (initialSettings.wakeWord && SpeechRec) {
     wakeEnabled = true;

@@ -99,6 +99,13 @@
         closeTable();
       }
 
+      if (/^\[\[\s*PAGE_BREAK\s*\]\]$/i.test(trimmed)) {
+        closeLists();
+        closeTable();
+        out.push('<div class="report-page-break" style="page-break-before:always;break-before:page;border-top:1px dashed rgba(245,158,11,0.4);margin:14px 0;"></div>');
+        continue;
+      }
+
       const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
       if (hMatch) {
         closeLists();

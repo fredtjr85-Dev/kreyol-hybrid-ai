@@ -69,7 +69,7 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
     ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, rich e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous & Referans' anba rapò a." : " Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan)."}`
     : "";
   const reportLine = isReport
-    ? "\n[MÒD ATIK / RAPÒ / RECHÈCH ELAJI]: Itilizatè a mande enfòmasyon konplè. Ignòre limit 1-3 fraz la pou repons sa a! Ekri yon dokiman bien fòmate an Markdown (# Tit, ## Rezime Egzekitif, ## Pwen Enpòtan ak enfòmasyon detaye/tablo kote sa itil, ## Kontèks & Konsèy Pratik, ## Konklizyon, epi yon seksyon pye paj '## Sous & Referans' ki site sous verifye yo). Pa envante okenn URL."
+    ? "\n[MÒD ATIK / RAPÒ / RECHÈCH MILTI-PAJ]: Itilizatè a mande yon rapò rechèch konplè, long, ak bien fòmate. Ignòre limit 1-3 fraz la pou repons sa a! Ekri plizyè paj detaye lè enfòmasyon disponib, separe chak paj ak yon liy `[[PAGE_BREAK]]`:\n- Paj 1: `# Tit`, `## Rezime Egzekitif`, ak `## Kontèks & Baz Istorik`\n- Paj 2: `## Analiz Pwofon & Done Kle` (sou-tit klè, lis pwen rich, tablo konparezon lè sa itil)\n- Paj 3: `## Enpak, Defi, Tandans & Rekòmandasyon Pratik` (byenveyan ak konstriktif)\n- Dènye Paj: `## Konklizyon` epi `## Sous & Referans` ak lis nimewote sous verifye ki soti nan rechèch la. Pa janm envante okenn URL."
     : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, byenveyan e itil, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
   return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}`;
 }
@@ -527,7 +527,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
           messages,
           temperature: 0.55,
           top_p: 0.9,
-          max_tokens: isReport ? 1800 : 1024,
+          max_tokens: isReport ? 4096 : 1024,
         }),
       });
       if (!resp.ok) {
@@ -581,7 +581,7 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
           generationConfig: {
             temperature: 0.7,
             topP: 0.92,
-            maxOutputTokens: isReport ? 1800 : 600,
+            maxOutputTokens: isReport ? 4096 : 600,
           },
         }),
       });
@@ -768,12 +768,27 @@ async function _fetchWikipediaOpenSearch(lang, query, limit, signal) {
   }
 }
 
+async function _fetchWikipediaSummary(lang, title, signal) {
+  try {
+    const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, "_"))}`;
+    const resp = await fetch(url, {
+      signal,
+      headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` },
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    return String(data?.extract || "").trim().slice(0, 700);
+  } catch {
+    return "";
+  }
+}
+
 async function searchWebZeroCost(query, expanded = false) {
   const q = String(query || "").trim();
   if (!q) return [];
-  const limit = expanded ? 12 : 6;
+  const limit = expanded ? 15 : 6;
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), expanded ? 6000 : 4000);
+  const timer = setTimeout(() => ac.abort(), expanded ? 7500 : 4000);
   const sources = [];
   const seen = new Set();
   const addSource = (s) => {
@@ -784,7 +799,7 @@ async function searchWebZeroCost(query, expanded = false) {
     sources.push({
       title: String(s.title || q).slice(0, 80),
       url: String(s.url),
-      snippet: String(s.snippet || "").slice(0, 320),
+      snippet: String(s.snippet || "").slice(0, expanded ? 700 : 320),
     });
   };
   try {
@@ -797,8 +812,8 @@ async function searchWebZeroCost(query, expanded = false) {
 
     const wikiPromises = expanded
       ? [
-          _fetchWikipediaOpenSearch("en", q, 5, ac.signal),
-          _fetchWikipediaOpenSearch("ht", q, 4, ac.signal),
+          _fetchWikipediaOpenSearch("en", q, 6, ac.signal),
+          _fetchWikipediaOpenSearch("ht", q, 5, ac.signal),
         ]
       : [_fetchWikipediaOpenSearch("en", q, 3, ac.signal)];
 
@@ -826,8 +841,27 @@ async function searchWebZeroCost(query, expanded = false) {
         }
       }
     }
-    for (const list of wikiLists) {
-      for (const item of list) addSource(item);
+    const flatWiki = [];
+    for (let li = 0; li < wikiLists.length; li++) {
+      const lang = li === 0 ? "en" : "ht";
+      for (const item of wikiLists[li]) {
+        flatWiki.push({ ...item, lang });
+        addSource(item);
+      }
+    }
+    // Enrich top 3 Wikipedia matches with full multi-sentence REST extracts in research mode
+    if (expanded && flatWiki.length > 0) {
+      const topWiki = flatWiki.slice(0, 3);
+      const extracts = await Promise.all(
+        topWiki.map((w) => _fetchWikipediaSummary(w.lang, w.title, ac.signal))
+      );
+      topWiki.forEach((w, idx) => {
+        if (!extracts[idx]) return;
+        const found = sources.find((s) => s.url === w.url);
+        if (found && extracts[idx].length > found.snippet.length) {
+          found.snippet = extracts[idx];
+        }
+      });
     }
     return sources;
   } catch {
@@ -1006,11 +1040,12 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   // Guarantee a Sources footer inside reports when verified search sources exist
   if (isReport && sources.length && !/##\s*(sous|sources|referans)/i.test(displayText)) {
     const footerLines = sources.map((s, i) => `${i + 1}. [${s.title}](${s.url})`).join("\n");
-    displayText = `${displayText}\n\n---\n## Sous & Referans\n${footerLines}`;
+    displayText = `${displayText}\n\n[[PAGE_BREAK]]\n\n## Sous & Referans\n${footerLines}`;
   }
+  const pageCount = displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim()).length;
   const cleanSources = sources.map(({ title, url }) => ({ title, url }));
   const ttsCandidate = isReport
-    ? displayText.split(/\n---\n|\n##\s*(?:Sous|Sources|Referans)/i)[0].slice(0, 500)
+    ? displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]|\n---\n|\n##\s*(?:Sous|Sources|Referans)/i)[0].slice(0, 500)
     : displayText;
   return {
     user_text: cleaned,
@@ -1021,6 +1056,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     route_reason: routeReason,
     fallback_triggered: fallbackTriggered,
     is_report: isReport || /^#{1,2}\s+/m.test(displayText),
+    research_mode: Boolean(expandSearch) || pageCount > 1,
+    page_count: Math.max(1, pageCount),
     expanded_search: Boolean(expandSearch),
     search_query: searchQuery,
     sources: cleanSources,
@@ -1277,7 +1314,7 @@ export default {
         userLang,
         userLocation,
         body?.user_memory || "",
-        Boolean(body?.expand_search)
+        Boolean(body?.expand_search || body?.research_mode)
       );
       result.language = userLang;
       if (userLocation) result.location = userLocation;
