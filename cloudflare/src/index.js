@@ -63,13 +63,15 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
   const memLine = memClean
     ? `\n[MEMWA SOU ITILIZATÈ A]: ${memClean}. Aprann konnen itilizatè a natirèlman e itilize enfòmasyon sa yo ak chalè lè sa fè sans (san w pa repete yo san rezon).`
     : "\n[MEMWA SOU ITILIZATÈ A]: Aprann konnen itilizatè a piti piti pandan konvèsasyon an (non li, preferans li, objektif li).";
+  const researchHubLine =
+    "\n[SANT ENFÒMASYON & RECHÈCH (BYENVEYAN & SEKIRITE)]: Ou se yon sant enfòmasyon ak rechèch ki itil, onèt, ak byenveyan. Toujou bay sijesyon konstriktif ak pozitif — pa janm bay konsèy danjere, move, manipilatè, oswa malveyan.";
   const searchLine = searchContext
-    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, kout e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous' anba rapò a." : " Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan)."}`
+    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, rich e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous & Referans' anba rapò a." : " Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan)."}`
     : "";
   const reportLine = isReport
-    ? "\n[MÒD ATIK / RAPÒ]: Itilizatè a mande yon atik oswa rapò konplè. Ignòre limit 1-3 fraz la pou repons sa a! Ekri yon dokiman bien fòmate an Markdown (# Tit, ## Rezime Egzekitif, ## Seksyon klè ak lis pwen oswa tablo kote sa itil, ## Konklizyon, epi yon seksyon pye paj '## Sous' ki site sous verifye yo). Pa envante okenn URL."
-    : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${searchLine}${reportLine}`;
+    ? "\n[MÒD ATIK / RAPÒ / RECHÈCH ELAJI]: Itilizatè a mande enfòmasyon konplè. Ignòre limit 1-3 fraz la pou repons sa a! Ekri yon dokiman bien fòmate an Markdown (# Tit, ## Rezime Egzekitif, ## Pwen Enpòtan ak enfòmasyon detaye/tablo kote sa itil, ## Kontèks & Konsèy Pratik, ## Konklizyon, epi yon seksyon pye paj '## Sous & Referans' ki site sous verifye yo). Pa envante okenn URL."
+    : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, byenveyan e itil, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}`;
 }
 
 const FEW_SHOT = [
@@ -708,46 +710,128 @@ async function reverseGeocodeNominatim(coords) {
 }
 
 function shouldSearchWeb(text) {
-  return /\b(nouvèl|nouvel|news|dènye|denye|jodi|today|meteyo|tanperati|weather|pri|price|dola|goud|rate|tandans|trend|match|eskò|score|kilti|mizik|atik|chèche|cheche|search|konbyen|latest|update|prezidan|eleksyon|eleksion|ayiti|haiti|kisa k ap pase)\b/i.test(
+  return /(?:^|[\s,.;:!?()'"-])(nouvèl|nouvel|news|dènye|denye|jodi|today|meteyo|tanperati|weather|pri|price|dola|goud|rate|tandans|trend|match|eskò|score|kilti|mizik|atik|chèche|cheche|search|konbyen|latest|update|prezidan|eleksyon|eleksion|ayiti|haiti|istwa|syans|sante|teknoloji|kisa|ki\s+sa|kiyes|kiyès|kijan|poukisa|how|what|who|why|when|where|explain|esplike|define|definisyon|compare|konpare|research|rechèch|kisa k ap pase)(?=$|[\s,.;:!?()'"-])/i.test(
     String(text || "")
   );
 }
 
-async function searchWebZeroCost(query) {
-  const q = String(query || "").trim();
-  if (!q) return [];
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 4000);
+function buildContextualSearchQuery(prompt, history, userLocation = "") {
+  const q = String(prompt || "").trim();
+  const isFollowUp =
+    q.length < 38 &&
+    /\b(sa|li|yo|plis|pri|kote|lè|tou|ankò|anko|details?|more|it|that|this|they|them)\b/i.test(q);
+  let contextual = q;
+  if (isFollowUp && Array.isArray(history) && history.length > 0) {
+    const prevUser = [...history].reverse().find((m) => m && m.role === "user" && String(m.content || "").trim().length >= 8);
+    if (prevUser) {
+      const topic = String(prevUser.content).trim().slice(0, 80);
+      if (!q.toLowerCase().includes(topic.toLowerCase().slice(0, 12))) {
+        contextual = `${topic} ${q}`.slice(0, 140);
+      }
+    }
+  }
+  if (/\b(meteyo|weather|tanperati|lokal|local|isic|isi|bò\s+kote\s+m)\b/i.test(q) && userLocation) {
+    const cityOnly = String(userLocation).split(",")[0].trim();
+    if (cityOnly && !contextual.toLowerCase().includes(cityOnly.toLowerCase())) {
+      contextual = `${contextual} ${cityOnly}`.slice(0, 140);
+    }
+  }
+  return contextual;
+}
+
+async function _fetchWikipediaOpenSearch(lang, query, limit, signal) {
   try {
-    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`;
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(query)}&limit=${limit}&namespace=0&format=json`;
     const resp = await fetch(url, {
-      signal: ac.signal,
+      signal,
       headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` },
     });
     if (!resp.ok) return [];
     const data = await resp.json();
-    const sources = [];
-    if (data?.AbstractText && data?.AbstractURL) {
-      sources.push({
-        title: String(data.Heading || q).slice(0, 80),
-        url: String(data.AbstractURL),
-        snippet: String(data.AbstractText).slice(0, 260),
+    if (!Array.isArray(data) || data.length < 4) return [];
+    const titles = data[1] || [];
+    const descs = data[2] || [];
+    const urls = data[3] || [];
+    const out = [];
+    for (let i = 0; i < Math.min(titles.length, urls.length); i++) {
+      const u = String(urls[i] || "");
+      if (!/^https?:\/\//i.test(u)) continue;
+      out.push({
+        title: String(titles[i] || query).slice(0, 80),
+        url: u,
+        snippet: String(descs[i] || `${titles[i]} (${lang.toUpperCase()} Wikipedia)`).slice(0, 260),
       });
     }
-    const topics = Array.isArray(data?.RelatedTopics) ? data.RelatedTopics : [];
-    for (const item of topics) {
-      if (sources.length >= 5) break;
-      if (item && item.FirstURL && item.Text) {
-        sources.push({
-          title: String(item.Text).split(" - ")[0].slice(0, 80),
-          url: String(item.FirstURL),
-          snippet: String(item.Text).slice(0, 220),
-        });
-      }
-    }
-    return sources.filter((s) => /^https?:\/\//i.test(s.url)).slice(0, 5);
+    return out;
   } catch {
     return [];
+  }
+}
+
+async function searchWebZeroCost(query, expanded = false) {
+  const q = String(query || "").trim();
+  if (!q) return [];
+  const limit = expanded ? 12 : 6;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), expanded ? 6000 : 4000);
+  const sources = [];
+  const seen = new Set();
+  const addSource = (s) => {
+    if (!s || !s.url || !/^https?:\/\//i.test(s.url)) return;
+    const key = s.url.split("#")[0].replace(/\/+$/, "").toLowerCase();
+    if (seen.has(key) || sources.length >= limit) return;
+    seen.add(key);
+    sources.push({
+      title: String(s.title || q).slice(0, 80),
+      url: String(s.url),
+      snippet: String(s.snippet || "").slice(0, 320),
+    });
+  };
+  try {
+    const ddgPromise = fetch(
+      `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+      { signal: ac.signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+
+    const wikiPromises = expanded
+      ? [
+          _fetchWikipediaOpenSearch("en", q, 5, ac.signal),
+          _fetchWikipediaOpenSearch("ht", q, 4, ac.signal),
+        ]
+      : [_fetchWikipediaOpenSearch("en", q, 3, ac.signal)];
+
+    const [ddgData, ...wikiLists] = await Promise.all([ddgPromise, ...wikiPromises]);
+
+    if (ddgData) {
+      if (ddgData.AbstractText && ddgData.AbstractURL) {
+        addSource({ title: ddgData.Heading || q, url: ddgData.AbstractURL, snippet: ddgData.AbstractText });
+      }
+      if (ddgData.Definition && ddgData.DefinitionURL) {
+        addSource({ title: `${ddgData.Heading || q} (Definisyon)`, url: ddgData.DefinitionURL, snippet: ddgData.Definition });
+      }
+      const topics = Array.isArray(ddgData.RelatedTopics) ? ddgData.RelatedTopics : [];
+      for (const item of topics) {
+        if (sources.length >= limit) break;
+        if (item && item.FirstURL && item.Text) {
+          addSource({ title: String(item.Text).split(" - ")[0], url: item.FirstURL, snippet: item.Text });
+        } else if (item && Array.isArray(item.Topics)) {
+          for (const sub of item.Topics) {
+            if (sources.length >= limit) break;
+            if (sub && sub.FirstURL && sub.Text) {
+              addSource({ title: String(sub.Text).split(" - ")[0], url: sub.FirstURL, snippet: sub.Text });
+            }
+          }
+        }
+      }
+    }
+    for (const list of wikiLists) {
+      for (const item of list) addSource(item);
+    }
+    return sources;
+  } catch {
+    return sources;
   } finally {
     clearTimeout(timer);
   }
@@ -836,7 +920,7 @@ function extractSuggestions(rawText, userLanguage = "ht") {
   return { text: cleaned, suggestions };
 }
 
-async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "") {
+async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "", expandSearch = false) {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
   if (!cleaned) {
@@ -849,6 +933,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       route_reason: "empty_input",
       fallback_triggered: false,
       is_report: false,
+      expanded_search: false,
+      search_query: "",
       sources: [],
       suggestions: [],
       audio_url: null,
@@ -857,11 +943,13 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     };
   }
 
-  const isReport = isLongFormRequest(cleaned);
+  const isReport = Boolean(expandSearch) || isLongFormRequest(cleaned);
   let sources = [];
   let searchContext = "";
-  if (isReport || shouldSearchWeb(cleaned)) {
-    sources = await searchWebZeroCost(cleaned);
+  let searchQuery = "";
+  if (expandSearch || isReport || shouldSearchWeb(cleaned)) {
+    searchQuery = buildContextualSearchQuery(cleaned, history, userLocation);
+    sources = await searchWebZeroCost(searchQuery, Boolean(expandSearch));
     if (sources.length) {
       searchContext = sources
         .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet} (${s.url})`)
@@ -933,6 +1021,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     route_reason: routeReason,
     fallback_triggered: fallbackTriggered,
     is_report: isReport || /^#{1,2}\s+/m.test(displayText),
+    expanded_search: Boolean(expandSearch),
+    search_query: searchQuery,
     sources: cleanSources,
     suggestions: isReport ? [] : extracted.suggestions,
     audio_url: null,
@@ -1186,7 +1276,8 @@ export default {
         body?.device_clock || null,
         userLang,
         userLocation,
-        body?.user_memory || ""
+        body?.user_memory || "",
+        Boolean(body?.expand_search)
       );
       result.language = userLang;
       if (userLocation) result.location = userLocation;

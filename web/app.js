@@ -326,7 +326,8 @@
       if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length > 0) {
         const pills = document.createElement("div");
         pills.className = "source-pills";
-        msg.sources.slice(0, 5).forEach((src) => {
+        const maxPills = msg.expandedSearch ? 12 : 6;
+        msg.sources.slice(0, maxPills).forEach((src) => {
           if (!src || !src.url || !/^https?:\/\//i.test(src.url)) return;
           const a = document.createElement("a");
           a.className = "source-pill";
@@ -500,6 +501,18 @@
             }
             setTimeout(() => { driveBtn.textContent = "☁️ Drive"; }, 2000);
           });
+          if (!msg.expandedSearch && msg.userText) {
+            const expandBtn = document.createElement("button");
+            expandBtn.type = "button";
+            expandBtn.className = "action-chip";
+            expandBtn.textContent = "🔍 Elaji rechèch";
+            expandBtn.title = "Fè yon rechèch pi pwofon ak plis sous";
+            expandBtn.addEventListener("click", () => {
+              submitText(msg.userText, { expandSearch: true });
+            });
+            actions.appendChild(expandBtn);
+          }
+
           actions.appendChild(driveBtn);
         }
 
@@ -672,9 +685,10 @@
     return parts.join(" | ").slice(0, 800);
   }
 
-  async function submitText(text) {
+  async function submitText(text, opts = {}) {
     const cleaned = String(text || "").trim();
     if (!cleaned) return;
+    const expandSearch = Boolean(opts && opts.expandSearch);
     learnFromUserMessage(cleaned);
 
     // Instant barge-in: silence any playing audio and cancel any stale in-flight LLM call
@@ -686,13 +700,13 @@
     const myAbort = new AbortController();
     activeChatAbort = myAbort;
 
-    state.messages.push({ role: "user", content: cleaned });
+    state.messages.push({ role: "user", content: expandSearch ? `🔍 ${cleaned} (Rechèch elaji)` : cleaned });
     renderChat();
     scrollChatIfNearBottom(true);
 
     setSendBusy(true);
     if (typeof window.__setBazState === "function") {
-      window.__setBazState("thinking", "Baz ap reflechi...");
+      window.__setBazState("thinking", expandSearch ? "Baz ap fè rechèch elaji..." : "Baz ap reflechi...");
     }
 
     const history = state.messages
@@ -701,7 +715,7 @@
 
     let data;
     try {
-      if (/^\s*hey\s+baz[!.?]*\s*$/i.test(cleaned)) {
+      if (!expandSearch && /^\s*hey\s+baz[!.?]*\s*$/i.test(cleaned)) {
         if (typeof window.__setBazState === "function") {
           window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
         }
@@ -731,6 +745,7 @@
             language: getUserLanguage(),
             user_location: getApproxLocationHint(),
             user_memory: buildUserMemorySummary(),
+            expand_search: expandSearch,
             timezone: liveLoc.timeZone,
             coords: liveLoc.coords,
             generate_audio: ttsToggle.checked,
@@ -794,6 +809,8 @@
       latency_ms: data.latency_ms,
       fullAudioUrl,
       isReport: Boolean(data.is_report),
+      expandedSearch: Boolean(data.expanded_search),
+      userText: cleaned,
       sources: Array.isArray(data.sources) ? data.sources : [],
       suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
       rawResult: data,
