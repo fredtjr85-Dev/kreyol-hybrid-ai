@@ -343,6 +343,10 @@ def normalize_for_creole_tts(text: str) -> str:
     ):
         out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
 
+    # Haitian Creole 'g' is ALWAYS hard /ɡ/ (like "gue"/"guerre"), NEVER soft /ʒ/ ("j"),
+    # even before front vowels (e, è, é, ê, i, y). Idempotent.
+    out = re.sub(r"([gG])(?=[eèéêiyEÈÉÊIY])", r"\1u", out)
+
     # Clean hyphens between letters so Unigram tokenizer reads words smoothly
     out = re.sub(r"([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", r"\1 \2", out)
 

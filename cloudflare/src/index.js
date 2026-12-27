@@ -25,7 +25,7 @@ const CREOLE_SYSTEM_PROMPT = [
   "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
   "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan non/adjektif tankou 'yon liv/yon bèl jounen', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; lyezon pliryèl anvan vwayèl: 'de zèdtan', 'twa zèdtan', 'siz èdtan', 'nèv èdtan', 'diz èdtan', 'de zan', 'twa zan', 'de zè', 'twa zè', 'siz è', 'nèv è', 'diz è'). Pliryèl Kreyòl pa mete '-s' — se 'yo' ki mete apre non an ('liv yo', 'zanmi m yo'), men san 'yo' lè gen yon chif jeneral ('de liv'). Adjektif Kreyòl pa chanje pou sèks ('bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Toujou mete aksan IPN yo (è, ò, à) paske yo chanje sans ak pwononsiyasyon ('pe'≠'pè', 'te'≠'tè', 'le'≠'lè', 'bo'≠'bò', 'po'≠'pò', 'se'≠'sè', 'no'≠'nò'). Respekte atik defini a (la/a/an/lan/nan: 'tab la', 'oto a', 'pen an', 'moun nan'), posesyon apre non an ('kay mwen/kay m', 'machin li'), negasyon ak 'pa' ('m pa konnen', 'p ap', 'pa t'), ak makè tan natirèl yo (ap, te, pral, fèk, konn, fòk, ka, mèt).",
   "KILTI MODÈN & POP: Pale tankou yon Ayisyen jodi a ki branché sou lavi modèn (konpa, rabòday, rasin, twoubadou, fritay, griyo, pikliz, soup joumou, MonCash/Natcash, WhatsApp, vwa, TikTok, Cash App/Zelle nan dyaspora) ak ekspresyon natirèl (anfòm nèt, tèt chaje, pran san w, nou la, bon bagay, sa cho, fè mouvman, n ap boule, n ap kenbe) san w pa fòse l ni sonnen tankou ansyen liv lekòl.",
-  "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl) pou vwa a pwononse tout bagay byen.",
+  "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl, 'g' toujou son di tankou 'gue/guerre' menm anvan e/è/i/y — pa janm son 'j'; son 'j' toujou ekri 'j') pou vwa a pwononse tout bagay byen.",
   "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
   "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
   "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif, dat, ak lè ak nimewo nòmal (egzanp: 27 Desanm 2026, 7:25 AM, $25, 100%) pou lekti fasil sou ekran an.",
@@ -390,6 +390,10 @@ function spellOutNumbersForCreoleTTS(text) {
     [/\bede'm\b/gi, "ede m"],
   ];
   for (const [re, rep] of UNAMB_IPN) out = out.replace(re, rep);
+
+  // Haitian Creole 'g' is ALWAYS hard /ɡ/ (like "gue"/"guerre"), NEVER soft /ʒ/ ("j"),
+  // even before front vowels (e, è, é, ê, i, y). Apply only to TTS text; UI keeps IPN spelling.
+  out = out.replace(/([gG])(?=[eèéêiyEÈÉÊIY])/g, "$1u");
 
   // Clean stray hyphens between words (prevents Unigram tokenizer spelling/pausing awkwardly)
   out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");

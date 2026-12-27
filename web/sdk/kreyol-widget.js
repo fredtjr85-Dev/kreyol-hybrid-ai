@@ -277,6 +277,9 @@
     ];
     for (const [re, rep] of UNAMB_IPN) out = out.replace(re, rep);
 
+    // Haitian Creole 'g' is ALWAYS hard /ɡ/ (like "gue"/"guerre"), NEVER soft /ʒ/ ("j")
+    out = out.replace(/([gG])(?=[eèéêiyEÈÉÊIY])/g, "$1u");
+
     out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
     out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
 
