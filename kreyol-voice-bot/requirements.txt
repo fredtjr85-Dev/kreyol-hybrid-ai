@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+torch
+scipy
+huggingface_hub
+pocket-tts
+pydantic
+groq
+google-genai
+httpx
+python-dotenv
+pyyaml
