@@ -516,6 +516,21 @@
     return _encodePcm16Wav(merged, sr);
   }
 
+  async function getCachedVoices() {
+    try {
+      const cache = await _openCache();
+      if (!cache) return [];
+      const found = [];
+      for (const v of ALLOWED_VOICES) {
+        const hit = await cache.match(_fileUrl(`voices/${v}.f32`));
+        if (hit) found.push(v);
+      }
+      return found;
+    } catch (_) {
+      return [];
+    }
+  }
+
   async function downloadAllVoices(onProgress) {
     const cache = await _openCache();
     let done = 0;
@@ -533,6 +548,7 @@
     ALLOWED_VOICES,
     HF_BASE,
     checkStatus,
+    getCachedVoices,
     downloadModel,
     downloadVoiceOnly,
     downloadAllVoices,

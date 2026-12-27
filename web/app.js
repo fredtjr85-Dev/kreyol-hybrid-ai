@@ -1572,6 +1572,7 @@
       } finally {
         onnxDownloadBtn.disabled = false;
         refreshOnnxStatus();
+        if (typeof window.__refreshBazVoices === "function") window.__refreshBazVoices();
       }
     });
   }
@@ -1583,6 +1584,7 @@
         if (onnxProgressWrap) onnxProgressWrap.hidden = true;
         if (onnxProgressBar) onnxProgressBar.style.width = "0%";
         if (onnxStatus) onnxStatus.textContent = "Modèl offline efase.";
+        if (typeof window.__refreshBazVoices === "function") window.__refreshBazVoices();
       } catch (_) {}
     });
   }
@@ -2736,6 +2738,89 @@ console.log(data.backend, data.response, data.audio_url);`;
     } catch (_) {}
   }
 
+  const ALL_VOICE_OPTIONS = [
+    { value: "female1", label: "Fanm 1 (Nòmal)" },
+    { value: "female2", label: "Fanm 2" },
+    { value: "female3", label: "Fanm 3" },
+    { value: "female4", label: "Fanm 4" },
+    { value: "female5", label: "Fanm 5" },
+    { value: "female6", label: "Fanm 6" },
+    { value: "man1", label: "Gason 1" },
+    { value: "man2", label: "Gason 2" },
+    { value: "man3", label: "Gason 3" },
+    { value: "alba", label: "Alba (Casual · Kyutai)" },
+  ];
+
+  async function refreshVoiceOptionsForNetwork() {
+    if (!fatimanVoiceSelect) return;
+    const isOnline = navigator.onLine !== false;
+    const preferred = getFatimanVoice();
+    const voiceStatus = $("voice-status");
+    const hasCustomServer = Boolean(getFatimanUrl());
+
+    let allowed = [];
+    if (isOnline) {
+      allowed = hasCustomServer
+        ? ALL_VOICE_OPTIONS
+        : ALL_VOICE_OPTIONS.filter((v) => v.value !== "alba");
+    } else {
+      let cachedVoices = [];
+      let onnxReady = false;
+      if (window.BazFatimanOnnx) {
+        try {
+          const st = await window.BazFatimanOnnx.checkStatus();
+          onnxReady = Boolean(st && st.downloaded);
+          if (onnxReady && typeof window.BazFatimanOnnx.getCachedVoices === "function") {
+            cachedVoices = await window.BazFatimanOnnx.getCachedVoices();
+          }
+        } catch (_) {}
+      }
+      if (onnxReady && cachedVoices.length > 0) {
+        allowed = ALL_VOICE_OPTIONS.filter((v) => cachedVoices.includes(v.value));
+        if (voiceStatus) voiceStatus.textContent = `Offline · ${allowed.length} vwa Kreyòl pare`;
+      } else if (window.AndroidTTS && typeof window.AndroidTTS.isReady === "function" && window.AndroidTTS.isReady()) {
+        allowed = [{ value: "system_offline", label: "Vwa sistèm aparèy la (Offline)" }];
+        if (voiceStatus) voiceStatus.textContent = "Offline · vwa sistèm aparèy la aktif";
+      } else {
+        const localVoices = typeof speechSynthesis !== "undefined"
+          ? speechSynthesis.getVoices().filter((v) => v.localService)
+          : [];
+        if (localVoices.length > 0) {
+          allowed = [{ value: "system_offline", label: `Vwa lokal (${localVoices[0].name.slice(0, 22)})` }];
+          if (voiceStatus) voiceStatus.textContent = "Offline · vwa lokal aparèy la";
+        } else {
+          allowed = [{ value: "system_offline", label: "Pa gen vwa offline disponib" }];
+          if (voiceStatus) voiceStatus.textContent = "Offline · konekte pou vwa Kreyòl";
+        }
+      }
+    }
+
+    fatimanVoiceSelect.innerHTML = "";
+    for (const opt of allowed) {
+      const el = document.createElement("option");
+      el.value = opt.value;
+      el.textContent = opt.label;
+      fatimanVoiceSelect.appendChild(el);
+    }
+    const canRestorePreferred = allowed.some((o) => o.value === preferred);
+    fatimanVoiceSelect.value = canRestorePreferred ? preferred : allowed[0].value;
+    fatimanVoiceSelect.disabled = !isOnline && allowed.length === 1 && allowed[0].value === "system_offline";
+
+    if (isOnline && voiceStatus) {
+      voiceStatus.textContent = canRestorePreferred ? `Anliy · ${preferred} aktif` : "Anliy · pi bon vwa aktif";
+    }
+  }
+  window.__refreshBazVoices = refreshVoiceOptionsForNetwork;
+
+  window.addEventListener("online", () => {
+    refreshVoiceOptionsForNetwork();
+    syncBestEndpointsAndModels();
+    pingServer();
+  });
+  window.addEventListener("offline", () => {
+    refreshVoiceOptionsForNetwork();
+  });
+
   // Boot — hydrate ALL saved permanent settings and restore exact resume position if reloading
   const initialSettings = readSavedSettings();
   applySettingsToUI(initialSettings);
@@ -2745,6 +2830,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   updateRoutePreview();
   pingServer();
   syncBestEndpointsAndModels();
+  refreshVoiceOptionsForNetwork();
   checkWebAppUpdateBanner();
 
   if (initialSettings.wakeWord && SpeechRec) {
