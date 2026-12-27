@@ -737,7 +737,7 @@ async function callDuckAiLLM(prompt, history, deviceClock, userLanguage, userLoc
 }
 
 function isLongFormRequest(text) {
-  return /\b(article|report|essay|guide|summary|plan|memo|proposal|brief|atik|rapò|rapo|dokiman|analiz|prezantasyon|rezime|gid\s+konplè|ekri\s+yon\s+(?:atik|rapò|rapo|lèt|let|esè|ese|tèks|teks|plan))\b/i.test(
+  return /(?:^|[\s,.;:!?()'"-])(article|report|essay|guide|summary|plan|memo|proposal|brief|atik|rapò|rapo|dokiman|analiz|prezantasyon|rezime|gid|esè|ese|ekri\s+yon\s+(?:ti\s+|gwo\s+|bon\s+|konplè\s+)?(?:atik|rapò|rapo|lèt|let|esè|ese|tèks|teks|plan))(?=$|[\s,.;:!?()'"-])/i.test(
     String(text || "")
   );
 }
