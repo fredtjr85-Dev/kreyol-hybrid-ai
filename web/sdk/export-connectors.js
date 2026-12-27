@@ -19,12 +19,18 @@
   }
 
   function _formatInline(escaped) {
-    return escaped
-      .replace(/`([^`]+)`/g, '<code class="md-inline-code">$1</code>')
+    const inlineCodes = [];
+    const protectedText = escaped.replace(/`([^`]+)`/g, (_, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(`<code class="md-inline-code">${code}</code>`);
+      return `\u0000ICODE_${idx}\u0000`;
+    });
+    return protectedText
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/__([^_]+)__/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>")
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/\u0000ICODE_(\d+)\u0000/g, (_, i) => inlineCodes[Number(i)] || "");
   }
 
   /**

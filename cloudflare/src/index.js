@@ -924,11 +924,23 @@ export default {
         assetPath = "/" + pathname.slice("/studio/assets/".length);
       }
       const assetUrl = new URL(assetPath, request.url);
-      const assetResp = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: request.method, headers: request.headers }));
-      if (assetResp.ok) {
+      const assetResp = await env.ASSETS.fetch(
+        new Request(assetUrl.toString(), { method: request.method, headers: request.headers })
+      );
+      if (assetResp.ok || assetResp.status === 304) {
         const headers = new Headers(assetResp.headers);
         headers.set("Access-Control-Allow-Origin", "*");
-        return new Response(assetResp.body, {
+        headers.set("X-Content-Type-Options", "nosniff");
+        const isHtml = assetPath === "/" || assetPath === "/embed" || assetPath.endsWith(".html");
+        const hasVersion = url.searchParams.has("v");
+        if (isHtml) {
+          headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+        } else if (hasVersion || assetPath.startsWith("/brand/")) {
+          headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+        } else {
+          headers.set("Cache-Control", "public, max-age=3600, must-revalidate");
+        }
+        return new Response(assetResp.status === 304 ? null : assetResp.body, {
           status: assetResp.status,
           headers,
         });
