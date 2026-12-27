@@ -1727,3 +1727,62 @@ html[data-theme="light"] .suggestion-chip {
     margin: 0 !important;
   }
 }
+
+/* === Multimodal Attachment Bar === */
+.attachment-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.attachment-bar[hidden] {
+  display: none !important;
+}
+
+.attachment-thumb {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.attachment-thumb[hidden] {
+  display: none !important;
+}
+
+.attachment-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-remove-btn {
+  background: none;
+  border: none;
+  color: var(--fg-secondary);
+  cursor: pointer;
+  padding: 4px 6px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+
+.attach-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  align-self: center;
+}
+
+.drag-over {
+  outline: 2px dashed var(--baz-mango);
+  outline-offset: -4px;
+}

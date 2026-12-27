@@ -1366,6 +1366,259 @@ export default {
       }
     }
 
+    if (pathname === "/api/analyze" && request.method === "POST") {
+      const started = Date.now();
+      try {
+        const isSafePublicUrl = (raw) => {
+          try {
+            const p = new URL(String(raw || "").trim());
+            if (p.protocol !== "https:" && p.protocol !== "http:") return null;
+            const h = p.hostname.toLowerCase();
+            if (
+              h === "localhost" ||
+              h === "127.0.0.1" ||
+              h === "::1" ||
+              h.endsWith(".local") ||
+              /^10\./.test(h) ||
+              /^192\.168\./.test(h) ||
+              /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+              /^169\.254\./.test(h)
+            ) {
+              return null;
+            }
+            return p.toString();
+          } catch {
+            return null;
+          }
+        };
+
+        const fetchUrlSummary = async (rawUrl) => {
+          const safeUrl = isSafePublicUrl(rawUrl);
+          if (!safeUrl) throw new Error("URL pa valid oswa pa otorize.");
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), 5000);
+          try {
+            const resp = await fetch(safeUrl, {
+              signal: ac.signal,
+              headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` },
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const ct = String(resp.headers.get("content-type") || "").toLowerCase();
+            const raw = (await resp.text()).slice(0, 120000);
+            if (ct.includes("html")) {
+              const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+              const title = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 120) : safeUrl;
+              const text = raw
+                .replace(/<script[\s\S]*?<\/script>/gi, " ")
+                .replace(/<style[\s\S]*?<\/style>/gi, " ")
+                .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+                .replace(/<[^>]+>/g, " ")
+                .replace(/&nbsp;/gi, " ")
+                .replace(/&amp;/gi, "&")
+                .replace(/&quot;/gi, '"')
+                .replace(/&#39;/gi, "'")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 6000);
+              return { title, url: safeUrl, text };
+            }
+            return { title: safeUrl, url: safeUrl, text: raw.slice(0, 6000) };
+          } finally {
+            clearTimeout(timer);
+          }
+        };
+
+        const arrayBufferToBase64 = (buf) => {
+          const bytes = new Uint8Array(buf);
+          let bin = "";
+          const step = 0x8000;
+          for (let i = 0; i < bytes.length; i += step) {
+            bin += String.fromCharCode(...bytes.subarray(i, i + step));
+          }
+          return btoa(bin);
+        };
+
+        const callGeminiInline = async (promptText, mimeType, base64Data, userLang, deviceClock, userLocation, userMemory, isReport) => {
+          const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
+          if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
+          const candidates = getModelCandidates(env).gemini;
+          const sysText = buildSystemPrompt(deviceClock, userLang, userLocation, "", isReport, userMemory);
+          let lastErr = null;
+          for (const model of candidates) {
+            try {
+              const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+              const resp = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  system_instruction: { parts: [{ text: sysText }] },
+                  contents: [
+                    {
+                      role: "user",
+                      parts: [
+                        { inlineData: { mimeType, data: base64Data } },
+                        { text: promptText },
+                      ],
+                    },
+                  ],
+                  generationConfig: {
+                    temperature: 0.5,
+                    maxOutputTokens: isReport ? 4096 : 1200,
+                  },
+                }),
+              });
+              if (!resp.ok) {
+                const errTxt = await resp.text();
+                lastErr = new Error(`Gemini (${model}) HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
+                if (resp.status === 404 || resp.status === 429 || resp.status >= 500) continue;
+                throw lastErr;
+              }
+              const data = await resp.json();
+              const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (!text) {
+                lastErr = new Error(`Gemini (${model}) returned empty content`);
+                continue;
+              }
+              return { text: String(text).trim(), model };
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+          throw lastErr || new Error("Gemini multimodal analysis failed");
+        };
+
+        const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+        let userMsg = "";
+        let history = [];
+        let userLang = "ht";
+        let deviceClock = null;
+        let userLocation = resolveCfLocation(request, "");
+        let userMemory = "";
+        let isReport = true;
+        let analysisType = "document";
+        let fileMime = "";
+        let fileName = "";
+        let base64Data = "";
+        let textContent = "";
+        let targetUrl = "";
+        let audioFile = null;
+
+        if (contentType.includes("multipart/form-data")) {
+          const form = await request.formData();
+          const f = form.get("file");
+          userMsg = String(form.get("message") || "").trim();
+          const rawLang = String(form.get("language") || "ht");
+          userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
+          deviceClock = typeof form.get("device_clock") === "string" ? form.get("device_clock") : null;
+          userLocation = resolveCfLocation(request, typeof form.get("user_location") === "string" ? form.get("user_location") : "");
+          userMemory = String(form.get("user_memory") || "");
+          isReport = String(form.get("research_mode") || "true") !== "false";
+          try { history = JSON.parse(String(form.get("history_json") || "[]")); } catch {}
+
+          if (f && typeof f !== "string") {
+            fileName = String(f.name || "file");
+            fileMime = String(f.type || "").toLowerCase();
+            if (fileMime.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|webm|flac|aac)$/i.test(fileName)) {
+              analysisType = "audio";
+              audioFile = f;
+            } else if (fileMime.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(fileName)) {
+              analysisType = "image";
+              base64Data = arrayBufferToBase64(await f.arrayBuffer());
+              if (!fileMime) fileMime = "image/jpeg";
+            } else if (fileMime === "application/pdf" || /\.pdf$/i.test(fileName)) {
+              analysisType = "pdf";
+              fileMime = "application/pdf";
+              base64Data = arrayBufferToBase64(await f.arrayBuffer());
+            } else {
+              analysisType = "document";
+              textContent = (await f.text()).slice(0, 60000);
+            }
+          }
+        } else {
+          const body = await request.json();
+          userMsg = String(body?.message || "").trim();
+          const rawLang = String(body?.language || "ht");
+          userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
+          deviceClock = body?.device_clock || null;
+          userLocation = resolveCfLocation(request, body?.user_location);
+          userMemory = String(body?.user_memory || "");
+          history = Array.isArray(body?.history) ? body.history : [];
+          isReport = body?.research_mode !== false;
+          analysisType = String(body?.type || (body?.url ? "link" : "document"));
+          fileMime = String(body?.mime_type || "");
+          fileName = String(body?.filename || "");
+          base64Data = String(body?.data_base64 || "").replace(/^data:[^;]+;base64,/, "");
+          textContent = String(body?.text_content || "").slice(0, 60000);
+          targetUrl = String(body?.url || "").trim();
+        }
+
+        // Multimodal Image / Screenshot / PDF
+        if ((analysisType === "image" || analysisType === "pdf") && base64Data) {
+          const defaultPrompt =
+            analysisType === "pdf"
+              ? `Analize dokiman PDF sa a (${fileName || "dokiman.pdf"}). Ekri yon rapò klè e byen fòmate an Markdown (# Tit, ## Rezime Egzekitif, ## Pwen Enpòtan, ## Rekòmandasyon Pratik).`
+              : `Analize imaj/ekran sa a (${fileName || "imaj"}) an detay. Dekri sa w wè, li tout tèks ki enpòtan si genyen, epi bay fidbak/konsèy itil an Markdown.`;
+          const finalPrompt = userMsg ? `${userMsg}\n\n${defaultPrompt}` : defaultPrompt;
+          const res = await callGeminiInline(finalPrompt, fileMime, base64Data, userLang, deviceClock, userLocation, userMemory, isReport);
+          const extracted = extractSuggestions(res.text, userLang);
+          const displayText = normalizeDisplay(extracted.text);
+          return json({
+            user_text: userMsg || `Analiz: ${fileName || analysisType}`,
+            response: displayText,
+            tts_text: stripMarkdownForTTS(displayText.slice(0, 500)),
+            backend: "cloud",
+            badge: "☁️ Cloud",
+            route_reason: `gemini_vision:${res.model}`,
+            fallback_triggered: false,
+            is_report: true,
+            analysis_type: analysisType,
+            page_count: Math.max(1, displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim()).length),
+            sources: [],
+            suggestions: extracted.suggestions,
+            latency_ms: Date.now() - started,
+            language: userLang,
+          });
+        }
+
+        // Audio / Sound Analysis (Transcribe + Informative Report)
+        if (analysisType === "audio" && audioFile) {
+          const transcript = await transcribeWithGroqWhisper(audioFile, env, userLang);
+          const prompt = transcript
+            ? `Odyo/son telechaje (${fileName}). Transkripsyon:\n"""\n${transcript}\n"""\n${userMsg || "Analize kontni odyo sa a, rezime pwen kle yo, epi bay fidbak/rapò itil an Markdown."}`
+            : `Itilizatè a telechaje yon fichye odyo (${fileName}), men pa gen pawòl klè ki detekte. Eksplike sa epi bay sijesyon itil.`;
+          const result = await runChatTurn(prompt, history, env, deviceClock, userLang, userLocation, userMemory, isReport);
+          result.analysis_type = "audio";
+          result.transcript = transcript;
+          result.user_text = userMsg || `Odyo: ${fileName}`;
+          return json(result);
+        }
+
+        // Link / URL Analysis (SSRF-guarded)
+        if (analysisType === "link" || targetUrl) {
+          const fetched = await fetchUrlSummary(targetUrl || userMsg);
+          const prompt = `${userMsg ? userMsg + "\n\n" : ""}Analize paj entènèt sa a:\nTit: ${fetched.title}\nURL: ${fetched.url}\nKontni:\n"""\n${fetched.text}\n"""\n\nEkri yon rezime ak analiz byen fòmate an Markdown ak pwen kle, konsèy pratik, epi mete lyen an nan seksyon ## Sous & Referans.`;
+          const result = await runChatTurn(prompt, history, env, deviceClock, userLang, userLocation, userMemory, isReport);
+          result.analysis_type = "link";
+          result.sources = [{ title: fetched.title, url: fetched.url }, ...(result.sources || []).filter((s) => s.url !== fetched.url)];
+          result.user_text = userMsg || fetched.url;
+          return json(result);
+        }
+
+        // Text / Markdown / CSV / JSON Document Analysis
+        if (textContent) {
+          const prompt = `${userMsg ? userMsg + "\n\n" : ""}Analize dokiman sa a (${fileName || "dokiman.txt"}):\n"""\n${textContent}\n"""\n\nEkri yon rapò klè an Markdown (# Tit, ## Rezime Egzekitif, ## Pwen Kle & Done, ## Fidbak & Rekòmandasyon Pratik).`;
+          const result = await runChatTurn(prompt, history, env, deviceClock, userLang, userLocation, userMemory, isReport);
+          result.analysis_type = "document";
+          result.user_text = userMsg || `Dokiman: ${fileName || "fichye"}`;
+          return json(result);
+        }
+
+        return json({ error: "Pa gen fichye, tèks, oswa lyen pou analize." }, 400);
+      } catch (err) {
+        return json({ error: `Erè analiz fichye a: ${err.message || err}` }, 502);
+      }
+    }
+
     if (pathname === "/api/tts" && request.method === "POST") {
       let body = {};
       try {

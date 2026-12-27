@@ -1061,12 +1061,201 @@
     });
   }
 
+  // Multimodal Attachments: Photos, Screenshots, PDFs, Documents, Sounds & Links
+  const attachBtn = $("attach-btn");
+  const fileUploadInput = $("file-upload-input");
+  const attachmentBar = $("attachment-bar");
+  const attachmentThumb = $("attachment-thumb");
+  const attachmentName = $("attachment-name");
+  const attachmentRemoveBtn = $("attachment-remove-btn");
+  let pendingAttachment = null;
+
+  function clearPendingAttachment() {
+    pendingAttachment = null;
+    if (attachmentBar) attachmentBar.hidden = true;
+    if (attachmentThumb) {
+      attachmentThumb.hidden = true;
+      attachmentThumb.src = "";
+    }
+    if (attachmentName) attachmentName.textContent = "";
+    if (fileUploadInput) fileUploadInput.value = "";
+  }
+
+  function setPendingAttachment(file) {
+    if (!file) return;
+    pendingAttachment = file;
+    const isImg = /^image\//i.test(file.type || "") || /\.(png|jpe?g|webp|gif)$/i.test(file.name || "");
+    const isAudio = /^audio\//i.test(file.type || "") || /\.(mp3|wav|m4a|ogg|webm|flac|aac)$/i.test(file.name || "");
+    const icon = isImg ? "🖼 " : isAudio ? "🎧 " : /\.pdf$/i.test(file.name || "") ? "📕 " : "📄 ";
+    if (attachmentName) attachmentName.textContent = `${icon}${file.name || "fichye"}`;
+    if (attachmentThumb) {
+      if (isImg) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          attachmentThumb.src = String(reader.result || "");
+          attachmentThumb.hidden = false;
+        };
+        reader.readAsDataURL(file);
+      } else {
+        attachmentThumb.hidden = true;
+        attachmentThumb.src = "";
+      }
+    }
+    if (attachmentBar) attachmentBar.hidden = false;
+  }
+
+  async function compressImageIfNeeded(file) {
+    if (!/^image\//i.test(file.type || "") || file.size < 450 * 1024) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.85));
+      return blob ? new File([blob], (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    } catch (_) {
+      return file;
+    }
+  }
+
+  async function submitAnalyze({ file, url, message }) {
+    voiceController.stopAll();
+    const apiBase = (state.apiUrl || DEFAULT_ORIGIN).replace(/\/+$/, "");
+    const userLabel = message || (file ? `📎 Analize: ${file.name}` : `🔗 Analize lyen: ${url}`);
+    state.messages.push({ role: "user", content: userLabel });
+    renderChat();
+    scrollChatIfNearBottom(true);
+    setSendBusy(true);
+    if (typeof window.__setBazState === "function") {
+      window.__setBazState("thinking", file ? "Baz ap analize fichye a..." : "Baz ap analize lyen an...");
+    }
+    try {
+      const liveLoc = await getLiveLocationContext();
+      const history = state.messages.slice(-7, -1).map((m) => ({ role: m.role, content: m.content }));
+      const researchBtnEl = $("research-mode-btn");
+      const researchOn = Boolean(researchBtnEl && researchBtnEl.getAttribute("aria-pressed") === "true");
+      let resp;
+      if (file) {
+        const prepared = await compressImageIfNeeded(file);
+        const fd = new FormData();
+        fd.append("file", prepared, prepared.name || "file");
+        fd.append("message", message || "");
+        fd.append("history_json", JSON.stringify(history));
+        fd.append("language", getUserLanguage());
+        fd.append("user_location", getApproxLocationHint());
+        fd.append("user_memory", buildUserMemorySummary());
+        fd.append("device_clock", getDeviceClockString());
+        fd.append("research_mode", String(researchOn || true));
+        resp = await fetch(`${apiBase}/api/analyze`, { method: "POST", body: fd });
+      } else {
+        resp = await fetch(`${apiBase}/api/analyze`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "link",
+            url,
+            message: message || "",
+            history,
+            language: getUserLanguage(),
+            user_location: getApproxLocationHint(),
+            user_memory: buildUserMemorySummary(),
+            device_clock: getDeviceClockString(),
+            research_mode: researchOn || true,
+          }),
+        });
+      }
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      state.lastResult = data;
+      state.messages.push({
+        role: "assistant",
+        content: data.response || "Analiz fini.",
+        backend: data.backend || "cloud",
+        route_reason: data.route_reason,
+        latency_ms: data.latency_ms,
+        isReport: Boolean(data.is_report),
+        expandedSearch: true,
+        userText: message || userLabel,
+        sources: Array.isArray(data.sources) ? data.sources : [],
+        suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+        rawResult: data,
+      });
+      if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
+      renderChat();
+      if (ttsToggle.checked && autoplayToggle.checked && data.tts_text) {
+        speakBazText(data.tts_text);
+      }
+    } catch (err) {
+      state.messages.push({
+        role: "assistant",
+        content: `Erè pandan analiz la: ${err.message || err}`,
+        backend: "local",
+      });
+      renderChat();
+    } finally {
+      setSendBusy(false);
+      if (typeof window.__setBazState === "function") window.__setBazState("idle", "");
+    }
+  }
+
+  if (attachBtn && fileUploadInput) {
+    attachBtn.addEventListener("click", () => fileUploadInput.click());
+    fileUploadInput.addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) setPendingAttachment(f);
+    });
+  }
+  if (attachmentRemoveBtn) attachmentRemoveBtn.addEventListener("click", clearPendingAttachment);
+
+  // Paste screenshots directly from clipboard
+  promptInput.addEventListener("paste", (e) => {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (const item of items) {
+      if (item.kind === "file" && /^image\//i.test(item.type)) {
+        const f = item.getAsFile();
+        if (f) {
+          setPendingAttachment(new File([f], `screenshot-${Date.now()}.png`, { type: f.type }));
+          break;
+        }
+      }
+    }
+  });
+
+  // Drag-and-drop photos, PDFs, documents & sounds onto the chat window
+  if (chatStream) {
+    chatStream.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      chatStream.classList.add("drag-over");
+    });
+    chatStream.addEventListener("dragleave", () => chatStream.classList.remove("drag-over"));
+    chatStream.addEventListener("drop", (e) => {
+      e.preventDefault();
+      chatStream.classList.remove("drag-over");
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) setPendingAttachment(f);
+    });
+  }
+
   $("chat-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const val = promptInput.value;
+    const val = promptInput.value.trim();
     promptInput.value = "";
     autoResizeInput();
     updateRoutePreview();
+    if (pendingAttachment) {
+      const file = pendingAttachment;
+      clearPendingAttachment();
+      submitAnalyze({ file, message: val });
+      return;
+    }
+    const urlMatch = val.match(/https?:\/\/[^\s)]+/i);
+    if (urlMatch && state.isLive && modeSelect.value !== "local_only") {
+      submitAnalyze({ url: urlMatch[0], message: val });
+      return;
+    }
     submitText(val);
   });
 
