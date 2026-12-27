@@ -55,7 +55,9 @@ html, body {
   padding: 0;
   height: 100%;
   width: 100%;
+  max-width: 100%;
   overflow: hidden;
+  overflow-x: clip;
   font-family: var(--font);
   font-size: 16px;
   color: var(--fg);
@@ -72,6 +74,7 @@ html, body {
   height: 100svh;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   margin: 0 auto;
   background: var(--bg);
   overflow: hidden;
@@ -83,10 +86,11 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  min-width: 0;
 }
 
 .brand {
@@ -263,14 +267,87 @@ html, body {
   cursor: pointer;
 }
 
-/* Collapse settings text label on narrow phones so topbar stays airy */
-@media (max-width: 420px) {
+.wake-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.wake-pill .wake-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 248, 238, 0.45);
+  flex-shrink: 0;
+}
+
+html[data-theme="light"] .wake-pill .wake-dot {
+  background: rgba(7, 24, 38, 0.35);
+}
+
+@keyframes wakePulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.38); opacity: 0.65; }
+}
+
+.wake-pill[aria-pressed="true"] {
+  background: rgba(27, 122, 67, 0.24);
+  border-color: var(--baz-palm-green);
+}
+
+.wake-pill[aria-pressed="true"] .wake-dot {
+  background: #22c55e;
+  animation: wakePulse 1.4s ease-in-out infinite;
+}
+
+/* Collapse labels on narrow phones so topbar stays airy */
+@media (max-width: 480px) {
   .btn-settings span {
     display: none;
   }
   .btn-settings {
     padding: 0;
-    width: 44px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .brand-title {
+    font-size: 18px;
+  }
+  .status-pill {
+    font-size: 12px;
+  }
+  .wake-pill {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 375px) {
+  .wake-pill .wake-label {
+    display: none;
+  }
+  .wake-pill {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
   }
 }
 
@@ -483,6 +560,7 @@ html[data-theme="light"] .badge-local {
 
 .composer-input {
   flex: 1;
+  min-width: 0;
   border: none;
   background: transparent;
   font: inherit;
@@ -871,16 +949,45 @@ html[data-theme="light"] .badge-local {
   border: 1px solid var(--border);
 }
 
-/* Tablet breakpoint (>= 640px) */
-@media (min-width: 640px) {
+.starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  width: 100%;
+}
+
+.starter-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 42px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.starter-chip:active,
+.starter-chip:hover {
+  border-color: var(--baz-mango);
+  background: var(--surface-muted);
+}
+
+/* Tablet breakpoint (>= 768px) */
+@media (min-width: 768px) {
   .topbar {
     padding: 14px 24px;
   }
   .chat-stream {
-    padding: 24px 24px 16px;
+    padding: 24px 28px 16px;
   }
   .composer-wrap {
-    padding: 12px 24px calc(18px + env(safe-area-inset-bottom));
+    padding: 12px 28px calc(18px + env(safe-area-inset-bottom));
   }
   .msg {
     max-width: 78%;
@@ -896,10 +1003,10 @@ html[data-theme="light"] .badge-local {
   }
 }
 
-/* Desktop breakpoint (>= 960px) */
-@media (min-width: 960px) {
+/* Desktop breakpoint (>= 1024px) — only for non-touch pointer devices */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .app-shell {
-    max-width: 860px;
+    max-width: 900px;
     border-left: 1px solid var(--border);
     border-right: 1px solid var(--border);
   }
@@ -908,5 +1015,20 @@ html[data-theme="light"] .badge-local {
   }
   .msg-bubble {
     font-size: 15.5px;
+  }
+}
+
+/* Touch devices (phones & tablets) ALWAYS get full-bleed readable mobile/tablet layout */
+@media (hover: none) and (pointer: coarse) {
+  .app-shell {
+    max-width: 100% !important;
+    border-left: none !important;
+    border-right: none !important;
+  }
+  .msg-bubble {
+    font-size: 16.5px;
+  }
+  .composer-input {
+    font-size: 16px;
   }
 }

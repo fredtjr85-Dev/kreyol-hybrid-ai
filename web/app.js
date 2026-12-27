@@ -189,11 +189,22 @@
     if (state.messages.length === 0) {
       chatStream.innerHTML = `
         <div class="empty-state">
-          <img src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="64" height="64" style="border-radius:16px;box-shadow:var(--shadow-sm);" />
+          <img src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="72" height="72" style="border-radius:18px;box-shadow:var(--shadow-sm);" />
           <h2>Wi, m la. Kisa w bezwen?</h2>
           <p>Pale ak Baz ou.</p>
+          <div class="starter-chips">
+            <button type="button" class="starter-chip" data-prompt="Ki lè ak ki dat li ye kounye a?">Ki lè li ye?</button>
+            <button type="button" class="starter-chip" data-prompt="Kiyès ou ye?">Kiyès ou ye?</button>
+            <button type="button" class="starter-chip" data-prompt="Di m yon ti blag kreyòl.">Di m yon blag</button>
+          </div>
         </div>
       `;
+      chatStream.querySelectorAll(".starter-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const p = chip.getAttribute("data-prompt");
+          if (p) submitText(p);
+        });
+      });
       return;
     }
 
@@ -1070,12 +1081,214 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   if (bazHomeBtn) {
     bazHomeBtn.addEventListener("click", () => {
+      playWakeChime();
       window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
-      setTimeout(() => {
-        if (!state.busy) window.__setBazState("idle", "");
-      }, 1200);
+      if (!state.recording && !state.busy) {
+        pauseWakeListener();
+        setTimeout(() => {
+          if (!state.recording && !state.busy) toggleMic();
+        }, 250);
+      } else {
+        setTimeout(() => {
+          if (!state.busy && !state.recording) window.__setBazState("idle", "");
+        }, 1200);
+      }
     });
   }
+
+  // ================================================================
+  // HANDS-FREE WAKE WORD ENGINE ("Hey Baz" / "Baz")
+  // ================================================================
+  const WAKE_WORD_KEY = "baz_wake_word_enabled";
+  const WAKE_WORD_REGEX = /\b(hey\s+baz|ok\s+baz|bonjou\s+baz|hey\s+boss|baz|báz|bas|boss)\b[,!?.:\s]*(.*)/i;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const wakeWordBtn = $("wake-word-btn");
+  const wakeWordToggle = $("wake-word-toggle");
+  const wakeWordStatus = $("wake-word-status");
+  const WAKE_LANGS = ["ht-HT", "fr-FR", "en-US"];
+
+  let wakeEnabled = false;
+  let wakeRecognition = null;
+  let wakePaused = false;
+  let wakeLangIndex = 0;
+  let wakeRestartTimer = null;
+  let lastWakeTriggerAt = 0;
+
+  function playWakeChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [587.33, 880.0]; // D5 -> A5 crisp wake chime
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.11, now + idx * 0.08 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.18);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 500);
+    } catch (_) {}
+  }
+
+  function updateWakeUI(statusText) {
+    if (wakeWordBtn) wakeWordBtn.setAttribute("aria-pressed", String(wakeEnabled));
+    if (wakeWordToggle) wakeWordToggle.checked = wakeEnabled;
+    if (wakeWordStatus && statusText) wakeWordStatus.textContent = statusText;
+  }
+
+  function pauseWakeListener() {
+    wakePaused = true;
+    if (wakeRestartTimer) {
+      clearTimeout(wakeRestartTimer);
+      wakeRestartTimer = null;
+    }
+    if (wakeRecognition) {
+      try { wakeRecognition.onend = null; wakeRecognition.stop(); } catch (_) {}
+      wakeRecognition = null;
+    }
+  }
+
+  function scheduleWakeRestart(delayMs = 450) {
+    if (!wakeEnabled || wakePaused || state.recording || state.busy) return;
+    if (wakeRestartTimer) clearTimeout(wakeRestartTimer);
+    wakeRestartTimer = setTimeout(() => {
+      if (wakeEnabled && !wakePaused && !state.recording && !state.busy) {
+        startWakeListener();
+      }
+    }, delayMs);
+  }
+
+  function startWakeListener() {
+    if (!wakeEnabled || state.recording || state.busy) return;
+    if (!SpeechRec) {
+      wakeEnabled = false;
+      try { localStorage.setItem(WAKE_WORD_KEY, "false"); } catch (_) {}
+      updateWakeUI("Navigatè sa a pa sipòte wake word otomatik — tape bouton mikwo a.");
+      return;
+    }
+    pauseWakeListener();
+    wakePaused = false;
+    try {
+      const rec = new SpeechRec();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = WAKE_LANGS[wakeLangIndex] || "en-US";
+      rec.maxAlternatives = 2;
+
+      rec.onstart = () => {
+        updateWakeUI(`Ap veye "Hey Baz"... (${rec.lang})`);
+      };
+
+      rec.onresult = (event) => {
+        if (state.recording || state.busy) return;
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          const transcript = String(result[0]?.transcript || "").trim();
+          const match = transcript.match(WAKE_WORD_REGEX);
+          if (!match) continue;
+
+          const now = Date.now();
+          if (now - lastWakeTriggerAt < 2200) return;
+          lastWakeTriggerAt = now;
+
+          const trailing = String(match[2] || "").trim();
+          playWakeChime();
+          pauseWakeListener();
+          window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
+
+          if (result.isFinal && trailing.length >= 4) {
+            submitText(trailing).finally(() => {
+              wakePaused = false;
+              scheduleWakeRestart(800);
+            });
+          } else {
+            // Release mic cleanly, then open active recording with 1.8s VAD auto-send
+            setTimeout(() => {
+              if (!state.recording && !state.busy) {
+                toggleMic().finally(() => {
+                  wakePaused = false;
+                  scheduleWakeRestart(1200);
+                });
+              }
+            }, 220);
+          }
+          return;
+        }
+      };
+
+      rec.onerror = (ev) => {
+        const err = ev?.error || "";
+        if (err === "not-allowed" || err === "service-not-allowed") {
+          wakeEnabled = false;
+          try { localStorage.setItem(WAKE_WORD_KEY, "false"); } catch (_) {}
+          updateWakeUI("Pèmisyon mikwo bloke — aktive l nan navigatè a.");
+          pauseWakeListener();
+          return;
+        }
+        if (err === "language-not-supported" && wakeLangIndex < WAKE_LANGS.length - 1) {
+          wakeLangIndex += 1;
+        }
+      };
+
+      rec.onend = () => {
+        if (wakeEnabled && !wakePaused && !state.recording && !state.busy) {
+          scheduleWakeRestart(400);
+        }
+      };
+
+      wakeRecognition = rec;
+      rec.start();
+    } catch (_) {
+      scheduleWakeRestart(1200);
+    }
+  }
+
+  function setWakeWordEnabled(enabled) {
+    wakeEnabled = Boolean(enabled);
+    try { localStorage.setItem(WAKE_WORD_KEY, String(wakeEnabled)); } catch (_) {}
+    if (wakeEnabled) {
+      _unlockMobileAudio();
+      playWakeChime();
+      updateWakeUI('Ap veye "Hey Baz"...');
+      startWakeListener();
+      if (window.__setBazState) {
+        window.__setBazState("wake", 'Hey Baz aktif! Di "Hey Baz"...');
+        setTimeout(() => {
+          if (!state.busy && !state.recording) window.__setBazState("idle", "");
+        }, 1800);
+      }
+    } else {
+      pauseWakeListener();
+      updateWakeUI('Peze "Hey Baz" anwo a pou Baz koute w otomatikman.');
+    }
+  }
+
+  if (wakeWordBtn) {
+    wakeWordBtn.addEventListener("click", () => setWakeWordEnabled(!wakeEnabled));
+  }
+  if (wakeWordToggle) {
+    wakeWordToggle.addEventListener("change", () => setWakeWordEnabled(wakeWordToggle.checked));
+  }
+
+  // Resume wake listener after manual mic turns finish
+  const _origToggleMic = toggleMic;
+  micBtn.removeEventListener("click", toggleMic);
+  micBtn.addEventListener("click", async () => {
+    if (!state.recording) pauseWakeListener();
+    await _origToggleMic();
+    if (!state.recording && wakeEnabled) {
+      wakePaused = false;
+      scheduleWakeRestart(1000);
+    }
+  });
 
   // Boot
   apiUrlInput.value = DEFAULT_ORIGIN;
@@ -1083,4 +1296,11 @@ console.log(data.backend, data.response, data.audio_url);`;
   renderChat();
   updateRoutePreview();
   pingServer();
+
+  try {
+    if (localStorage.getItem(WAKE_WORD_KEY) === "true" && SpeechRec) {
+      wakeEnabled = true;
+      updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
+    }
+  } catch (_) {}
 })();
