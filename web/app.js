@@ -804,7 +804,39 @@
       } catch (_) {}
     }
 
-    // Tier 2: Native Android TTS bridge inside APK
+    // Tier 2: On-device Fatiman-TTS-v2-onnx (zero server, offline 24 kHz Haitian Creole!)
+    if (window.BazFatimanOnnx) {
+      try {
+        const st = await window.BazFatimanOnnx.checkStatus();
+        if (st.downloaded) {
+          if (voiceStatus) voiceStatus.textContent = `Ap jenere vwa Kreyòl offline (${getFatimanVoice()})...`;
+          const wavBlob = await window.BazFatimanOnnx.synthesizeWav(
+            ttsText,
+            getFatimanVoice(),
+            (msg) => { if (voiceStatus) voiceStatus.textContent = msg; }
+          );
+          const url = URL.createObjectURL(wavBlob);
+          const audio = new Audio(url);
+          audio.playbackRate = rate;
+          audio.onplay = () => {
+            if (window.__setBazState) window.__setBazState("speaking", "");
+            if (voiceStatus) voiceStatus.textContent = `Vwa: Fatiman Offline (${getFatimanVoice()})`;
+            callbacks.onStart && callbacks.onStart("Fatiman Offline");
+          };
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            if (window.__setBazState) window.__setBazState("idle", "");
+            if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
+            callbacks.onEnd && callbacks.onEnd();
+          };
+          audio.onerror = () => URL.revokeObjectURL(url);
+          await audio.play();
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // Tier 3: Native Android TTS bridge inside APK
     if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
       try {
         if (typeof window.AndroidTTS.setSpeechRate === "function") {
@@ -972,6 +1004,69 @@
       }
     });
   }
+
+  // On-device Fatiman-TTS-v2-onnx UI controls
+  const onnxStatus = $("onnx-status");
+  const onnxProgressWrap = $("onnx-progress-wrap");
+  const onnxProgressBar = $("onnx-progress-bar");
+  const onnxDownloadBtn = $("onnx-download-btn");
+  const onnxClearBtn = $("onnx-clear-btn");
+
+  async function refreshOnnxStatus() {
+    if (!onnxStatus || !window.BazFatimanOnnx) return;
+    try {
+      const st = await window.BazFatimanOnnx.checkStatus();
+      if (!st.supported) {
+        onnxStatus.textContent = "Aparèy sa a pa sipòte WebAssembly pou modèl offline.";
+        if (onnxDownloadBtn) onnxDownloadBtn.disabled = true;
+      } else if (st.downloaded) {
+        onnxStatus.textContent = "Prè sou aparèy la! Vrè vwa Kreyòl offline aktif.";
+        if (onnxDownloadBtn) onnxDownloadBtn.textContent = "Telechaje vwa ankò";
+      } else if (st.cachedCount > 0) {
+        onnxStatus.textContent = `Telechaje an pati (${st.cachedCount}/${st.totalCore}) — peze pou kontinye.`;
+      } else {
+        onnxStatus.textContent = "Pa telechaje ankò — 100% gratis, san sèvè.";
+      }
+    } catch (_) {}
+  }
+
+  if (onnxDownloadBtn && window.BazFatimanOnnx) {
+    onnxDownloadBtn.addEventListener("click", async () => {
+      onnxDownloadBtn.disabled = true;
+      if (onnxProgressWrap) onnxProgressWrap.hidden = false;
+      if (onnxProgressBar) onnxProgressBar.style.width = "2%";
+      if (onnxStatus) onnxStatus.textContent = "Ap telechaje modèl Fatiman-TTS-v2-onnx...";
+      try {
+        await window.BazFatimanOnnx.downloadModel(getFatimanVoice(), (prog) => {
+          if (onnxProgressBar) onnxProgressBar.style.width = `${prog.percent}%`;
+          if (onnxStatus) {
+            const mb = (prog.bytes / (1024 * 1024)).toFixed(1);
+            onnxStatus.textContent =
+              prog.file === "done"
+                ? `Prè sou aparèy la! (${mb} MB sove offline)`
+                : `Ap telechaje (${prog.percent}% · ${mb} MB) — ${prog.file}`;
+          }
+        });
+      } catch (err) {
+        if (onnxStatus) onnxStatus.textContent = `Erè telechajman: ${err.message || err}`;
+      } finally {
+        onnxDownloadBtn.disabled = false;
+        refreshOnnxStatus();
+      }
+    });
+  }
+
+  if (onnxClearBtn && window.BazFatimanOnnx) {
+    onnxClearBtn.addEventListener("click", async () => {
+      try {
+        await window.BazFatimanOnnx.clearCache();
+        if (onnxProgressWrap) onnxProgressWrap.hidden = true;
+        if (onnxProgressBar) onnxProgressBar.style.width = "0%";
+        if (onnxStatus) onnxStatus.textContent = "Modèl offline efase.";
+      } catch (_) {}
+    });
+  }
+  refreshOnnxStatus();
 
   const testVoiceBtn = $("test-voice-btn");
   if (testVoiceBtn) {

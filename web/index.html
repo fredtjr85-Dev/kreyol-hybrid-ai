@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.3.1-mob2" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.3.1-onnx1" />
 </head>
 <body>
   <div class="app-shell">
@@ -171,11 +171,22 @@
           <div class="field">
             <label for="fatiman-url-input">Sèvè Vwa Kreyòl (Fatiman-TTS-v2 URL)</label>
             <div class="input-action-row">
-              <input id="fatiman-url-input" type="url" placeholder="https://... (pou vrè vwa Kreyòl)" />
+              <input id="fatiman-url-input" type="url" placeholder="https://... (Colab oswa lokal)" />
               <button id="ping-fatiman-btn" class="btn" type="button">Verifye</button>
             </div>
             <div id="fatiman-status" class="helper-text">
-              Telefòn san vwa Kreyòl natif yo sèvi ak vwa fransè kòm backup. Konekte yon sèvè Fatiman-TTS-v2 pou vrè vwa Kreyòl Ayisyen.
+              Sèvi ak sèvè Fatiman-TTS-v2 (Colab / lokal) oswa telechaje vwa Kreyòl la dirèkteman sou aparèy la anba a.
+            </div>
+          </div>
+          <div class="field onnx-box">
+            <label>Vwa Kreyòl Offline sou Aparèy la (ONNX ~228 MB)</label>
+            <div id="onnx-status" class="helper-text">Pa telechaje ankò — 100% gratis, san sèvè.</div>
+            <div id="onnx-progress-wrap" class="progress-track" hidden>
+              <div id="onnx-progress-bar" class="progress-fill" style="width:0%"></div>
+            </div>
+            <div class="onnx-actions">
+              <button id="onnx-download-btn" class="btn btn-primary" type="button">Telechaje vwa</button>
+              <button id="onnx-clear-btn" class="btn" type="button">Efase</button>
             </div>
           </div>
         </div>
@@ -326,7 +337,8 @@
     </div>
   </aside>
 
-  <script src="/sdk/kreyol-widget.js?v=1.3.1-mob2"></script>
-  <script src="/studio/assets/app.js?v=1.3.1-mob2"></script>
+  <script src="/sdk/kreyol-widget.js?v=1.3.1-onnx1"></script>
+  <script src="/sdk/fatiman-onnx.js?v=1.3.1-onnx1"></script>
+  <script src="/studio/assets/app.js?v=1.3.1-onnx1"></script>
 </body>
 </html>
