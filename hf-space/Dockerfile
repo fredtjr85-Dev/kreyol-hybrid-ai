@@ -18,10 +18,8 @@ RUN pip install --user --upgrade pip \
  && pip install --user --index-url https://download.pytorch.org/whl/cpu torch \
  && pip install --user -r requirements.txt
 
-# Pre-bake facebook/mms-tts-hat so cold starts are near-instant
-RUN python -c "from transformers import AutoTokenizer, VitsModel; \
-    AutoTokenizer.from_pretrained('facebook/mms-tts-hat'); \
-    VitsModel.from_pretrained('facebook/mms-tts-hat')"
+# Pre-bake jsbeaudry/Fatiman-TTS-v2 so cold starts are fast
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='jsbeaudry/Fatiman-TTS-v2')"
 
 COPY --chown=user:user app.py .
 

@@ -6,14 +6,16 @@ colorTo: green
 sdk: docker
 app_port: 7860
 pinned: false
-short_description: Free facebook/mms-tts-hat Haitian Creole voice API for BAZ
+short_description: Zero-cost Fatiman-TTS-v2 Haitian Creole voice API for BAZ
 ---
 
-# BAZ — Haitian Creole TTS (`facebook/mms-tts-hat`)
+# BAZ — Haitian Creole TTS (`jsbeaudry/Fatiman-TTS-v2`)
 
-Lightweight, deterministic Haitian Creole Text-to-Speech microservice designed for **Hugging Face Spaces (Free CPU Basic)**.
+Zero-cost Haitian Creole Text-to-Speech microservice designed for **Hugging Face Spaces (Free CPU Basic)**.
+Serves 9 authentic Haitian Creole voices (`female1`–`female6`, `man1`–`man3`) as clean 24 kHz 16-bit mono PCM WAV.
 
 ## Endpoints
-- `GET /health` — Health & model status
-- `POST /api/tts` — Body: `{"text": "Wi, m la. Kisa w bezwen?", "include_audio_base64": true}`
-  - Returns: `{"tts_text", "audio_base64", "sampling_rate": 16000, "provider": "mms-tts-hat"}`
+- `GET /health` — Health, model, sample rate, and available voices
+- `GET /test-audio?voice=female1` — Sample Haitian Creole WAV
+- `POST /tts` — Raw `audio/wav` (`{"text": "Bonjou!", "voice": "female1"}`)
+- `POST /api/tts` — JSON base64 WAV for Cloudflare Worker `TTS_SPACE_URL`

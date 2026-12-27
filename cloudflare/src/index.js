@@ -501,14 +501,15 @@ export default {
       try {
         body = await request.json();
       } catch {}
-      const text = String(body?.text || "").trim();
+      const text = stripMarkdownForTTS(String(body?.text || "").trim());
+      const voice = String(body?.voice || "female1").trim() || "female1";
       const ttsBase = String(env.TTS_SPACE_URL || "").replace(/\/+$/, "");
       if (ttsBase && text) {
         try {
           const upstream = await fetch(`${ttsBase}/api/tts`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, include_audio_base64: true }),
+            body: JSON.stringify({ text, voice, include_audio_base64: true }),
           });
           if (upstream.ok) {
             const data = await upstream.json();
