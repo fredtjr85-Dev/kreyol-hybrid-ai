@@ -70,26 +70,36 @@
 
   // Top-level view switching
   const tabStudio = $("tab-studio");
+  const tabConnectors = $("tab-connectors");
   const tabEmbed = $("tab-embed");
   const viewStudio = $("view-studio");
+  const viewConnectors = $("view-connectors");
   const viewEmbed = $("view-embed");
 
   function switchView(target) {
     const isStudio = target === "studio";
+    const isConn = target === "connectors";
+    const isEmbed = target === "embed";
     tabStudio.setAttribute("aria-selected", String(isStudio));
-    tabEmbed.setAttribute("aria-selected", String(!isStudio));
+    if (tabConnectors) tabConnectors.setAttribute("aria-selected", String(isConn));
+    tabEmbed.setAttribute("aria-selected", String(isEmbed));
     viewStudio.hidden = !isStudio;
-    viewEmbed.hidden = isStudio;
-    if (!isStudio) {
+    if (viewConnectors) viewConnectors.hidden = !isConn;
+    viewEmbed.hidden = !isEmbed;
+    if (isEmbed) {
       renderEmbedPreview();
       renderEmbedCode();
     } else {
       const floating = document.getElementById("floating-preview-widget");
       if (floating) floating.remove();
     }
+    if (isConn && typeof renderConnectorsUI === "function") {
+      renderConnectorsUI();
+    }
   }
 
   tabStudio.addEventListener("click", () => switchView("studio"));
+  if (tabConnectors) tabConnectors.addEventListener("click", () => switchView("connectors"));
   tabEmbed.addEventListener("click", () => switchView("embed"));
 
   // Health Check (works safely for BOTH Cloudflare Workers and FastAPI backends)
@@ -221,7 +231,11 @@
 
       const bubble = document.createElement("div");
       bubble.className = "msg-bubble";
-      bubble.textContent = msg.content;
+      if (msg.role === "assistant" && window.BazExportConnectors) {
+        bubble.innerHTML = window.BazExportConnectors.formatMarkdownToHtml(msg.content);
+      } else {
+        bubble.textContent = msg.content;
+      }
       el.appendChild(bubble);
 
       if (msg.role === "assistant") {
@@ -276,6 +290,53 @@
           });
         });
         actions.appendChild(speakBtn);
+
+        if (window.BazExportConnectors) {
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "action-chip";
+          copyBtn.textContent = "📋";
+          copyBtn.title = "Kopye";
+          copyBtn.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(msg.content); copyBtn.textContent = "✓"; } catch (_) {}
+            setTimeout(() => { copyBtn.textContent = "📋"; }, 1200);
+          });
+          actions.appendChild(copyBtn);
+
+          const docBtn = document.createElement("button");
+          docBtn.type = "button";
+          docBtn.className = "action-chip";
+          docBtn.textContent = "Word";
+          docBtn.title = "Ekspòte Word (.doc)";
+          docBtn.addEventListener("click", () => window.BazExportConnectors.exportDoc("BAZ Repons", msg.content));
+          actions.appendChild(docBtn);
+
+          const pdfBtn = document.createElement("button");
+          pdfBtn.type = "button";
+          pdfBtn.className = "action-chip";
+          pdfBtn.textContent = "PDF";
+          pdfBtn.title = "Ekspòte PDF";
+          pdfBtn.addEventListener("click", () => window.BazExportConnectors.exportPdf("BAZ Repons", msg.content));
+          actions.appendChild(pdfBtn);
+
+          const driveBtn = document.createElement("button");
+          driveBtn.type = "button";
+          driveBtn.className = "action-chip";
+          driveBtn.textContent = "☁️ Drive";
+          driveBtn.title = "Sove nan Google Drive";
+          driveBtn.addEventListener("click", async () => {
+            driveBtn.textContent = "⏳";
+            try {
+              const res = await window.BazExportConnectors.saveToGoogleDrive("BAZ Repons", msg.content);
+              driveBtn.textContent = res && res.url ? "✓ Docs" : "✓ Drive";
+            } catch (_) {
+              driveBtn.textContent = "Erè";
+            }
+            setTimeout(() => { driveBtn.textContent = "☁️ Drive"; }, 2000);
+          });
+          actions.appendChild(driveBtn);
+        }
+
         el.appendChild(actions);
       }
       chatStream.appendChild(el);
@@ -742,7 +803,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.3.1";
+  const CURRENT_APP_VERSION = "1.4.0";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1671,10 +1732,117 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
   });
 
+  // ================================================================
+  // v1.4.0: GOOGLE WORKSPACE EXPORTS & PRODUCTIVITY / SMART HOME CONNECTORS
+  // ================================================================
+  const exportStatus = $("export-status");
+  function _getExportSource() {
+    return state.messages.length ? state.messages : [{ role: "assistant", content: "Bonjou! Mwen se Baz v1.4.0. Pale ak Baz ou." }];
+  }
+  function _setExportMsg(msg) {
+    if (exportStatus) exportStatus.textContent = msg;
+  }
+
+  const EC = window.BazExportConnectors;
+  if (EC) {
+    const expBindings = [
+      ["exp-pdf-btn", () => { EC.exportPdf("BAZ Konvèsasyon", _getExportSource()); _setExportMsg("Fenèt enprimant / PDF louvri!"); }],
+      ["exp-doc-btn", () => { const f = EC.exportDoc("BAZ Konvèsasyon", _getExportSource()); _setExportMsg(`Word ekspòte: ${f}`); }],
+      ["exp-gdoc-btn", () => { const f = EC.exportHtmlForDocs("BAZ Konvèsasyon", _getExportSource()); _setExportMsg(`Fichye Google Docs pare: ${f}`); }],
+      ["exp-csv-btn", () => { const f = EC.exportCsv("BAZ Konvèsasyon", _getExportSource()); _setExportMsg(`CSV ekspòte: ${f}`); }],
+      ["exp-md-btn", () => { const f = EC.exportMarkdown("BAZ Konvèsasyon", _getExportSource()); _setExportMsg(`Markdown ekspòte: ${f}`); }],
+      ["exp-txt-btn", () => { const f = EC.exportPlainText("BAZ Konvèsasyon", _getExportSource()); _setExportMsg(`Tèks ekspòte: ${f}`); }],
+      ["exp-json-btn", () => { const f = EC.exportJson("BAZ Konvèsasyon", _getExportSource()); _setExportMsg(`JSON ekspòte: ${f}`); }],
+    ];
+    for (const [id, fn] of expBindings) {
+      const btn = $(id);
+      if (btn) btn.addEventListener("click", fn);
+    }
+    const driveBtn = $("exp-drive-btn");
+    if (driveBtn) {
+      driveBtn.addEventListener("click", async () => {
+        _setExportMsg("Ap prepare Google Drive...");
+        try {
+          const res = await EC.saveToGoogleDrive("BAZ Konvèsasyon", _getExportSource());
+          if (res.url) {
+            _setExportMsg(`Sove nan Google Docs! (${res.url})`);
+          } else if (res.mode === "android_share") {
+            _setExportMsg(`Fichye ${res.filename} sove — chwazi Google Drive nan meni pataj la!`);
+          } else {
+            _setExportMsg(`Fichye ${res.filename} pare pou telechaje nan Google Drive.`);
+          }
+        } catch (err) {
+          _setExportMsg(`Erè Drive: ${err.message}`);
+        }
+      });
+    }
+  }
+
+  function renderConnectorsUI() {
+    if (!EC) return;
+    const prodEl = $("connectors-productivity-list");
+    const homeEl = $("connectors-smarthome-list");
+    if (!prodEl || !homeEl) return;
+    const saved = EC.loadConnectors();
+
+    const buildCard = (c) => {
+      const cfg = saved[c.id] || {};
+      const connected = Boolean(cfg.endpoint && String(cfg.endpoint).trim());
+      const card = document.createElement("div");
+      card.className = "connector-card";
+      card.innerHTML = `
+        <div class="connector-head">
+          <div class="connector-title"><span>${c.icon}</span><span>${EC.escapeHtml(c.name)}</span></div>
+          <span class="connector-dot" data-connected="${connected}" title="${connected ? "Konfigire" : "Pa konekte"}"></span>
+        </div>
+        <div class="connector-desc">${EC.escapeHtml(c.desc)}</div>
+        <div class="connector-controls">
+          <input type="text" value="${EC.escapeHtml(cfg.endpoint || "")}" placeholder="${EC.escapeHtml(c.placeholder)}" aria-label="${EC.escapeHtml(c.fieldLabel)}" />
+          <button type="button" class="btn">Teste</button>
+        </div>
+        <div class="helper-text conn-msg"></div>
+      `;
+      const input = card.querySelector("input");
+      const btn = card.querySelector("button");
+      const dot = card.querySelector(".connector-dot");
+      const msgEl = card.querySelector(".conn-msg");
+
+      input.addEventListener("change", () => {
+        const val = input.value.trim();
+        EC.saveConnector(c.id, { endpoint: val });
+        dot.setAttribute("data-connected", String(Boolean(val)));
+        msgEl.textContent = val ? "Sove ✓" : "";
+      });
+
+      btn.addEventListener("click", async () => {
+        const val = input.value.trim();
+        EC.saveConnector(c.id, { endpoint: val });
+        dot.setAttribute("data-connected", String(Boolean(val)));
+        msgEl.textContent = "Ap teste...";
+        try {
+          const lastText = state.messages.length ? state.messages[state.messages.length - 1].content : "Tès depi BAZ v1.4.0!";
+          await EC.sendConnectorWebhook(c.id, state.apiUrl, { title: "BAZ v1.4.0", text: lastText });
+          msgEl.textContent = "Konektè mache OK ✓";
+        } catch (err) {
+          msgEl.textContent = err.message || "Erè konektè";
+        }
+      });
+      return card;
+    };
+
+    prodEl.innerHTML = "";
+    homeEl.innerHTML = "";
+    for (const c of EC.CONNECTOR_CATALOG) {
+      if (c.category === "productivity") prodEl.appendChild(buildCard(c));
+      else homeEl.appendChild(buildCard(c));
+    }
+  }
+
   // Boot
   apiUrlInput.value = DEFAULT_ORIGIN;
   embApiUrl.value = DEFAULT_ORIGIN;
   renderChat();
+  renderConnectorsUI();
   updateRoutePreview();
   pingServer();
 

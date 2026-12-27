@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.3.1-pers1" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.4.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -120,6 +120,7 @@
 
     <nav class="drawer-tabs" role="tablist" aria-label="Kategori paramèt">
       <button id="tab-studio" class="drawer-tab" role="tab" aria-selected="true" aria-controls="view-studio" type="button">Jeneral</button>
+      <button id="tab-connectors" class="drawer-tab" role="tab" aria-selected="false" aria-controls="view-connectors" type="button">Konektè</button>
       <button id="tab-embed" class="drawer-tab" role="tab" aria-selected="false" aria-controls="view-embed" type="button">Entegre</button>
     </nav>
 
@@ -263,7 +264,7 @@
         <div class="group">
           <h3 class="group-title">Mizajou &amp; Kòmantè</h3>
           <div class="update-row">
-            <span class="version-badge">BAZ v1.3.1</span>
+            <span class="version-badge">BAZ v1.4.0</span>
             <button id="check-update-btn" class="btn" type="button">Verifye mizajou</button>
           </div>
           <div id="update-status" class="helper-text"></div>
@@ -277,6 +278,35 @@
             <button id="send-feedback-btn" class="btn btn-primary" type="button">Voye kòmantè</button>
             <div id="feedback-status" class="helper-text"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: GOOGLE WORKSPACE, EXPORTS, PRODUCTIVITY & SMART HOME CONNECTORS -->
+      <section id="view-connectors" class="drawer-panel" role="tabpanel" aria-labelledby="tab-connectors" hidden>
+        <div class="group">
+          <h3 class="group-title">Google Workspace &amp; Ekspòtasyon</h3>
+          <p class="helper-text">Ekspòte konvèsasyon w nan fòma biwo oswa sove dirèkteman nan Google Drive.</p>
+          <div class="export-grid">
+            <button id="exp-drive-btn" class="btn btn-primary" type="button">☁️ Sove nan Drive</button>
+            <button id="exp-pdf-btn" class="btn" type="button">📕 PDF (Enprime)</button>
+            <button id="exp-doc-btn" class="btn" type="button">📘 Word (.doc)</button>
+            <button id="exp-gdoc-btn" class="btn" type="button">📄 Google Docs</button>
+            <button id="exp-csv-btn" class="btn" type="button">📊 CSV (Tablo)</button>
+            <button id="exp-md-btn" class="btn" type="button">📝 Markdown (.md)</button>
+            <button id="exp-txt-btn" class="btn" type="button">📃 Tèks (.txt)</button>
+            <button id="exp-json-btn" class="btn" type="button">🧾 JSON</button>
+          </div>
+          <div id="export-status" class="helper-text"></div>
+        </div>
+
+        <div class="group">
+          <h3 class="group-title">Konektè Pwodiktivite</h3>
+          <div id="connectors-productivity-list" class="connector-list"></div>
+        </div>
+
+        <div class="group">
+          <h3 class="group-title">Kay Entelijan (Smart Homes)</h3>
+          <div id="connectors-smarthome-list" class="connector-list"></div>
         </div>
       </section>
 
@@ -364,8 +394,9 @@
     </div>
   </aside>
 
-  <script src="/sdk/kreyol-widget.js?v=1.3.1-lang1"></script>
-  <script src="/sdk/fatiman-onnx.js?v=1.3.1-lang1"></script>
-  <script src="/studio/assets/app.js?v=1.3.1-lang1"></script>
+  <script src="/sdk/kreyol-widget.js?v=1.4.0"></script>
+  <script src="/sdk/fatiman-onnx.js?v=1.4.0"></script>
+  <script src="/sdk/export-connectors.js?v=1.4.0"></script>
+  <script src="/studio/assets/app.js?v=1.4.0"></script>
 </body>
 </html>

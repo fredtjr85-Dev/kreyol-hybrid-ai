@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -11,6 +12,9 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.speech.tts.TextToSpeech;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -242,9 +246,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private String getInstalledVersionName() {
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pInfo.versionName != null ? pInfo.versionName : "1.3.1";
+            return pInfo.versionName != null ? pInfo.versionName : "1.4.0";
         } catch (Exception e) {
-            return "1.3.1";
+            return "1.4.0";
         }
     }
 
@@ -330,6 +334,50 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @JavascriptInterface
         public void checkForUpdates() {
             checkForAppUpdate(true);
+        }
+
+        @JavascriptInterface
+        public void shareText(String title, String text) {
+            runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, title != null ? title : "BAZ Dokiman");
+                    send.putExtra(Intent.EXTRA_TEXT, text != null ? text : "");
+                    startActivity(Intent.createChooser(send, "Pataje / Sove nan Google Drive"));
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void printHtml(String title, String html) {
+            runOnUiThread(() -> {
+                try {
+                    WebView printView = new WebView(MainActivity.this);
+                    printView.setWebViewClient(new WebViewClient() {
+                        @Override
+                        public void onPageFinished(WebView view, String url) {
+                            PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                            if (pm != null) {
+                                String jobName = (title != null && !title.isEmpty()) ? title : "BAZ Dokiman";
+                                PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                                pm.print(jobName, adapter, new PrintAttributes.Builder().build());
+                            }
+                        }
+                    });
+                    printView.loadDataWithBaseURL(null, html != null ? html : "", "text/html", "UTF-8", null);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void openUrl(String url) {
+            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception ignored) {}
+            });
         }
     }
 

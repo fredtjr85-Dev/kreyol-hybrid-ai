@@ -5,7 +5,7 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.3.1";
+const CURRENT_APP_VERSION = "1.4.0";
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -443,15 +443,15 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/BAZ-android-v1.3.1.apk";
+      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/BAZ-android-v1.4.0.apk";
 
     if (pathname === "/download/android" && (request.method === "GET" || request.method === "HEAD")) {
       if (env.ASSETS) {
-        const apkResp = await env.ASSETS.fetch(new Request(new URL("/downloads/BAZ-android-v1.3.1.apk", request.url).toString(), { method: request.method }));
+        const apkResp = await env.ASSETS.fetch(new Request(new URL("/downloads/BAZ-android-v1.4.0.apk", request.url).toString(), { method: request.method }));
         if (apkResp.ok) {
           const headers = new Headers(apkResp.headers);
           headers.set("Content-Type", "application/vnd.android.package-archive");
-          headers.set("Content-Disposition", 'attachment; filename="BAZ-android-v1.3.1.apk"');
+          headers.set("Content-Disposition", 'attachment; filename="BAZ-android-v1.4.0.apk"');
           headers.set("Cache-Control", "no-store");
           headers.set("Access-Control-Allow-Origin", "*");
           return new Response(request.method === "HEAD" ? null : apkResp.body, {
@@ -466,10 +466,63 @@ export default {
     if (pathname === "/api/app-version" && request.method === "GET") {
       return json({
         latest_version: CURRENT_APP_VERSION,
-        notes_ht: "BAZ v1.3.1: pèsonalite Ayisyen vivan, vwa Kreyòl offline (ONNX), chif an lèt pou TTS, Hey Baz wake word, ak sipò English/Français/Español/Português sou demann.",
+        notes_ht: "BAZ v1.4.0: fòma tèks rich (Markdown/tablo), ekspòtasyon PDF, Word (.doc), Google Docs, CSV, Markdown, sove nan Google Drive, ak 12 konektè pwodiktivite & kay entelijan!",
         download_url: "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/download/android",
         updated_at: "2026-12-27",
       });
+    }
+
+    if (pathname === "/api/connectors" && request.method === "GET") {
+      return json({
+        version: CURRENT_APP_VERSION,
+        productivity: ["google_workspace", "notion", "slack", "discord", "microsoft_365", "zapier_make"],
+        smarthome: ["home_assistant", "google_home", "apple_homekit", "amazon_alexa", "philips_hue", "ifttt"],
+      });
+    }
+
+    if (pathname === "/api/connectors/webhook" && request.method === "POST") {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON body" }, 400);
+      }
+      const rawUrl = String(body?.webhook_url || "").trim();
+      let parsed;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        return json({ error: "URL konektè a pa valid." }, 400);
+      }
+      if (parsed.protocol !== "https:") {
+        return json({ error: "Sèlman URL HTTPS yo otorize." }, 400);
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "::1" ||
+        host.endsWith(".local") ||
+        /^10\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      ) {
+        return json({ error: "Adrès lokal/prive pa otorize nan sèvè a." }, 400);
+      }
+      try {
+        const upstream = await fetch(parsed.toString(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body?.payload || { text: "Tès depi BAZ v1.4.0!" }),
+        });
+        return json({
+          ok: upstream.ok,
+          status: upstream.status,
+          connector_id: String(body?.connector_id || "webhook"),
+        }, upstream.ok ? 200 : 502);
+      } catch (err) {
+        return json({ error: `Erè koneksyon webhook: ${err.message || err}` }, 502);
+      }
     }
 
     if (pathname === "/api/feedback" && request.method === "POST") {
