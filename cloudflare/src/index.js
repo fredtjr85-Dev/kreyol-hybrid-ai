@@ -977,7 +977,35 @@ const SAFE_OVERPASS_AMENITIES = new Set([
   "community_centre", "social_facility", "marketplace", "supermarket", "bus_station",
 ]);
 
-async function fetchOverpassPlaces({ lat, lon, amenity = "place_of_worship", radius = 5000 }) {
+const GEOAPIFY_CATEGORY_MAP = {
+  place_of_worship: "religion.place_of_worship",
+  school: "education.school",
+  university: "education.university",
+  college: "education.college",
+  library: "education.library",
+  hospital: "healthcare.hospital",
+  clinic: "healthcare.clinic_or_praxis",
+  pharmacy: "healthcare.pharmacy",
+  doctors: "healthcare.clinic_or_praxis.general",
+  dentist: "healthcare.dentist",
+  restaurant: "catering.restaurant",
+  cafe: "catering.cafe",
+  fast_food: "catering.fast_food",
+  bank: "service.financial.bank",
+  atm: "service.financial.atm",
+  post_office: "service.post.office",
+  police: "service.police",
+  fire_station: "service.fire_station",
+  fuel: "service.vehicle.fuel",
+  parking: "parking",
+  community_centre: "activity.community_center",
+  social_facility: "service.social_facility",
+  marketplace: "commercial.marketplace",
+  supermarket: "commercial.supermarket",
+  bus_station: "public_transport.bus",
+};
+
+async function fetchOverpassPlaces({ lat, lon, amenity = "place_of_worship", radius = 5000, env = {} }) {
   const safeAmenity = String(amenity || "place_of_worship").trim().toLowerCase().replace(/[^a-z_]/g, "");
   if (!SAFE_OVERPASS_AMENITIES.has(safeAmenity)) {
     return {
@@ -991,6 +1019,55 @@ async function fetchOverpassPlaces({ lat, lon, amenity = "place_of_worship", rad
   const cacheKey = `poi:${safeAmenity}:${rad}:${lat.toFixed(3)},${lon.toFixed(3)}`;
   const cached = _cacheGet(_geoMemCache, cacheKey);
   if (cached) return { ...cached, cached: true };
+
+  // Primary: Geoapify Places API v2 (when GEOAPIFY_API_KEY secret is set server-side)
+  const geoKey = String(env.GEOAPIFY_API_KEY || "").trim();
+  const geoCat = GEOAPIFY_CATEGORY_MAP[safeAmenity];
+  if (geoKey && geoCat) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 7000);
+    try {
+      const geoUrl = `https://api.geoapify.com/v2/places?categories=${encodeURIComponent(geoCat)}&filter=circle:${encodeURIComponent(lon)},${encodeURIComponent(lat)},${rad}&bias=proximity:${encodeURIComponent(lon)},${encodeURIComponent(lat)}&limit=20&apiKey=${encodeURIComponent(geoKey)}`;
+      const resp = await fetch(geoUrl, {
+        signal: ac.signal,
+        headers: { "User-Agent": BAZ_OSM_USER_AGENT, "Accept": "application/json" },
+      });
+      if (!resp.ok) throw new Error(`Geoapify HTTP ${resp.status}`);
+      const data = await resp.json();
+      const places = (Array.isArray(data?.features) ? data.features : []).map((f) => {
+        const p = f?.properties || {};
+        return {
+          id: p.place_id || "",
+          name: p.name || p.address_line1 || "(San non)",
+          amenity: safeAmenity,
+          lat: p.lat ?? (f?.geometry?.coordinates ? f.geometry.coordinates[1] : null),
+          lon: p.lon ?? (f?.geometry?.coordinates ? f.geometry.coordinates[0] : null),
+          street: [p.housenumber, p.street].filter(Boolean).join(" ") || p.address_line1 || "",
+          city: p.city || "",
+          state: p.state_code || p.state || "",
+          postcode: p.postcode || "",
+          distance_m: p.distance ?? null,
+          phone: p.contact?.phone || "",
+          website: p.website || "",
+        };
+      });
+      const payload = {
+        lat,
+        lon,
+        radius_m: rad,
+        amenity: safeAmenity,
+        places,
+        source: "Geoapify Places API",
+        attribution: `Powered by Geoapify | ${OSM_ATTRIBUTION}`,
+      };
+      _cacheSet(_geoMemCache, cacheKey, payload, 30 * 60 * 1000);
+      return payload;
+    } catch {
+      // Fall through cleanly to Overpass mirrors
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   const query = `[out:json][timeout:10];node["amenity"="${safeAmenity}"](around:${rad},${lat},${lon});out 25;`;
   const mirrors = [
@@ -1737,7 +1814,7 @@ export default {
       if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
         return json({ error: "Valid lat and lon are required", error_ht: "Fòk ou bay lat ak lon ki valid." }, 400);
       }
-      const payload = await fetchOverpassPlaces({ lat, lon, amenity, radius });
+      const payload = await fetchOverpassPlaces({ lat, lon, amenity, radius, env });
       const status = payload.supported_amenities ? 400 : (payload.error ? 502 : 200);
       return new Response(JSON.stringify(payload), {
         status,
