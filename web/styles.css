@@ -1632,3 +1632,38 @@ html[data-theme="light"] .history-item {
     overflow: visible !important;
   }
 }
+
+/* === Contextual Quick-Reply Suggestion Chips === */
+.suggestion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.suggestion-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.12s ease, background 0.16s ease;
+}
+
+.suggestion-chip:hover,
+.suggestion-chip:active {
+  background: rgba(245, 158, 11, 0.28);
+  transform: translateY(-1px);
+}
+
+html[data-theme="light"] .suggestion-chip {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(180, 83, 9, 0.38);
+  color: #071826;
+}

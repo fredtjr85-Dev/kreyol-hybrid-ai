@@ -39,7 +39,7 @@ const HT_WHISPER_PROMPT =
   "jiyè, out, sektanm, oktòb, novanm, desanm, Ayiti, Pòtoprens, Okap, Jakmèl, Okay, Miami, Brooklyn, " +
   "Montreyal, Brezil, goud, dola, kote, poukisa, kisa, ki jan, ede m, tradui, ekri, kalkile.";
 
-function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false) {
+function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "") {
   const clock =
     deviceClock ||
     new Intl.DateTimeFormat("en-US", {
@@ -59,13 +59,17 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
   const locLine = userLocation
     ? `\n[KOTE ITILIZATÈ A YE KOUNYE A]: ${userLocation}. Pa janm sipoze itilizatè a nan New York. Sèvi ak kote reyèl sa a pou meteyo, nouvèl lokal, ak lè, epi adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora natirèlman.`
     : "\n[KOTE ITILIZATÈ A YE KOUNYE A]: Pa janm sipoze itilizatè a nan New York.";
+  const memClean = String(userMemory || "").trim().slice(0, 800);
+  const memLine = memClean
+    ? `\n[MEMWA SOU ITILIZATÈ A]: ${memClean}. Aprann konnen itilizatè a natirèlman e itilize enfòmasyon sa yo ak chalè lè sa fè sans (san w pa repete yo san rezon).`
+    : "\n[MEMWA SOU ITILIZATÈ A]: Aprann konnen itilizatè a piti piti pandan konvèsasyon an (non li, preferans li, objektif li).";
   const searchLine = searchContext
     ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, kout e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous' anba rapò a." : " Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan)."}`
     : "";
   const reportLine = isReport
     ? "\n[MÒD ATIK / RAPÒ]: Itilizatè a mande yon atik oswa rapò konplè. Ignòre limit 1-3 fraz la pou repons sa a! Ekri yon dokiman bien fòmate an Markdown (# Tit, ## Rezime Egzekitif, ## Seksyon klè ak lis pwen oswa tablo kote sa itil, ## Konklizyon, epi yon seksyon pye paj '## Sous' ki site sous verifye yo). Pa envante okenn URL."
-    : "";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${searchLine}${reportLine}`;
+    : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${searchLine}${reportLine}`;
 }
 
 const FEW_SHOT = [
@@ -464,12 +468,12 @@ function normalizeDisplay(text) {
     .trim();
 }
 
-async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false) {
+async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
-  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
     if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
@@ -502,7 +506,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
   return { text: String(content).trim(), model };
 }
 
-async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false) {
+async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
@@ -524,7 +528,7 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport) }] },
+      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }] },
       contents,
       generationConfig: {
         temperature: 0.7,
@@ -742,7 +746,41 @@ function isLongFormRequest(text) {
   );
 }
 
-async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "") {
+function extractSuggestions(rawText, userLanguage = "ht") {
+  let cleaned = String(rawText || "");
+  const suggestions = [];
+  const tagMatch = cleaned.match(/\[\[\s*SUGGESTIONS\s*:\s*([^\]]+)\]\]/i);
+  if (tagMatch) {
+    cleaned = cleaned.replace(tagMatch[0], "").trim();
+    tagMatch[1]
+      .split("|")
+      .map((s) => s.trim().replace(/^["'`]+|["'`]+$/g, ""))
+      .filter((s) => s.length >= 1 && s.length <= 60)
+      .slice(0, 4)
+      .forEach((s) => suggestions.push(s));
+  }
+  // Fallback smart chips if Baz asks a question without emitting the tag
+  if (!suggestions.length && /\?/.test(cleaned)) {
+    if (userLanguage === "en") {
+      suggestions.push("Tell me more", "Give an example", "Yes, let's do that");
+    } else if (userLanguage === "fr") {
+      suggestions.push("Dis-moi plus", "Donne un exemple", "Oui, continuons");
+    } else if (userLanguage === "es") {
+      suggestions.push("Cuéntame más", "Dame un ejemplo", "Sí, sigamos");
+    } else if (userLanguage === "pt-BR") {
+      suggestions.push("Me conta mais", "Dá um exemplo", "Sim, bora lá");
+    } else if (/\b(oubyen|oswa|kiles|kilès|ki sa w pito|pito)\b/i.test(cleaned)) {
+      suggestions.push("Premye a", "Dezyèm nan", "Esplike m pi plis");
+    } else if (/\b(eske|èske|vle|pare|dakò|dako)\b/i.test(cleaned)) {
+      suggestions.push("Wi, tanpri", "Non, mèsi", "Esplike m anvan");
+    } else {
+      suggestions.push("Di m pi plis", "Ban m yon egzanp", "Kijan pou m kòmanse?");
+    }
+  }
+  return { text: cleaned, suggestions };
+}
+
+async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "") {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
   if (!cleaned) {
@@ -756,6 +794,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       fallback_triggered: false,
       is_report: false,
       sources: [],
+      suggestions: [],
       audio_url: null,
       audio_base64: null,
       latency_ms: Date.now() - started,
@@ -779,14 +818,14 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   let fallbackTriggered = false;
 
   try {
-    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport);
+    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
     raw = res.text;
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport);
+      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
       raw = res.text;
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
@@ -809,6 +848,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
           fallback_triggered: true,
           is_report: false,
           sources: sources.map(({ title, url }) => ({ title, url })),
+          suggestions: [],
           audio_url: null,
           audio_base64: null,
           latency_ms: Date.now() - started,
@@ -817,7 +857,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     }
   }
 
-  let displayText = normalizeDisplay(raw);
+  const extracted = extractSuggestions(raw, userLanguage);
+  let displayText = normalizeDisplay(extracted.text);
   // Guarantee a Sources footer inside reports when verified search sources exist
   if (isReport && sources.length && !/##\s*(sous|sources|referans)/i.test(displayText)) {
     const footerLines = sources.map((s, i) => `${i + 1}. [${s.title}](${s.url})`).join("\n");
@@ -837,6 +878,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     fallback_triggered: fallbackTriggered,
     is_report: isReport || /^#{1,2}\s+/m.test(displayText),
     sources: cleanSources,
+    suggestions: isReport ? [] : extracted.suggestions,
     audio_url: null,
     audio_base64: null,
     sampling_rate: null,
@@ -1028,7 +1070,8 @@ export default {
         env,
         body?.device_clock || null,
         userLang,
-        userLocation
+        userLocation,
+        body?.user_memory || ""
       );
       result.language = userLang;
       if (userLocation) result.location = userLocation;

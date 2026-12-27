@@ -504,6 +504,23 @@
         }
 
         el.appendChild(actions);
+
+        const isLastMsg = msg === state.messages[state.messages.length - 1];
+        if (isLastMsg && Array.isArray(msg.suggestions) && msg.suggestions.length > 0) {
+          const chipsWrap = document.createElement("div");
+          chipsWrap.className = "suggestion-chips";
+          msg.suggestions.slice(0, 4).forEach((s) => {
+            const txt = String(s || "").trim();
+            if (!txt) return;
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "suggestion-chip";
+            chip.textContent = txt;
+            chip.addEventListener("click", () => submitText(txt));
+            chipsWrap.appendChild(chip);
+          });
+          if (chipsWrap.children.length) el.appendChild(chipsWrap);
+        }
       }
       chatStream.appendChild(el);
     });
@@ -599,9 +616,66 @@
     }
   }
 
+  // On-device User Memory (private in localStorage) — Baz learns user preferences over time
+  const USER_MEMORY_KEY = "baz_user_memory_v1";
+  function loadUserMemory() {
+    try {
+      const m = JSON.parse(localStorage.getItem(USER_MEMORY_KEY) || "{}");
+      return {
+        name: typeof m.name === "string" ? m.name : "",
+        prefs: Array.isArray(m.prefs) ? m.prefs.slice(0, 12) : [],
+        facts: Array.isArray(m.facts) ? m.facts.slice(0, 12) : [],
+      };
+    } catch (_) {
+      return { name: "", prefs: [], facts: [] };
+    }
+  }
+  function saveUserMemory(mem) {
+    try { localStorage.setItem(USER_MEMORY_KEY, JSON.stringify(mem)); } catch (_) {}
+  }
+  function learnFromUserMessage(text) {
+    const t = String(text || "").trim();
+    if (!t || t.length < 4) return;
+    const mem = loadUserMemory();
+    let changed = false;
+    const nameMatch = t.match(/\b(?:mwen\s+rele|m\s+rele|non\s+mwen\s+se|my\s+name\s+is|i['’]?m|je\s+m['’]appelle|me\s+llamo)\s+([A-ZÀ-Ÿa-zà-ÿ][a-zà-ÿ'-]{1,22})/i);
+    if (nameMatch && !/^(la|an|yon|nan|pou|ak|nan|ap|pa)$/i.test(nameMatch[1])) {
+      mem.name = nameMatch[1];
+      changed = true;
+    }
+    const prefMatch = t.match(/\b(?:mwen\s+renmen|m\s+renmen|mwen\s+prefere|i\s+like|i\s+love|i\s+prefer|j['’]aime)\s+([^.!?\n]{3,42})/i);
+    if (prefMatch) {
+      const item = prefMatch[1].trim();
+      if (item && !mem.prefs.includes(item)) {
+        mem.prefs.unshift(item);
+        mem.prefs = mem.prefs.slice(0, 12);
+        changed = true;
+      }
+    }
+    const locMatch = t.match(/\b(?:mwen\s+rete|m\s+rete|mwen\s+ap\s+viv|i\s+live\s+in|j['’]habite)\s+(?:nan\s+|a\s+|à\s+)?([^.!?\n]{2,36})/i);
+    if (locMatch) {
+      const fact = `Rete: ${locMatch[1].trim()}`;
+      if (!mem.facts.includes(fact)) {
+        mem.facts.unshift(fact);
+        mem.facts = mem.facts.slice(0, 12);
+        changed = true;
+      }
+    }
+    if (changed) saveUserMemory(mem);
+  }
+  function buildUserMemorySummary() {
+    const mem = loadUserMemory();
+    const parts = [];
+    if (mem.name) parts.push(`Non: ${mem.name}`);
+    if (mem.facts.length) parts.push(mem.facts.slice(0, 4).join("; "));
+    if (mem.prefs.length) parts.push(`Renmen: ${mem.prefs.slice(0, 5).join(", ")}`);
+    return parts.join(" | ").slice(0, 800);
+  }
+
   async function submitText(text) {
     const cleaned = String(text || "").trim();
     if (!cleaned) return;
+    learnFromUserMessage(cleaned);
 
     // Instant barge-in: silence any playing audio and cancel any stale in-flight LLM call
     voiceController.stopAll();
@@ -639,6 +713,7 @@
           badge: "BAZ",
           route_reason: "wake_word",
           fallback_triggered: false,
+          suggestions: ["Ki lè li ye?", "Nouvèl Ayiti", "Ede m ekri yon rapò"],
           audio_url: null,
           audio_base64: null,
           latency_ms: 10,
@@ -655,6 +730,7 @@
             mode: modeSelect.value,
             language: getUserLanguage(),
             user_location: getApproxLocationHint(),
+            user_memory: buildUserMemorySummary(),
             timezone: liveLoc.timeZone,
             coords: liveLoc.coords,
             generate_audio: ttsToggle.checked,
@@ -719,6 +795,7 @@
       fullAudioUrl,
       isReport: Boolean(data.is_report),
       sources: Array.isArray(data.sources) ? data.sources : [],
+      suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
       rawResult: data,
     });
     if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
