@@ -121,8 +121,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.clearCache(false);
-            webView.loadUrl(BAZ_URL + "?t=" + System.currentTimeMillis());
+            int currentCode = getInstalledVersionCode();
+            android.content.SharedPreferences prefs = getSharedPreferences("baz_app_meta", Context.MODE_PRIVATE);
+            int lastCode = prefs.getInt("last_version_code", 0);
+            if (currentCode > lastCode) {
+                webView.clearCache(true);
+                prefs.edit().putInt("last_version_code", currentCode).apply();
+            }
+            webView.loadUrl(BAZ_URL + "?v=" + getInstalledVersionName() + "&t=" + System.currentTimeMillis());
         }
         checkForAppUpdate(false);
     }
@@ -246,9 +252,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private String getInstalledVersionName() {
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pInfo.versionName != null ? pInfo.versionName : "1.4.0";
+            return pInfo.versionName != null ? pInfo.versionName : "1.4.1";
         } catch (Exception e) {
-            return "1.4.0";
+            return "1.4.1";
+        }
+    }
+
+    private int getInstalledVersionCode() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return (int) pInfo.getLongVersionCode();
+            }
+            return pInfo.versionCode;
+        } catch (Exception e) {
+            return 141;
         }
     }
 
@@ -256,9 +274,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
-                URL url = new URL("https://kreyol-hybrid-ai.fjtrealestate.workers.dev/api/app-version");
+                URL url = new URL("https://kreyol-hybrid-ai.fjtrealestate.workers.dev/app-version");
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
+                conn.setUseCaches(false);
                 conn.setConnectTimeout(5000);
                 conn.setReadTimeout(5000);
                 if (conn.getResponseCode() != 200) return;
@@ -271,11 +290,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
                 JSONObject json = new JSONObject(sb.toString());
                 String latest = json.optString("latest_version", "").trim();
-                String notes = json.optString("notes_ht", "Nouvo mizajou BAZ disponib.");
-                String dlUrl = json.optString("download_url", "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/download/android");
+                int latestCode = json.optInt("version_code", 0);
+                String notes = json.optString("notes_ht", json.optString("notes", "Nouvo mizajou BAZ disponib."));
+                String dlUrl = json.optString("apk_url", json.optString("download_url", "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.4.1.apk"));
                 String current = getInstalledVersionName();
+                int currentCode = getInstalledVersionCode();
 
-                if (!latest.isEmpty() && !latest.equals(current)) {
+                if (latestCode > currentCode || (latestCode == 0 && !latest.isEmpty() && !latest.equals(current))) {
                     runOnUiThread(() -> {
                         if (isFinishing()) return;
                         new AlertDialog.Builder(MainActivity.this)
@@ -319,6 +340,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @JavascriptInterface
         public String getAppVersion() {
             return getInstalledVersionName();
+        }
+
+        @JavascriptInterface
+        public int getAppVersionCode() {
+            return getInstalledVersionCode();
         }
 
         @JavascriptInterface

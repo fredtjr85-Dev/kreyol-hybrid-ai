@@ -5,7 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.4.0";
+const CURRENT_APP_VERSION = "1.4.1";
+const CURRENT_APP_VERSION_CODE = 141;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -714,16 +715,21 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/BAZ-android-v1.4.0.apk";
+      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.4.1.apk";
 
-    if (pathname === "/download/android" && (request.method === "GET" || request.method === "HEAD")) {
+    if (
+      (pathname === "/download/android" || pathname === "/downloads/baz-v1.4.1.apk") &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
       if (env.ASSETS) {
-        const apkResp = await env.ASSETS.fetch(new Request(new URL("/downloads/BAZ-android-v1.4.0.apk", request.url).toString(), { method: request.method }));
+        const apkResp = await env.ASSETS.fetch(
+          new Request(new URL("/downloads/baz-v1.4.1.apk", request.url).toString(), { method: request.method })
+        );
         if (apkResp.ok) {
           const headers = new Headers(apkResp.headers);
           headers.set("Content-Type", "application/vnd.android.package-archive");
-          headers.set("Content-Disposition", 'attachment; filename="BAZ-android-v1.4.0.apk"');
-          headers.set("Cache-Control", "no-store");
+          headers.set("Content-Disposition", 'attachment; filename="baz-v1.4.1.apk"');
+          headers.set("Cache-Control", "no-store, max-age=0");
           headers.set("Access-Control-Allow-Origin", "*");
           return new Response(request.method === "HEAD" ? null : apkResp.body, {
             status: 200,
@@ -734,18 +740,37 @@ export default {
       return Response.redirect(LATEST_APK_URL, 302);
     }
 
-    if (pathname === "/api/app-version" && request.method === "GET") {
-      return json({
+    if ((pathname === "/api/app-version" || pathname === "/app-version") && request.method === "GET") {
+      const payload = {
         latest_version: CURRENT_APP_VERSION,
-        notes_ht: "BAZ v1.4.0: fòma tèks rich (Markdown/tablo), ekspòtasyon PDF, Word (.doc), Google Docs, CSV, Markdown, sove nan Google Drive, ak 12 konektè pwodiktivite & kay entelijan!",
-        download_url: "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/download/android",
+        version_code: CURRENT_APP_VERSION_CODE,
+        apk_url: LATEST_APK_URL,
+        download_url: LATEST_APK_URL,
+        force_update: false,
+        notes: "Frosted glass UI, instant voice stop/barge-in, fixed bottom input bar, Gemini-style Markdown rendering, and Google Workspace OAuth 2.0 connector scopes.",
+        notes_ht: "BAZ v1.4.1: vè frosted glass, bouton Stop/barge-in enstantane, ba tèks anba a ki pa koupe, Markdown estil Gemini, ak konektè Google Workspace OAuth 2.0.",
         updated_at: "2026-12-27",
+      };
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store, max-age=0",
+          ...CORS_HEADERS,
+        },
       });
     }
 
     if (pathname === "/api/connectors" && request.method === "GET") {
       return json({
         version: CURRENT_APP_VERSION,
+        oauth_configured: Boolean((env.GOOGLE_OAUTH_CLIENT_ID || "").trim()),
+        google_oauth_scopes: {
+          gmail: "https://www.googleapis.com/auth/gmail.readonly",
+          drive: "https://www.googleapis.com/auth/drive.readonly",
+          calendar: "https://www.googleapis.com/auth/calendar.readonly",
+          docs: "https://www.googleapis.com/auth/documents.readonly",
+        },
         productivity: ["google_workspace", "notion", "slack", "discord", "microsoft_365", "zapier_make"],
         smarthome: ["home_assistant", "google_home", "apple_homekit", "amazon_alexa", "philips_hue", "ifttt"],
       });
@@ -940,7 +965,7 @@ export default {
         const isHtml = assetPath === "/" || assetPath === "/embed" || assetPath.endsWith(".html");
         const hasVersion = url.searchParams.has("v");
         if (isHtml) {
-          headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+          headers.set("Cache-Control", "no-store, max-age=0");
         } else if (hasVersion || assetPath.startsWith("/brand/")) {
           headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
         } else {

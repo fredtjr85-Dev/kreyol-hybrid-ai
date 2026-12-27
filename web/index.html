@@ -16,7 +16,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.4.3" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.4.4" />
 </head>
 <body>
   <div class="app-shell">
@@ -63,14 +63,22 @@
 
     <!-- Clean, voice-first chat area -->
     <main class="chat-main">
+      <div id="update-banner" class="update-banner glass-panel" hidden role="status" aria-live="polite">
+        <span id="update-banner-text">Mizajou BAZ v1.4.1 disponib!</span>
+        <div class="update-banner-actions">
+          <a id="update-banner-dl-btn" class="btn btn-primary btn-sm" href="/downloads/baz-v1.4.1.apk">Telechaje &amp; Enstale</a>
+          <button id="update-banner-dismiss-btn" class="icon-btn btn-sm" type="button" aria-label="Fèmen">✕</button>
+        </div>
+      </div>
+
       <div id="chat-stream" class="chat-stream" role="log" aria-live="polite"></div>
 
-      <div id="baz-status-banner" class="baz-status-banner" hidden aria-live="polite">
+      <div id="baz-status-banner" class="baz-status-banner glass-panel" hidden aria-live="polite">
         <span id="baz-status-text">Baz ap reflechi...</span>
       </div>
 
       <div class="composer-wrap">
-        <form id="chat-form" class="composer-box">
+        <form id="chat-form" class="composer-box glass-panel">
           <button id="mic-btn" class="icon-square mic-primary baz-mic-btn" type="button" title="Peze pou pale · Tap to speak (Hey Baz)" aria-label="Peze pou pale ak Baz">
             <svg id="baz-header-logo" class="baz-svg baz-mic-svg" data-baz-state="idle" viewBox="0 0 120 120" width="38" height="38" role="img" aria-hidden="true">
               <!-- Static B shell -->
@@ -96,6 +104,12 @@
 
           <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Pale ave m. oubyen ekri an Kreyòl..."></textarea>
 
+          <button id="stop-voice-btn" class="icon-square stop-voice-btn" type="button" hidden title="Stop vwa a" aria-label="Stop vwa a">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="5" y="5" width="14" height="14" rx="3" />
+            </svg>
+          </button>
+
           <button id="send-btn" class="btn-send" type="submit" aria-label="Voye">
             <span>Voye</span>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -112,7 +126,7 @@
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 
   <!-- Slide-over Settings Drawer (hidden by default) -->
-  <aside id="settings-drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Paramèt BAZ" hidden>
+  <aside id="settings-drawer" class="drawer glass-panel" role="dialog" aria-modal="true" aria-label="Paramèt BAZ" hidden>
     <div class="drawer-header">
       <div style="display:flex;align-items:center;gap:10px;">
         <img src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="28" height="28" style="border-radius:7px;" />
@@ -271,7 +285,7 @@
         <div class="group">
           <h3 class="group-title">Mizajou &amp; Kòmantè</h3>
           <div class="update-row">
-            <span class="version-badge">BAZ v1.4.0</span>
+            <span class="version-badge">BAZ v1.4.1</span>
             <button id="check-update-btn" class="btn" type="button">Verifye mizajou</button>
           </div>
           <div id="update-status" class="helper-text"></div>
@@ -407,7 +421,7 @@
 
   <script src="/sdk/kreyol-widget.js?v=1.4.2" defer></script>
   <script src="/sdk/fatiman-onnx.js?v=1.4.1" defer></script>
-  <script src="/sdk/export-connectors.js?v=1.4.1" defer></script>
-  <script src="/studio/assets/app.js?v=1.4.3" defer></script>
+  <script src="/sdk/export-connectors.js?v=1.4.4" defer></script>
+  <script src="/studio/assets/app.js?v=1.4.4" defer></script>
 </body>
 </html>
