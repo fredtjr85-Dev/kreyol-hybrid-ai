@@ -23,6 +23,7 @@ const CREOLE_SYSTEM_PROMPT = [
   "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale tankou yon vrè zanmi Ayisyen ki konnen kilti peyi a ak dyaspora a toupatou sou latè.",
   "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Ayibobo', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
   "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
+  "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan yon non tankou 'yon liv/yon dola', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; adjektif Kreyòl pa chanje pou sèks tankou fransè — ex: 'bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Ekri òtograf Kreyòl IPN klè pou vwa a pwononse tout bagay byen.",
   "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
   "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
   "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif, dat, ak lè ak nimewo nòmal (egzanp: 27 Desanm 2026, 7:25 AM, $25, 100%) pou lekti fasil sou ekran an.",
@@ -162,7 +163,20 @@ function htTimeToWords(hourStr, minStr, ampm) {
   } else if (h === 0) {
     return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
   }
-  const hWord = h === 1 ? "inè" : `${htIntToWords(h)} è`;
+  const HOUR_SPOKEN = {
+    1: "inè",
+    2: "de zè",
+    3: "twa zè",
+    4: "kat è",
+    5: "senk è",
+    6: "siz è",
+    7: "sèt è",
+    8: "uit è",
+    9: "nèv è",
+    10: "diz è",
+    11: "onz è",
+  };
+  const hWord = HOUR_SPOKEN[h] || `${htIntToWords(h)} è`;
   const mWord = m === 0 ? "" : ` ${htIntToWords(m)}`;
   return `${hWord}${mWord}${period}`;
 }
@@ -286,9 +300,20 @@ function spellOutNumbersForCreoleTTS(text) {
     return `${htIntToWords(cleanInt)} pwen ${decWords}`;
   });
 
+  // Duration vs clock time: "2 hours" / "1 è" duration -> "de èdtan" / "yon èdtan"
+  out = out.replace(/\b(\d+)\s*(?:hours?|hrs?|heures?)\b/gi, (_, n) =>
+    Number(n) === 1 ? "yon èdtan" : `${htIntToWords(n)} èdtan`
+  );
+
   // Integers (including negative & space/comma thousands)
   out = out.replace(/(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b/g, (_, intPart) =>
     htIntToWords(intPart.replace(/[,\s]/g, ""))
+  );
+
+  // Contextual "youn" (counting) vs "yon" (before a noun/unit)
+  out = out.replace(
+    /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è)\b/gi,
+    "yon $1"
   );
 
   // Clean stray hyphens between words (prevents Unigram tokenizer spelling/pausing awkwardly)

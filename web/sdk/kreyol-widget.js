@@ -105,7 +105,20 @@
     } else if (h === 0) {
       return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
     }
-    const hWord = h === 1 ? "inè" : `${htIntToWords(h)} è`;
+    const HOUR_SPOKEN = {
+      1: "inè",
+      2: "de zè",
+      3: "twa zè",
+      4: "kat è",
+      5: "senk è",
+      6: "siz è",
+      7: "sèt è",
+      8: "uit è",
+      9: "nèv è",
+      10: "diz è",
+      11: "onz è",
+    };
+    const hWord = HOUR_SPOKEN[h] || `${htIntToWords(h)} è`;
     const mWord = m === 0 ? "" : ` ${htIntToWords(m)}`;
     return `${hWord}${mWord}${period}`;
   }
@@ -206,8 +219,15 @@
       const decWords = dec.split("").map((d) => HT_ONES[Number(d)]).join(" ");
       return `${htIntToWords(cleanInt)} pwen ${decWords}`;
     });
+    out = out.replace(/\b(\d+)\s*(?:hours?|hrs?|heures?)\b/gi, (_, n) =>
+      Number(n) === 1 ? "yon èdtan" : `${htIntToWords(n)} èdtan`
+    );
     out = out.replace(/(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b/g, (_, intPart) =>
       htIntToWords(intPart.replace(/[,\s]/g, ""))
+    );
+    out = out.replace(
+      /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è)\b/gi,
+      "yon $1"
     );
     out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
     out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());

@@ -112,7 +112,20 @@ def ht_time_to_words(hour_str: str, min_str: str | None, ampm: str | None) -> st
         h -= 12
     elif h == 0:
         return "minwi" if m == 0 else f"minwi {ht_int_to_words(m)}"
-    h_word = "inè" if h == 1 else f"{ht_int_to_words(h)} è"
+    hour_spoken = {
+        1: "inè",
+        2: "de zè",
+        3: "twa zè",
+        4: "kat è",
+        5: "senk è",
+        6: "siz è",
+        7: "sèt è",
+        8: "uit è",
+        9: "nèv è",
+        10: "diz è",
+        11: "onz è",
+    }
+    h_word = hour_spoken.get(h, f"{ht_int_to_words(h)} è")
     m_word = "" if m == 0 else f" {ht_int_to_words(m)}"
     return f"{h_word}{m_word}{period}"
 
@@ -253,11 +266,27 @@ def normalize_for_creole_tts(text: str) -> str:
 
     out = re.sub(r"\b(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\.(\d+)\b", _dec, out)
 
+    # Duration vs clock time
+    out = re.sub(
+        r"\b(\d+)\s*(?:hours?|hrs?|heures?)\b",
+        lambda m: "yon èdtan" if int(m.group(1)) == 1 else f"{ht_int_to_words(m.group(1))} èdtan",
+        out,
+        flags=re.IGNORECASE,
+    )
+
     # Integers
     out = re.sub(
         r"(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b",
         lambda m: ht_int_to_words(m.group(1).replace(",", "").replace(" ", "")),
         out,
+    )
+
+    # Contextual "youn" (counting) vs "yon" (before a noun/unit)
+    out = re.sub(
+        r"\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è)\b",
+        r"yon \1",
+        out,
+        flags=re.IGNORECASE,
     )
 
     # Clean hyphens between letters so Unigram tokenizer reads words smoothly
