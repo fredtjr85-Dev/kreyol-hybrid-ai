@@ -16,7 +16,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.5.0" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.5.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -315,7 +315,12 @@
           <h3 class="group-title">Mizajou &amp; Kòmantè</h3>
           <div class="update-row">
             <span class="version-badge">BAZ v1.5.0</span>
-            <button id="check-update-btn" class="btn" type="button">Verifye mizajou</button>
+            <button id="check-update-btn" class="btn btn-primary" type="button">Verifye mizajou</button>
+            <button id="reload-app-btn" class="btn" type="button" title="Rechaje san pèdi done">↻ Rechaje</button>
+          </div>
+          <div class="toggle-row">
+            <span>Auto-mizajou &amp; rechaje otomatik</span>
+            <input id="auto-update-toggle" type="checkbox" checked />
           </div>
           <div id="update-status" class="helper-text"></div>
           <div class="field">
@@ -451,6 +456,6 @@
   <script src="/sdk/kreyol-widget.js?v=1.4.2" defer></script>
   <script src="/sdk/fatiman-onnx.js?v=1.4.1" defer></script>
   <script src="/sdk/export-connectors.js?v=1.5.0" defer></script>
-  <script src="/studio/assets/app.js?v=1.5.0" defer></script>
+  <script src="/studio/assets/app.js?v=1.5.1" defer></script>
 </body>
 </html>

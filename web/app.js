@@ -417,21 +417,73 @@
           });
           actions.appendChild(copyBtn);
 
+          const formatWithSources = (text) => {
+            if (!Array.isArray(msg.sources) || !msg.sources.length) return text;
+            if (/##\s*(sous|sources|referans)/i.test(text)) return text;
+            const list = msg.sources
+              .filter((s) => s && s.url && /^https?:\/\//i.test(s.url))
+              .map((s, i) => `${i + 1}. [${s.title || s.url}](${s.url})`)
+              .join("\n");
+            return list ? `${text}\n\n---\n## Sous & Referans\n${list}` : text;
+          };
+          const exportContent = formatWithSources(msg.content);
+          const docTitle = (msg.content.match(/^#{1,2}\s+(.+)$/m) || [])[1] || "BAZ Atik / Rapò";
+
+          if (msg.isReport || /^#{1,2}\s+/m.test(msg.content)) {
+            el.classList.add("msg-report");
+          }
+
           const docBtn = document.createElement("button");
           docBtn.type = "button";
           docBtn.className = "action-chip";
           docBtn.textContent = "Word";
           docBtn.title = "Ekspòte Word (.doc)";
-          docBtn.addEventListener("click", () => window.BazExportConnectors.exportDoc("BAZ Repons", msg.content));
+          docBtn.addEventListener("click", () => window.BazExportConnectors.exportDoc(docTitle, exportContent));
           actions.appendChild(docBtn);
 
           const pdfBtn = document.createElement("button");
           pdfBtn.type = "button";
           pdfBtn.className = "action-chip";
-          pdfBtn.textContent = "PDF";
-          pdfBtn.title = "Ekspòte PDF";
-          pdfBtn.addEventListener("click", () => window.BazExportConnectors.exportPdf("BAZ Repons", msg.content));
+          pdfBtn.textContent = "PDF / Enprime";
+          pdfBtn.title = "Ekspòte PDF / Enprime";
+          pdfBtn.addEventListener("click", () => window.BazExportConnectors.exportPdf(docTitle, exportContent));
           actions.appendChild(pdfBtn);
+
+          const mdBtn = document.createElement("button");
+          mdBtn.type = "button";
+          mdBtn.className = "action-chip";
+          mdBtn.textContent = "MD";
+          mdBtn.title = "Ekspòte Markdown (.md)";
+          mdBtn.addEventListener("click", () => {
+            if (typeof window.BazExportConnectors.exportMarkdown === "function") {
+              window.BazExportConnectors.exportMarkdown(docTitle, exportContent);
+            }
+          });
+          actions.appendChild(mdBtn);
+
+          const shareBtn = document.createElement("button");
+          shareBtn.type = "button";
+          shareBtn.className = "action-chip";
+          shareBtn.textContent = "📤 Pataje";
+          shareBtn.title = "Pataje";
+          shareBtn.addEventListener("click", async () => {
+            if (window.AndroidSystem && typeof window.AndroidSystem.shareText === "function") {
+              window.AndroidSystem.shareText(docTitle, exportContent);
+              return;
+            }
+            if (navigator.share) {
+              try {
+                await navigator.share({ title: docTitle, text: exportContent });
+                return;
+              } catch (_) {}
+            }
+            try {
+              await navigator.clipboard.writeText(exportContent);
+              shareBtn.textContent = "✓ Kopye";
+              setTimeout(() => { shareBtn.textContent = "📤 Pataje"; }, 1400);
+            } catch (_) {}
+          });
+          actions.appendChild(shareBtn);
 
           const driveBtn = document.createElement("button");
           driveBtn.type = "button";
@@ -441,7 +493,7 @@
           driveBtn.addEventListener("click", async () => {
             driveBtn.textContent = "⏳";
             try {
-              const res = await window.BazExportConnectors.saveToGoogleDrive("BAZ Repons", msg.content);
+              const res = await window.BazExportConnectors.saveToGoogleDrive(docTitle, exportContent);
               driveBtn.textContent = res && res.url ? "✓ Docs" : "✓ Drive";
             } catch (_) {
               driveBtn.textContent = "Erè";
@@ -455,7 +507,7 @@
       }
       chatStream.appendChild(el);
     });
-    chatStream.scrollTop = chatStream.scrollHeight;
+    scrollChatIfNearBottom(true);
   }
 
   function simulateTurn(prompt) {
@@ -665,6 +717,7 @@
       route_reason: data.route_reason,
       latency_ms: data.latency_ms,
       fullAudioUrl,
+      isReport: Boolean(data.is_report),
       sources: Array.isArray(data.sources) ? data.sources : [],
       rawResult: data,
     });
@@ -1307,19 +1360,48 @@
   }
   if (checkUpdateBtn && updateStatus) {
     checkUpdateBtn.addEventListener("click", async () => {
+      checkUpdateBtn.disabled = true;
       updateStatus.textContent = "Ap verifye mizajou...";
       try {
-        const res = await fetch(`${state.apiUrl}/api/app-version`);
+        const apiBase = (state.apiUrl || DEFAULT_ORIGIN).replace(/\/+$/, "");
+        const res = await fetch(`${apiBase}/app-version`, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const d = await res.json();
-        const latest = String(d.latest_version || CURRENT_APP_VERSION);
-        if (latest === CURRENT_APP_VERSION) {
-          updateStatus.textContent = `Ou gen dènye vèsyon an (v${CURRENT_APP_VERSION}).`;
+        const latest = String(d.latest_version || APP_VERSION);
+        const latestCode = Number(d.version_code || 0);
+        let installedCode = APP_VERSION_CODE;
+        if (window.AndroidSystem && typeof window.AndroidSystem.getAppVersionCode === "function") {
+          const nc = Number(window.AndroidSystem.getAppVersionCode());
+          if (nc > 0) installedCode = nc;
+        }
+        const apkUrl = d.apk_url || d.download_url || `${apiBase}/downloads/baz-v1.5.0.apk`;
+        if (latestCode > installedCode) {
+          updateStatus.textContent = `Nouvo vèsyon v${latest} disponib! ${d.notes_ht || ""} Ap louvri telechajman an...`;
+          if (typeof window.__saveBazResumeState === "function") window.__saveBazResumeState();
+          setTimeout(() => {
+            if (window.AndroidSystem && typeof window.AndroidSystem.openUrl === "function") {
+              window.AndroidSystem.openUrl(apkUrl);
+            } else {
+              window.open(apkUrl, "_blank", "noopener");
+            }
+          }, 400);
         } else {
-          updateStatus.textContent = `Nouvo vèsyon v${latest} disponib! ${d.notes_ht || ""}`;
+          updateStatus.textContent = `Ou deja gen dènye vèsyon an (v${APP_VERSION}). Peze "↻ Rechaje" pou rafrechi san pèdi done.`;
         }
       } catch (_) {
-        updateStatus.textContent = "Pa ka verifye mizajou kounye a.";
+        updateStatus.textContent = "Pa ka verifye mizajou kounye a. Verifye koneksyon w.";
+      } finally {
+        checkUpdateBtn.disabled = false;
+      }
+    });
+  }
+  const reloadAppBtn = $("reload-app-btn");
+  if (reloadAppBtn) {
+    reloadAppBtn.addEventListener("click", () => {
+      if (typeof window.__bazSafeReload === "function") {
+        window.__bazSafeReload();
+      } else {
+        location.reload();
       }
     });
   }
@@ -2463,10 +2545,102 @@ console.log(data.backend, data.response, data.audio_url);`;
     });
   }
 
-  // Boot — hydrate ALL saved permanent settings before rendering/pinging
+  // State-preserving reload & auto-update: return user to EXACTLY where they left off
+  const RESUME_STATE_KEY = "baz_resume_state_v1";
+  const autoUpdateToggle = $("auto-update-toggle");
+  const AUTO_UPDATE_KEY = "baz_auto_update_v1";
+  if (autoUpdateToggle) {
+    try {
+      const savedAuto = localStorage.getItem(AUTO_UPDATE_KEY);
+      autoUpdateToggle.checked = savedAuto === null ? true : savedAuto === "true";
+    } catch (_) {}
+    autoUpdateToggle.addEventListener("change", () => {
+      try { localStorage.setItem(AUTO_UPDATE_KEY, String(autoUpdateToggle.checked)); } catch (_) {}
+    });
+  }
+
+  function saveBazResumeState() {
+    try {
+      saveCurrentConversation();
+      const drawer = $("settings-drawer");
+      const activeTab = tabConnectors && tabConnectors.getAttribute("aria-selected") === "true"
+        ? "connectors"
+        : (tabEmbed && tabEmbed.getAttribute("aria-selected") === "true" ? "embed" : "studio");
+      const snap = {
+        activeConvId,
+        draftText: promptInput ? promptInput.value : "",
+        scrollTop: chatStream ? chatStream.scrollTop : 0,
+        drawerOpen: drawer ? !drawer.hidden : false,
+        activeTab,
+        historyOpen: historySidebar ? !historySidebar.hidden : false,
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(RESUME_STATE_KEY, JSON.stringify(snap));
+    } catch (_) {}
+  }
+  window.__saveBazResumeState = saveBazResumeState;
+
+  function restoreBazResumeState() {
+    let snap = null;
+    try {
+      const raw = localStorage.getItem(RESUME_STATE_KEY);
+      if (!raw) return false;
+      snap = JSON.parse(raw);
+      localStorage.removeItem(RESUME_STATE_KEY);
+    } catch (_) {
+      return false;
+    }
+    if (!snap || Date.now() - (snap.savedAt || 0) > 10 * 60 * 1000) return false;
+    try {
+      if (snap.activeConvId) {
+        const conv = loadConversations().find((c) => c.id === snap.activeConvId);
+        if (conv && Array.isArray(conv.messages)) {
+          activeConvId = conv.id;
+          state.messages = conv.messages.map((m) => ({ ...m }));
+        }
+      }
+      renderChat();
+      if (typeof snap.scrollTop === "number" && chatStream) {
+        chatStream.scrollTop = snap.scrollTop;
+      }
+      if (snap.draftText && promptInput) {
+        promptInput.value = snap.draftText;
+        autoResizeInput();
+      }
+      if (snap.drawerOpen) {
+        const sBtn = $("settings-btn");
+        if (sBtn) sBtn.click();
+        if (snap.activeTab) switchView(snap.activeTab);
+      } else if (snap.historyOpen) {
+        toggleHistorySidebar(true);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function bazSafeReload() {
+    voiceController.stopAll();
+    saveBazResumeState();
+    if (window.AndroidSystem && typeof window.AndroidSystem.reloadLatest === "function") {
+      try {
+        window.AndroidSystem.reloadLatest();
+        return;
+      } catch (_) {}
+    }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("v", APP_VERSION);
+    nextUrl.searchParams.set("r", String(Date.now()));
+    window.location.replace(nextUrl.toString());
+  }
+  window.__bazSafeReload = bazSafeReload;
+
+  // Boot — hydrate ALL saved permanent settings and restore exact resume position if reloading
   const initialSettings = readSavedSettings();
   applySettingsToUI(initialSettings);
-  renderChat();
+  const restored = restoreBazResumeState();
+  if (!restored) renderChat();
   renderConnectorsUI();
   updateRoutePreview();
   pingServer();

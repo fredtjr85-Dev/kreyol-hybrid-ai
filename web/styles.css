@@ -1608,3 +1608,27 @@ html[data-theme="light"] .history-item {
   padding: 12px 14px;
   border-top: 1px solid var(--border);
 }
+
+/* === Article / Report Mode Styling === */
+.msg-report .msg-bubble {
+  max-width: min(760px, 96%);
+  width: 100%;
+  border-left: 3px solid var(--baz-mango);
+  padding: 16px 18px;
+}
+
+.msg-report .msg-actions {
+  flex-wrap: wrap;
+}
+
+@media print {
+  .topbar, .composer-wrap, .drawer, .history-sidebar, .drawer-backdrop, .msg-actions, .update-banner {
+    display: none !important;
+  }
+  body, .app-shell, .chat-main, .chat-stream {
+    background: #fff !important;
+    color: #111 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

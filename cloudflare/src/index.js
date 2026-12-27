@@ -39,7 +39,7 @@ const HT_WHISPER_PROMPT =
   "jiyè, out, sektanm, oktòb, novanm, desanm, Ayiti, Pòtoprens, Okap, Jakmèl, Okay, Miami, Brooklyn, " +
   "Montreyal, Brezil, goud, dola, kote, poukisa, kisa, ki jan, ede m, tradui, ekri, kalkile.";
 
-function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "") {
+function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false) {
   const clock =
     deviceClock ||
     new Intl.DateTimeFormat("en-US", {
@@ -60,9 +60,12 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
     ? `\n[KOTE ITILIZATÈ A YE KOUNYE A]: ${userLocation}. Pa janm sipoze itilizatè a nan New York. Sèvi ak kote reyèl sa a pou meteyo, nouvèl lokal, ak lè, epi adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora natirèlman.`
     : "\n[KOTE ITILIZATÈ A YE KOUNYE A]: Pa janm sipoze itilizatè a nan New York.";
   const searchLine = searchContext
-    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, kout e klè. Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan).`
+    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, kout e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous' anba rapò a." : " Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan)."}`
     : "";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${searchLine}`;
+  const reportLine = isReport
+    ? "\n[MÒD ATIK / RAPÒ]: Itilizatè a mande yon atik oswa rapò konplè. Ignòre limit 1-3 fraz la pou repons sa a! Ekri yon dokiman bien fòmate an Markdown (# Tit, ## Rezime Egzekitif, ## Seksyon klè ak lis pwen oswa tablo kote sa itil, ## Konklizyon, epi yon seksyon pye paj '## Sous' ki site sous verifye yo). Pa envante okenn URL."
+    : "";
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${searchLine}${reportLine}`;
 }
 
 const FEW_SHOT = [
@@ -461,12 +464,12 @@ function normalizeDisplay(text) {
     .trim();
 }
 
-async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "") {
+async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false) {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
-  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
     if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
@@ -486,7 +489,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
       messages,
       temperature: 0.55,
       top_p: 0.9,
-      max_tokens: 1024,
+      max_tokens: isReport ? 1800 : 1024,
     }),
   });
   if (!resp.ok) {
@@ -499,7 +502,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
   return { text: String(content).trim(), model };
 }
 
-async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "") {
+async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false) {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
@@ -521,12 +524,12 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext) }] },
+      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport) }] },
       contents,
       generationConfig: {
         temperature: 0.7,
         topP: 0.92,
-        maxOutputTokens: 600,
+        maxOutputTokens: isReport ? 1800 : 600,
       },
     }),
   });
@@ -733,6 +736,12 @@ async function callDuckAiLLM(prompt, history, deviceClock, userLanguage, userLoc
   }
 }
 
+function isLongFormRequest(text) {
+  return /\b(article|report|essay|guide|summary|plan|memo|proposal|brief|atik|rapò|rapo|dokiman|analiz|prezantasyon|rezime|gid\s+konplè|ekri\s+yon\s+(?:atik|rapò|rapo|lèt|let|esè|ese|tèks|teks|plan))\b/i.test(
+    String(text || "")
+  );
+}
+
 async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "") {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
@@ -745,6 +754,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       badge: "☁️ Cloud",
       route_reason: "empty_input",
       fallback_triggered: false,
+      is_report: false,
       sources: [],
       audio_url: null,
       audio_base64: null,
@@ -752,13 +762,14 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     };
   }
 
+  const isReport = isLongFormRequest(cleaned);
   let sources = [];
   let searchContext = "";
-  if (shouldSearchWeb(cleaned)) {
+  if (isReport || shouldSearchWeb(cleaned)) {
     sources = await searchWebZeroCost(cleaned);
     if (sources.length) {
       searchContext = sources
-        .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet}`)
+        .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet} (${s.url})`)
         .join("\n");
     }
   }
@@ -768,14 +779,14 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   let fallbackTriggered = false;
 
   try {
-    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext);
+    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport);
     raw = res.text;
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext);
+      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport);
       raw = res.text;
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
@@ -796,6 +807,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
           badge: "☁️ Cloud",
           route_reason: "degraded_error",
           fallback_triggered: true,
+          is_report: false,
           sources: sources.map(({ title, url }) => ({ title, url })),
           audio_url: null,
           audio_base64: null,
@@ -805,16 +817,26 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     }
   }
 
-  const displayText = normalizeDisplay(raw);
+  let displayText = normalizeDisplay(raw);
+  // Guarantee a Sources footer inside reports when verified search sources exist
+  if (isReport && sources.length && !/##\s*(sous|sources|referans)/i.test(displayText)) {
+    const footerLines = sources.map((s, i) => `${i + 1}. [${s.title}](${s.url})`).join("\n");
+    displayText = `${displayText}\n\n---\n## Sous & Referans\n${footerLines}`;
+  }
+  const cleanSources = sources.map(({ title, url }) => ({ title, url }));
+  const ttsCandidate = isReport
+    ? displayText.split(/\n---\n|\n##\s*(?:Sous|Sources|Referans)/i)[0].slice(0, 500)
+    : displayText;
   return {
     user_text: cleaned,
     response: displayText,
-    tts_text: stripMarkdownForTTS(displayText),
+    tts_text: stripMarkdownForTTS(ttsCandidate),
     backend: "cloud",
     badge: "☁️ Cloud",
     route_reason: routeReason,
     fallback_triggered: fallbackTriggered,
-    sources: sources.map(({ title, url }) => ({ title, url })),
+    is_report: isReport || /^#{1,2}\s+/m.test(displayText),
+    sources: cleanSources,
     audio_url: null,
     audio_base64: null,
     sampling_rate: null,
