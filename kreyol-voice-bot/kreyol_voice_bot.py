@@ -16,7 +16,7 @@ import httpx
 from dotenv import load_dotenv
 from groq import Groq
 
-load_dotenv()
+load_dotenv(override=True)
 logger = logging.getLogger("kreyol_voice_bot")
 logging.basicConfig(level=logging.INFO)
 
