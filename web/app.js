@@ -86,6 +86,8 @@
     viewStudio.hidden = !isStudio;
     if (viewConnectors) viewConnectors.hidden = !isConn;
     viewEmbed.hidden = !isEmbed;
+    const saveBarEl = $("settings-save-bar");
+    if (saveBarEl) saveBarEl.hidden = !isStudio;
     if (isEmbed) {
       renderEmbedPreview();
       renderEmbedCode();
@@ -1698,8 +1700,7 @@ console.log(data.backend, data.response, data.audio_url);`;
         const err = ev?.error || "";
         if (err === "not-allowed" || err === "service-not-allowed") {
           wakeEnabled = false;
-          try { localStorage.setItem(WAKE_WORD_KEY, "false"); } catch (_) {}
-          updateWakeUI("Pèmisyon mikwo bloke — aktive l nan navigatè a.");
+          updateWakeUI("Pèmisyon mikwo bloke — aktive l nan navigatè a. Paramèt ou a rete sove.");
           pauseWakeListener();
           return;
         }
@@ -1866,18 +1867,164 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
   }
 
-  // Boot
-  apiUrlInput.value = DEFAULT_ORIGIN;
-  embApiUrl.value = DEFAULT_ORIGIN;
+  // Unified permanent settings store (never reset on reload until user changes & saves)
+  const SETTINGS_KEY = "baz_settings_v1";
+  const saveSettingsBtn = $("save-settings-btn");
+  const settingsSaveStatus = $("settings-save-status");
+
+  function readSavedSettings() {
+    let stored = {};
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) stored = JSON.parse(raw) || {};
+    } catch (_) {}
+    const safeGet = (k, d) => {
+      try { const v = localStorage.getItem(k); return v !== null ? v : d; } catch (_) { return d; }
+    };
+    return {
+      language: stored.language || safeGet(LANGUAGE_KEY, "ht"),
+      wakeWord: typeof stored.wakeWord === "boolean" ? stored.wakeWord : safeGet(WAKE_WORD_KEY, "false") === "true",
+      ttsEnabled: typeof stored.ttsEnabled === "boolean" ? stored.ttsEnabled : true,
+      autoplay: typeof stored.autoplay === "boolean" ? stored.autoplay : true,
+      fatimanVoice: stored.fatimanVoice || safeGet(FATIMAN_VOICE_KEY, "female1"),
+      personality: stored.personality || safeGet(PERSONALITY_KEY, "vibrant"),
+      speechRate: typeof stored.speechRate === "number" ? stored.speechRate : parseFloat(safeGet(SPEECH_RATE_KEY, "0.95")) || 0.95,
+      speechPitch: typeof stored.speechPitch === "number" ? stored.speechPitch : parseFloat(safeGet(SPEECH_PITCH_KEY, "1.0")) || 1.0,
+      fatimanUrl: typeof stored.fatimanUrl === "string" ? stored.fatimanUrl : String(safeGet(FATIMAN_URL_KEY, "")).trim().replace(/\/+$/, ""),
+      theme: stored.theme === "light" || stored.theme === "navy" ? stored.theme : (safeGet("baz_theme", "navy") === "light" ? "light" : "navy"),
+      fontSize: stored.fontSize || safeGet(FONT_SIZE_KEY, "md"),
+      apiUrl: (typeof stored.apiUrl === "string" && stored.apiUrl.trim()) ? stored.apiUrl.trim().replace(/\/+$/, "") : DEFAULT_ORIGIN,
+      mode: stored.mode === "local_only" ? "local_only" : "cloud_first",
+      demoFallback: typeof stored.demoFallback === "boolean" ? stored.demoFallback : true,
+    };
+  }
+
+  function markSettingsDirty() {
+    if (settingsSaveStatus) {
+      settingsSaveStatus.textContent = "Gen chanjman ki pa sove";
+      settingsSaveStatus.dataset.dirty = "true";
+      settingsSaveStatus.dataset.saved = "false";
+    }
+    if (saveSettingsBtn) saveSettingsBtn.textContent = "Aplike & Sove *";
+  }
+
+  function applySettingsToUI(s) {
+    if (languageSelect) languageSelect.value = s.language;
+    if (wakeWordToggle) wakeWordToggle.checked = s.wakeWord;
+    if (ttsToggle) ttsToggle.checked = s.ttsEnabled;
+    if (autoplayToggle) autoplayToggle.checked = s.autoplay;
+    if (fatimanVoiceSelect) fatimanVoiceSelect.value = s.fatimanVoice;
+    if (personalitySelect) personalitySelect.value = s.personality;
+    if (speechRateRange && speechRateLabel) {
+      speechRateRange.value = String(s.speechRate);
+      speechRateLabel.textContent = `${Number(s.speechRate).toFixed(2)}×`;
+    }
+    if (speechPitchRange && speechPitchLabel) {
+      speechPitchRange.value = String(s.speechPitch);
+      speechPitchLabel.textContent = Number(s.speechPitch).toFixed(2);
+    }
+    if (fatimanUrlInput) fatimanUrlInput.value = s.fatimanUrl;
+    if (fontSizeSelect) {
+      fontSizeSelect.value = s.fontSize;
+      document.documentElement.setAttribute("data-font-size", s.fontSize);
+    }
+    applyBazTheme(s.theme);
+    if (apiUrlInput) apiUrlInput.value = s.apiUrl;
+    if (embApiUrl) embApiUrl.value = s.apiUrl;
+    state.apiUrl = s.apiUrl;
+    if (modeSelect) modeSelect.value = s.mode;
+    if (demoFallbackToggle) demoFallbackToggle.checked = s.demoFallback;
+    if (window.AndroidTTS) {
+      try { if (typeof window.AndroidTTS.setLanguageTag === "function") window.AndroidTTS.setLanguageTag(s.language); } catch (_) {}
+      try { if (typeof window.AndroidTTS.setSpeechRate === "function") window.AndroidTTS.setSpeechRate(s.speechRate); } catch (_) {}
+      try { if (typeof window.AndroidTTS.setPitch === "function") window.AndroidTTS.setPitch(s.speechPitch); } catch (_) {}
+    }
+  }
+
+  function collectSettingsFromUI() {
+    const prev = readSavedSettings();
+    const cleanApi = (apiUrlInput && apiUrlInput.value.trim().replace(/\/+$/, "")) || DEFAULT_ORIGIN;
+    const cleanFatiman = fatimanUrlInput ? fatimanUrlInput.value.trim().replace(/\/+$/, "") : prev.fatimanUrl;
+    return {
+      language: (languageSelect && languageSelect.value) || prev.language,
+      wakeWord: wakeWordToggle ? Boolean(wakeWordToggle.checked) : prev.wakeWord,
+      ttsEnabled: ttsToggle ? Boolean(ttsToggle.checked) : prev.ttsEnabled,
+      autoplay: autoplayToggle ? Boolean(autoplayToggle.checked) : prev.autoplay,
+      fatimanVoice: (fatimanVoiceSelect && fatimanVoiceSelect.value) || prev.fatimanVoice,
+      personality: (personalitySelect && personalitySelect.value) || prev.personality,
+      speechRate: speechRateRange ? (parseFloat(speechRateRange.value) || 0.95) : prev.speechRate,
+      speechPitch: speechPitchRange ? (parseFloat(speechPitchRange.value) || 1.0) : prev.speechPitch,
+      fatimanUrl: cleanFatiman,
+      theme: (uiThemeSelect && uiThemeSelect.value === "light") ? "light" : "navy",
+      fontSize: (fontSizeSelect && fontSizeSelect.value) || prev.fontSize,
+      apiUrl: cleanApi,
+      mode: (modeSelect && modeSelect.value === "local_only") ? "local_only" : "cloud_first",
+      demoFallback: demoFallbackToggle ? Boolean(demoFallbackToggle.checked) : prev.demoFallback,
+    };
+  }
+
+  function saveAndApplySettings() {
+    const s = collectSettingsFromUI();
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+      localStorage.setItem(LANGUAGE_KEY, s.language);
+      localStorage.setItem(WAKE_WORD_KEY, String(s.wakeWord));
+      localStorage.setItem(FATIMAN_VOICE_KEY, s.fatimanVoice);
+      localStorage.setItem(PERSONALITY_KEY, s.personality);
+      localStorage.setItem(SPEECH_RATE_KEY, String(s.speechRate));
+      localStorage.setItem(SPEECH_PITCH_KEY, String(s.speechPitch));
+      localStorage.setItem(FATIMAN_URL_KEY, s.fatimanUrl);
+      localStorage.setItem("baz_theme", s.theme);
+      localStorage.setItem(FONT_SIZE_KEY, s.fontSize);
+    } catch (_) {}
+    const apiChanged = s.apiUrl !== state.apiUrl;
+    applySettingsToUI(s);
+    if (Boolean(wakeEnabled) !== s.wakeWord) {
+      setWakeWordEnabled(s.wakeWord);
+    }
+    updateRoutePreview();
+    if (apiChanged) pingServer();
+    if (settingsSaveStatus) {
+      settingsSaveStatus.textContent = "Paramèt yo sove pou toutan ✓";
+      settingsSaveStatus.dataset.dirty = "false";
+      settingsSaveStatus.dataset.saved = "true";
+    }
+    if (saveSettingsBtn) {
+      saveSettingsBtn.textContent = "Sove ✓";
+      setTimeout(() => {
+        if (saveSettingsBtn && settingsSaveStatus && settingsSaveStatus.dataset.dirty !== "true") {
+          saveSettingsBtn.textContent = "Aplike & Sove";
+        }
+      }, 1800);
+    }
+  }
+
+  [
+    languageSelect, wakeWordToggle, ttsToggle, autoplayToggle,
+    fatimanVoiceSelect, personalitySelect, speechRateRange, speechPitchRange,
+    fatimanUrlInput, uiThemeSelect, fontSizeSelect, apiUrlInput,
+    modeSelect, demoFallbackToggle,
+  ].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("change", markSettingsDirty);
+    if (el.type === "range" || el.type === "url" || el.type === "text") {
+      el.addEventListener("input", markSettingsDirty);
+    }
+  });
+  if (saveSettingsBtn) {
+    saveSettingsBtn.addEventListener("click", saveAndApplySettings);
+  }
+
+  // Boot — hydrate ALL saved permanent settings before rendering/pinging
+  const initialSettings = readSavedSettings();
+  applySettingsToUI(initialSettings);
   renderChat();
   renderConnectorsUI();
   updateRoutePreview();
   pingServer();
 
-  try {
-    if (localStorage.getItem(WAKE_WORD_KEY) === "true" && SpeechRec) {
-      wakeEnabled = true;
-      updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
-    }
-  } catch (_) {}
+  if (initialSettings.wakeWord && SpeechRec) {
+    wakeEnabled = true;
+    updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
+  }
 })();
