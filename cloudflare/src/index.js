@@ -442,11 +442,19 @@ export default {
       });
     }
 
+    const LATEST_APK_URL =
+      "https://github.com/fredtjr85-Dev/kreyol-hybrid-ai/releases/download/v1.3.1/BAZ-android-v1.3.1.apk";
+
+    if (pathname === "/download/android" && request.method === "GET") {
+      return Response.redirect(LATEST_APK_URL, 302);
+    }
+
     if (pathname === "/api/app-version" && request.method === "GET") {
       return json({
         latest_version: CURRENT_APP_VERSION,
-        notes_ht: "Nouvo vèsyon Baz 1.3.1: vwa Fatiman PCM16 pi klè, lè ak dat an dirèk, pon AndroidTTS natif.",
-        download_url: "https://github.com/fredtjr85-Dev/kreyol-hybrid-ai/releases/latest",
+        notes_ht: "BAZ v1.3.1: pèsonalite Ayisyen vivan, vwa Kreyòl offline (ONNX), chif an lèt pou TTS, Hey Baz wake word, ak sipò English/Français/Español/Português sou demann.",
+        download_url: LATEST_APK_URL,
+        updated_at: "2026-12-27",
       });
     }
 

@@ -3,8 +3,12 @@ package com.baz.creole;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -18,11 +22,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Locale;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final String BAZ_URL = "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/studio";
@@ -108,8 +117,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl(BAZ_URL);
+            webView.clearCache(false);
+            webView.loadUrl(BAZ_URL + "?t=" + System.currentTimeMillis());
         }
+        checkForAppUpdate(false);
     }
 
     @Override
@@ -228,6 +239,68 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
     }
 
+    private String getInstalledVersionName() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pInfo.versionName != null ? pInfo.versionName : "1.3.1";
+        } catch (Exception e) {
+            return "1.3.1";
+        }
+    }
+
+    private void checkForAppUpdate(final boolean showUpToDate) {
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL("https://kreyol-hybrid-ai.fjtrealestate.workers.dev/api/app-version");
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                if (conn.getResponseCode() != 200) return;
+
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+
+                JSONObject json = new JSONObject(sb.toString());
+                String latest = json.optString("latest_version", "").trim();
+                String notes = json.optString("notes_ht", "Nouvo mizajou BAZ disponib.");
+                String dlUrl = json.optString("download_url", "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/download/android");
+                String current = getInstalledVersionName();
+
+                if (!latest.isEmpty() && !latest.equals(current)) {
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle("Mizajou BAZ v" + latest)
+                                .setMessage(notes + "\n\nOu gen v" + current + " kounye a. Vle telechaje dènye APK a?")
+                                .setPositiveButton("Mete ajou", (d, w) -> {
+                                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl));
+                                    startActivity(intent);
+                                })
+                                .setNegativeButton("Pita", null)
+                                .show();
+                    });
+                } else if (showUpToDate) {
+                    runOnUiThread(() -> {
+                        if (isFinishing()) return;
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle("BAZ ajou")
+                                .setMessage("Ou deja gen dènye vèsyon an (v" + current + ").")
+                                .setPositiveButton("OK", null)
+                                .show();
+                    });
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
     private final class AndroidSystemBridge {
         @JavascriptInterface
         public String getLocalDateTime() {
@@ -237,6 +310,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
             SimpleDateFormat sdf = new SimpleDateFormat("EEEE, MMMM d, yyyy 'at' h:mm a z", Locale.US);
             return sdf.format(new Date());
+        }
+
+        @JavascriptInterface
+        public String getAppVersion() {
+            return getInstalledVersionName();
+        }
+
+        @JavascriptInterface
+        public void reloadLatest() {
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.clearCache(true);
+                    webView.loadUrl(BAZ_URL + "?t=" + System.currentTimeMillis());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void checkForUpdates() {
+            checkForAppUpdate(true);
         }
     }
 
