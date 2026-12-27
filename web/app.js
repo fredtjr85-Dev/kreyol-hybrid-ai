@@ -720,6 +720,8 @@
   const FATIMAN_URL_KEY = "baz_fatiman_url";
   const FATIMAN_VOICE_KEY = "baz_fatiman_voice";
   const SPEECH_RATE_KEY = "baz_speech_rate";
+  const SPEECH_PITCH_KEY = "baz_speech_pitch";
+  const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
   const CURRENT_APP_VERSION = "1.3.1";
 
@@ -727,8 +729,11 @@
   const pingFatimanBtn = $("ping-fatiman-btn");
   const fatimanStatus = $("fatiman-status");
   const fatimanVoiceSelect = $("fatiman-voice-select");
+  const personalitySelect = $("personality-select");
   const speechRateRange = $("speech-rate-range");
   const speechRateLabel = $("speech-rate-label");
+  const speechPitchRange = $("speech-pitch-range");
+  const speechPitchLabel = $("speech-pitch-label");
   const fontSizeSelect = $("font-size-select");
   const clearCacheBtn = $("clear-cache-btn");
   const checkUpdateBtn = $("check-update-btn");
@@ -753,6 +758,19 @@
       return Number.isFinite(r) ? Math.max(0.7, Math.min(1.3, r)) : 0.95;
     } catch (_) { return 0.95; }
   }
+  function getSpeechPitch() {
+    try {
+      const p = parseFloat(localStorage.getItem(SPEECH_PITCH_KEY) || "1.0");
+      return Number.isFinite(p) ? Math.max(0.8, Math.min(1.2, p)) : 1.0;
+    } catch (_) { return 1.0; }
+  }
+  function getPersonality() {
+    try { return localStorage.getItem(PERSONALITY_KEY) || "vibrant"; } catch (_) { return "vibrant"; }
+  }
+  function getExpressiveTemperature() {
+    const p = getPersonality();
+    return p === "vibrant" ? 0.82 : p === "natural" ? 0.72 : 0.62;
+  }
 
   function formatAndroidVoiceStatus() {
     try {
@@ -769,6 +787,11 @@
     const ttsText = SDK.stripMarkdownForTTS(rawText);
     if (!ttsText) return;
     const rate = getSpeechRate();
+    const pitch = getSpeechPitch();
+    const personality = getPersonality();
+    const plan = typeof SDK.planExpressiveProsody === "function"
+      ? SDK.planExpressiveProsody(ttsText, { baseRate: rate, basePitch: pitch, personality })
+      : [{ text: ttsText, rate, pitch, pauseMs: 180 }];
     const voiceStatus = $("voice-status");
     const fatimanUrl = getFatimanUrl();
 
@@ -785,7 +808,7 @@
           const blob = await resp.blob();
           const url = URL.createObjectURL(blob);
           const audio = new Audio(url);
-          audio.playbackRate = rate;
+          audio.playbackRate = plan[0]?.rate || rate;
           audio.onplay = () => {
             if (window.__setBazState) window.__setBazState("speaking", "");
             if (voiceStatus) voiceStatus.textContent = `Vwa: Fatiman Kreyòl (${getFatimanVoice()})`;
@@ -813,11 +836,12 @@
           const wavBlob = await window.BazFatimanOnnx.synthesizeWav(
             ttsText,
             getFatimanVoice(),
-            (msg) => { if (voiceStatus) voiceStatus.textContent = msg; }
+            (msg) => { if (voiceStatus) voiceStatus.textContent = msg; },
+            { temperature: getExpressiveTemperature() }
           );
           const url = URL.createObjectURL(wavBlob);
           const audio = new Audio(url);
-          audio.playbackRate = rate;
+          audio.playbackRate = plan[0]?.rate || rate;
           audio.onplay = () => {
             if (window.__setBazState) window.__setBazState("speaking", "");
             if (voiceStatus) voiceStatus.textContent = `Vwa: Fatiman Offline (${getFatimanVoice()})`;
@@ -836,28 +860,39 @@
       } catch (_) {}
     }
 
-    // Tier 3: Native Android TTS bridge inside APK
+    // Tier 3: Native Android TTS bridge inside APK (expressive per-sentence pitch, rate & pauses)
     if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
       try {
-        if (typeof window.AndroidTTS.setSpeechRate === "function") {
-          window.AndroidTTS.setSpeechRate(rate);
+        if (typeof window.AndroidTTS.speakExpressive === "function") {
+          window.AndroidTTS.speakExpressive(JSON.stringify(plan));
+        } else {
+          if (typeof window.AndroidTTS.setSpeechRate === "function") {
+            window.AndroidTTS.setSpeechRate(rate);
+          }
+          if (typeof window.AndroidTTS.setPitch === "function") {
+            window.AndroidTTS.setPitch(pitch);
+          }
+          window.AndroidTTS.speak(ttsText);
         }
-        window.AndroidTTS.speak(ttsText);
         const label = formatAndroidVoiceStatus();
         if (voiceStatus) voiceStatus.textContent = `Vwa: ${label}`;
         if (window.__setBazState) window.__setBazState("speaking", "");
         callbacks.onStart && callbacks.onStart(label);
+        const totalMs = plan.reduce((acc, seg) => acc + seg.pauseMs, Math.max(1500, ttsText.length * 65));
         setTimeout(() => {
           if (window.__setBazState) window.__setBazState("idle", "");
           callbacks.onEnd && callbacks.onEnd();
-        }, Math.min(12000, Math.max(1500, ttsText.length * 65)));
+        }, Math.min(14000, totalMs));
         return;
       } catch (_) {}
     }
 
-    // Tier 3: Server TTS or Browser speechSynthesis fallback
+    // Tier 4: Server TTS or Browser speechSynthesis fallback with expressive prosody
     SDK.speakCreoleBrowser(ttsText, {
       apiUrl: hasServerTTS() ? state.apiUrl : null,
+      rate,
+      pitch,
+      personality,
       onStart: (name) => {
         if (voiceStatus) voiceStatus.textContent = `Ap li (${name})`;
         if (window.__setBazState) window.__setBazState("speaking", "");
@@ -878,6 +913,25 @@
   }
 
   // Hydrate new Settings controls
+  if (personalitySelect) {
+    personalitySelect.value = getPersonality();
+    personalitySelect.addEventListener("change", () => {
+      try { localStorage.setItem(PERSONALITY_KEY, personalitySelect.value); } catch (_) {}
+    });
+  }
+  if (speechPitchRange && speechPitchLabel) {
+    const initialPitch = getSpeechPitch();
+    speechPitchRange.value = String(initialPitch);
+    speechPitchLabel.textContent = initialPitch.toFixed(2);
+    speechPitchRange.addEventListener("input", () => {
+      const p = parseFloat(speechPitchRange.value) || 1.0;
+      speechPitchLabel.textContent = p.toFixed(2);
+      try { localStorage.setItem(SPEECH_PITCH_KEY, String(p)); } catch (_) {}
+      if (window.AndroidTTS && typeof window.AndroidTTS.setPitch === "function") {
+        try { window.AndroidTTS.setPitch(p); } catch (_) {}
+      }
+    });
+  }
   if (fatimanUrlInput) {
     fatimanUrlInput.value = getFatimanUrl();
     fatimanUrlInput.addEventListener("change", () => {

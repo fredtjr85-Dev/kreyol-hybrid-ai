@@ -257,6 +257,70 @@
     return chunks;
   }
 
+  function planExpressiveProsody(text, opts = {}) {
+    const baseRate = Number.isFinite(opts.baseRate) ? opts.baseRate : 0.95;
+    const basePitch = Number.isFinite(opts.basePitch) ? opts.basePitch : 1.0;
+    const personality = opts.personality || "vibrant";
+    const scale = personality === "vibrant" ? 1.0 : personality === "natural" ? 0.55 : 0.35;
+    const calmBias = personality === "calm" ? -0.05 : 0.0;
+
+    // Split by sentence terminators and em-dash pauses while preserving punctuation
+    const rawParts = String(text || "")
+      .replace(/\s+—\s+/g, "— ")
+      .split(/(?<=[.!?…—])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const parts = rawParts.length ? rawParts : [String(text || "").trim()].filter(Boolean);
+    const out = [];
+
+    for (let i = 0; i < parts.length; i++) {
+      const seg = parts[i];
+      const lower = seg.toLowerCase();
+      let pitchDelta = calmBias;
+      let rateDelta = calmBias;
+      let pauseMs = 190;
+      let mood = "normal";
+
+      if (/[?]$/.test(seg)) {
+        pitchDelta += 0.11 * scale;
+        rateDelta += 0.02 * scale;
+        pauseMs = 260;
+        mood = "question";
+      } else if (/[!]$/.test(seg) || /\b(bonjou|bonswa|sak pase|ayibobo|mèsi anpil|wi,?\s*m la|woy|o!)\b/i.test(lower)) {
+        pitchDelta += 0.09 * scale;
+        rateDelta += 0.05 * scale;
+        pauseMs = 210;
+        mood = "warm";
+      } else if (/[…—]$|\.\.\.$/.test(seg) || /\b(enben|bon,|tande byen|gade|dousman)\b/i.test(lower)) {
+        pitchDelta -= 0.04 * scale;
+        rateDelta -= 0.05 * scale;
+        pauseMs = 310;
+        mood = "thoughtful";
+      } else if (/\b(vreman|ekzateman|pafè|enpòtan|atansyon|sonje)\b/i.test(lower)) {
+        pitchDelta += 0.04 * scale;
+        rateDelta -= 0.03 * scale;
+        pauseMs = 240;
+        mood = "emphasis";
+      } else {
+        // Subtle natural cadence drift so consecutive sentences never sound flat
+        const drift = i % 2 === 0 ? 0.025 : -0.02;
+        pitchDelta += drift * scale;
+        rateDelta += (i % 3 === 1 ? 0.015 : -0.01) * scale;
+        pauseMs = 200;
+      }
+
+      out.push({
+        text: seg.replace(/—/g, ",").trim(),
+        rate: Number(Math.max(0.68, Math.min(1.4, baseRate + rateDelta)).toFixed(2)),
+        pitch: Number(Math.max(0.78, Math.min(1.28, basePitch + pitchDelta)).toFixed(2)),
+        pauseMs,
+        mood,
+      });
+    }
+    return out;
+  }
+
   function loadVoicesAsync(timeoutMs = 1000) {
     return new Promise((resolve) => {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -385,6 +449,11 @@
 
     const chunks = _splitSpeechChunks(clean, 180);
     if (!chunks.length) return false;
+    const plan = planExpressiveProsody(clean, {
+      baseRate: callbacks.rate || 0.95,
+      basePitch: callbacks.pitch || 1.0,
+      personality: callbacks.personality || "vibrant",
+    });
 
     loadVoicesAsync(1000).then((voices) => {
       if (runId !== _activeSpeechRun) return;
@@ -394,18 +463,19 @@
 
       const speakNext = () => {
         if (runId !== _activeSpeechRun) return;
-        if (idx >= chunks.length) {
+        if (idx >= plan.length) {
           if (callbacks.onEnd) callbacks.onEnd();
           return;
         }
-        const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+        const seg = plan[idx++];
+        const utter = new SpeechSynthesisUtterance(seg.text);
         if (voice) {
           utter.voice = voice;
           utter.lang = voice.lang;
         }
         utter.volume = 1.0;
-        utter.rate = 0.94;
-        utter.pitch = 1.0;
+        utter.rate = seg.rate;
+        utter.pitch = seg.pitch;
         _retainUtterance(utter);
 
         let chunkStarted = false;
@@ -429,7 +499,15 @@
         utter.onend = () => {
           clearTimeout(watchdog);
           _releaseUtterance(utter);
-          if (runId === _activeSpeechRun) speakNext();
+          if (runId === _activeSpeechRun) {
+            if (seg.pauseMs > 0 && idx < plan.length) {
+              setTimeout(() => {
+                if (runId === _activeSpeechRun) speakNext();
+              }, seg.pauseMs);
+            } else {
+              speakNext();
+            }
+          }
         };
         utter.onerror = (ev) => {
           clearTimeout(watchdog);
@@ -1306,6 +1384,7 @@
     version: "0.3.0",
     predictRoute,
     stripMarkdownForTTS,
+    planExpressiveProsody,
     encodeWavBlob,
     loadVoicesAsync,
     speakCreoleBrowser,

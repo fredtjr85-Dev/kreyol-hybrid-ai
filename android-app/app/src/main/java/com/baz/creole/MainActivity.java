@@ -174,6 +174,31 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         public String getVoiceInfo() {
             return activeVoiceInfo;
         }
+
+        @JavascriptInterface
+        public void speakExpressive(String segmentsJson) {
+            if (nativeTts == null || !ttsReady || segmentsJson == null || segmentsJson.trim().isEmpty()) return;
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray(segmentsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject seg = arr.getJSONObject(i);
+                    String txt = seg.optString("text", "").trim();
+                    if (txt.isEmpty()) continue;
+                    float rate = (float) Math.max(0.65, Math.min(1.45, seg.optDouble("rate", 0.95)));
+                    float pitch = (float) Math.max(0.75, Math.min(1.30, seg.optDouble("pitch", 1.0)));
+                    long pauseMs = Math.max(0L, Math.min(900L, seg.optLong("pauseMs", 180L)));
+                    nativeTts.setSpeechRate(rate);
+                    nativeTts.setPitch(pitch);
+                    int mode = (i == 0) ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+                    nativeTts.speak(txt, mode, null, "baz_tts_" + i);
+                    if (pauseMs > 0 && i < arr.length() - 1) {
+                        nativeTts.playSilentUtterance(pauseMs, TextToSpeech.QUEUE_ADD, "baz_pause_" + i);
+                    }
+                }
+            } catch (Exception e) {
+                speak(segmentsJson);
+            }
+        }
     }
 
     private final class AndroidSystemBridge {

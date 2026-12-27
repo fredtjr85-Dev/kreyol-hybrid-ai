@@ -391,13 +391,16 @@
     return st;
   }
 
-  async function synthesizeWav(text, voice = "female1", onStatus = null) {
+  async function synthesizeWav(text, voice = "female1", onStatus = null, options = null) {
     const sessions = await _ensureSessions(onStatus);
     const ort = await _ensureOrt();
     const numLayers = state.bundle.kv.layers || 24;
     const dim = state.bundle.conditioning_dim || 1024;
     const latentDim = state.bundle.latent_dim || 32;
     const sr = state.bundle.sample_rate || 24000;
+    const flowTemp = options && Number.isFinite(options.temperature)
+      ? Math.max(0.55, Math.min(0.92, options.temperature))
+      : 0.78;
 
     if (onStatus) onStatus("Ap jenere vwa Kreyòl...");
     const tokenIds = _encodeText(text, state.tokenizerVocab);
@@ -450,9 +453,9 @@
       const cond = out.conditioning;
       const eosLogit = out.eos_logit ? out.eos_logit.data[0] : -10;
 
-      // One-step LSD flow head: x ~ N(0, 0.7), x += flow(c, s=0, t=1, x)
+      // One-step LSD flow head: expressive temperature modulation
       const x = new Float32Array(latentDim);
-      for (let j = 0; j < latentDim; j++) x[j] = _randn() * 0.7;
+      for (let j = 0; j < latentDim; j++) x[j] = _randn() * flowTemp;
       const flowOut = await sessions.flowHead.run({
         c: cond,
         s: new ort.Tensor("float32", new Float32Array([0.0]), [1, 1]),
