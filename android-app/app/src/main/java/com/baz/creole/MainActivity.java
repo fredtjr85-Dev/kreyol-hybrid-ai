@@ -31,6 +31,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private PermissionRequest pendingWebPermission;
     private TextToSpeech nativeTts;
     private boolean ttsReady = false;
+    private String activeVoiceInfo = "unavailable";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -125,6 +126,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             int avail = nativeTts.isLanguageAvailable(loc);
             if (avail >= TextToSpeech.LANG_AVAILABLE) {
                 nativeTts.setLanguage(loc);
+                activeVoiceInfo = loc.toLanguageTag();
                 break;
             }
         }
@@ -145,6 +147,32 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (nativeTts != null) {
                 nativeTts.stop();
             }
+        }
+
+        @JavascriptInterface
+        public void setSpeechRate(float rate) {
+            if (nativeTts != null) {
+                float clamped = Math.max(0.6f, Math.min(1.5f, rate));
+                nativeTts.setSpeechRate(clamped);
+            }
+        }
+
+        @JavascriptInterface
+        public void setPitch(float pitch) {
+            if (nativeTts != null) {
+                float clamped = Math.max(0.7f, Math.min(1.3f, pitch));
+                nativeTts.setPitch(clamped);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean isReady() {
+            return ttsReady && nativeTts != null;
+        }
+
+        @JavascriptInterface
+        public String getVoiceInfo() {
+            return activeVoiceInfo;
         }
     }
 

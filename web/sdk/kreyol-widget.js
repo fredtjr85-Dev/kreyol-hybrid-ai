@@ -31,14 +31,125 @@
 
   const IPN_QUICK_KEYS = ["è", "ò", "à", "—"];
 
+  const HT_ONES = [
+    "zewo", "youn", "de", "twa", "kat", "senk", "sis", "sèt", "uit", "nèf",
+    "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
+  ];
+
+  function htIntToWords(n) {
+    const num = Math.floor(Number(n));
+    if (!Number.isFinite(num) || num < 0) return String(n);
+    if (num < 20) return HT_ONES[num];
+    if (num < 70) {
+      const tens = Math.floor(num / 10);
+      const rem = num % 10;
+      const base = { 2: "ven", 3: "trant", 4: "karant", 5: "senkant", 6: "swasant" }[tens];
+      const join = { 2: "ven", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann" }[tens];
+      if (rem === 0) return base;
+      if (rem === 1) return `${base}teyen`;
+      return `${join}-${HT_ONES[rem]}`;
+    }
+    if (num < 80) {
+      const rem = num - 60;
+      return rem === 10 ? "swasanndis" : `swasann-${HT_ONES[rem]}`;
+    }
+    if (num < 100) {
+      const rem = num - 80;
+      if (rem === 0) return "katre-ven";
+      if (rem === 1) return "katre-ven-en";
+      return `katre-ven-${HT_ONES[rem]}`;
+    }
+    if (num < 1000) {
+      const hundreds = Math.floor(num / 100);
+      const rem = num % 100;
+      const head = hundreds === 1 ? "san" : `${HT_ONES[hundreds]} san`;
+      return rem === 0 ? head : `${head} ${htIntToWords(rem)}`;
+    }
+    if (num < 1000000) {
+      const thousands = Math.floor(num / 1000);
+      const rem = num % 1000;
+      const head = thousands === 1 ? "mil" : `${htIntToWords(thousands)} mil`;
+      return rem === 0 ? head : `${head} ${htIntToWords(rem)}`;
+    }
+    if (num < 1000000000) {
+      const millions = Math.floor(num / 1000000);
+      const rem = num % 1000000;
+      const head = millions === 1 ? "yon milyon" : `${htIntToWords(millions)} milyon`;
+      return rem === 0 ? head : `${head} ${htIntToWords(rem)}`;
+    }
+    return String(n);
+  }
+
+  function htTimeToWords(hourStr, minStr, ampm) {
+    let h = parseInt(hourStr, 10);
+    const m = parseInt(minStr, 10);
+    const mer = (ampm || "").toLowerCase().replace(/\./g, "").trim();
+    let period = "";
+    if (mer === "am") {
+      if (h === 12) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
+      period = " dimaten";
+    } else if (mer === "pm") {
+      if (h === 12) return m === 0 ? "midi" : `midi ${htIntToWords(m)}`;
+      period = h < 6 ? " laprèmidi" : " aswè";
+    } else if (h >= 12) {
+      if (h === 12) return m === 0 ? "midi" : `midi ${htIntToWords(m)}`;
+      if (h === 24 || h === 0) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
+      period = h < 18 ? " laprèmidi" : " aswè";
+      h -= 12;
+    } else if (h === 0) {
+      return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
+    }
+    const hWord = h === 1 ? "inè" : `${htIntToWords(h)} è`;
+    const mWord = m === 0 ? "" : ` ${htIntToWords(m)}`;
+    return `${hWord}${mWord}${period}`;
+  }
+
+  function spellOutNumbersForCreoleTTS(text) {
+    let out = String(text || "");
+    out = out.replace(/\bB-A-Z\b/gi, "Baz");
+    out = out.replace(/\bUTC\b/g, "u te se");
+    out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (_, h, m, mer) =>
+      htTimeToWords(h, m, mer)
+    );
+    out = out.replace(/\$\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?/g, (_, intPart, dec) => {
+      const cleanInt = intPart.replace(/,/g, "");
+      const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
+      return `${htIntToWords(cleanInt)}${decPart} dola`;
+    });
+    out = out.replace(/\bHTG\s*(\d{1,3}(?:,\d{3})+|\d+)\b/gi, (_, intPart) =>
+      `${htIntToWords(intPart.replace(/,/g, ""))} goud`
+    );
+    out = out.replace(/(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*%/g, (_, intPart, dec) => {
+      const cleanInt = intPart.replace(/,/g, "");
+      const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
+      return `${htIntToWords(cleanInt)}${decPart} pousan`;
+    });
+    out = out.replace(/\b1\s*(?:ye|e|er|st)\b/gi, "premye");
+    out = out.replace(/\b(\d+)\s*(?:yèm|èm|ème)\b/gi, (_, n) => {
+      const num = Number(n);
+      if (num === 1) return "premye";
+      return `${htIntToWords(num).replace(/e$/, "")}yèm`;
+    });
+    out = out.replace(/\b(\d{1,3}(?:,\d{3})+|\d+)\.(\d+)\b/g, (_, intPart, dec) => {
+      const cleanInt = intPart.replace(/,/g, "");
+      const decWords = dec.split("").map((d) => HT_ONES[Number(d)]).join(" ");
+      return `${htIntToWords(cleanInt)} pwen ${decWords}`;
+    });
+    out = out.replace(/\b(\d{1,3}(?:,\d{3})+|\d+)\b/g, (_, intPart) =>
+      htIntToWords(intPart.replace(/,/g, ""))
+    );
+    return out;
+  }
+
   function stripMarkdownForTTS(text) {
-    return String(text || "")
+    const clean = String(text || "")
       .replace(/<think>[\s\S]*?<\/think>/gi, "")
       .replace(/```[\s\S]*?```/g, " Men kòd la anba a. ")
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
       .replace(/[`*_#>~]/g, "")
       .replace(/\s+/g, " ")
       .trim();
+    return spellOutNumbersForCreoleTTS(clean);
   }
 
   function predictRoute(prompt, mode, maxChars = 600) {

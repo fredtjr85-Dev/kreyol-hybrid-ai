@@ -1032,3 +1032,59 @@ html[data-theme="light"] .badge-local {
     font-size: 16px;
   }
 }
+
+/* Font size presets */
+html[data-font-size="sm"] .msg-bubble { font-size: 14.5px; }
+html[data-font-size="md"] .msg-bubble { font-size: 16.5px; }
+html[data-font-size="lg"] .msg-bubble { font-size: 18.5px; line-height: 1.6; }
+
+/* Settings drawer polish */
+.range-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.range-value {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--baz-mango);
+  font-weight: 600;
+}
+
+.range-input {
+  width: 100%;
+  accent-color: var(--baz-mango);
+  height: 30px;
+}
+
+.update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.feedback-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.feedback-thumb[aria-pressed="true"] {
+  border-color: var(--baz-mango);
+  background: var(--accent-soft);
+}

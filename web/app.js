@@ -111,13 +111,13 @@
       if (m.llm_groq) parts.push(`Groq: ${String(m.llm_groq).split("/").pop()}`);
       else if (m.llm_cloud) parts.push(`Cloud: ${m.llm_cloud}`);
       if (m.asr_cloud) parts.push(`ASR: ${m.asr_cloud}`);
-      activeModelsLabel.textContent = parts.join(" · ") || "BAZ konekte";
+      activeModelsLabel && (activeModelsLabel.textContent = parts.join(" · ") || "BAZ konekte");
     } catch (_) {
       state.isLive = false;
       state.health = null;
       connPill.dataset.state = "demo";
       connLabel.textContent = "Mòd lokal";
-      activeModelsLabel.textContent = "API pa reponn — mòd lokal aktif";
+      if (activeModelsLabel) activeModelsLabel.textContent = "API pa reponn — mòd lokal aktif";
     }
     updateRoutePreview();
   }
@@ -125,8 +125,9 @@
   pingBtn.addEventListener("click", pingServer);
   apiUrlInput.addEventListener("change", pingServer);
 
-  // Route Prediction Preview
+  // Route Prediction Preview (optional if hidden/removed)
   function updateRoutePreview() {
+    if (!routePreview) return;
     const mode = modeSelect.value;
     const text = promptInput.value;
     const pred = SDK.predictRoute(text, mode);
@@ -142,7 +143,7 @@
   promptInput.addEventListener("input", updateRoutePreview);
   modeSelect.addEventListener("change", updateRoutePreview);
 
-  // IPN quick insert buttons
+  // IPN quick insert buttons (if present)
   document.querySelectorAll(".ipn-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const insert = btn.dataset.insert;
@@ -156,32 +157,37 @@
     });
   });
 
-  // Inspector subtabs
+  // Inspector subtabs (if present)
   const inspTabNorm = $("insp-tab-norm");
   const inspTabJson = $("insp-tab-json");
   const inspPanelNorm = $("insp-panel-norm");
   const inspPanelJson = $("insp-panel-json");
 
-  inspTabNorm.addEventListener("click", () => {
-    inspTabNorm.setAttribute("aria-selected", "true");
-    inspTabJson.setAttribute("aria-selected", "false");
-    inspPanelNorm.hidden = false;
-    inspPanelJson.hidden = true;
-  });
+  if (inspTabNorm && inspTabJson && inspPanelNorm && inspPanelJson) {
+    inspTabNorm.addEventListener("click", () => {
+      inspTabNorm.setAttribute("aria-selected", "true");
+      inspTabJson.setAttribute("aria-selected", "false");
+      inspPanelNorm.hidden = false;
+      inspPanelJson.hidden = true;
+    });
 
-  inspTabJson.addEventListener("click", () => {
-    inspTabNorm.setAttribute("aria-selected", "false");
-    inspTabJson.setAttribute("aria-selected", "true");
-    inspPanelNorm.hidden = true;
-    inspPanelJson.hidden = false;
-  });
+    inspTabJson.addEventListener("click", () => {
+      inspTabNorm.setAttribute("aria-selected", "false");
+      inspTabJson.setAttribute("aria-selected", "true");
+      inspPanelNorm.hidden = true;
+      inspPanelJson.hidden = false;
+    });
+  }
 
   function updateInspector(result) {
     if (!result) return;
     state.lastResult = result;
-    $("insp-display").textContent = result.response || "—";
-    $("insp-tts").textContent = result.tts_text || "—";
-    $("insp-json").textContent = JSON.stringify(result, null, 2);
+    const d = $("insp-display");
+    const t = $("insp-tts");
+    const j = $("insp-json");
+    if (d) d.textContent = result.response || "—";
+    if (t) t.textContent = result.tts_text || "—";
+    if (j) j.textContent = JSON.stringify(result, null, 2);
   }
 
   // Render Chat Messages
@@ -256,66 +262,16 @@
             }
           }
           const ttsText = (msg.rawResult && msg.rawResult.tts_text) || SDK.stripMarkdownForTTS(msg.content);
-          if (hasServerTTS()) {
-            speakBtn.textContent = "⏳";
-            try {
-              const res = await fetch(`${state.apiUrl}/api/tts`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ text: ttsText, include_audio_base64: true }),
-              });
-              if (res.ok) {
-                const ttsData = await res.json();
-                const src = SDK.resolveAudioSrc(ttsData, state.apiUrl);
-                if (src) {
-                  msg.fullAudioUrl = src;
-                  renderChat();
-                  const allAudios = chatStream.querySelectorAll("audio");
-                  const latest = allAudios[allAudios.length - 1];
-                  if (latest) latest.play().catch(() => {});
-                  return;
-                }
-              }
-            } catch (_) {}
-          }
-          if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
-            playing = true;
-            speakBtn.textContent = "⏹";
-            if (window.__setBazState) window.__setBazState("speaking", "");
-            const voiceStatus = $("voice-status");
-            if (voiceStatus) voiceStatus.textContent = "Vwa: Android TTS";
-            try {
-              window.AndroidTTS.speak(ttsText);
-            } catch (_) {}
-            setTimeout(() => {
-              playing = false;
-              speakBtn.textContent = "🔊";
-              if (window.__setBazState) window.__setBazState("idle", "");
-              if (voiceStatus) voiceStatus.textContent = "Prè";
-            }, Math.min(12000, Math.max(1500, ttsText.length * 65)));
-            return;
-          }
           playing = true;
           speakBtn.textContent = "⏹";
-          const voiceStatus = $("voice-status");
-          SDK.speakCreoleBrowser(ttsText, {
-            apiUrl: hasServerTTS() ? state.apiUrl : null,
-            fallbackAudioSrc: msg.fullAudioUrl || null,
-            onStart: (name) => {
-              if (window.__setBazState) window.__setBazState("speaking", "");
-              if (voiceStatus) voiceStatus.textContent = `Vwa: ${name}`;
-            },
+          speakBazText(ttsText, {
             onEnd: () => {
               playing = false;
               speakBtn.textContent = "🔊";
-              if (window.__setBazState) window.__setBazState("idle", "");
-              if (voiceStatus) voiceStatus.textContent = "Prè";
             },
-            onError: (err) => {
+            onError: () => {
               playing = false;
               speakBtn.textContent = "🔊";
-              if (window.__setBazState) window.__setBazState("idle", "");
-              if (voiceStatus) voiceStatus.textContent = `Pa gen vwa (${err || "erè"})`;
             },
           });
         });
@@ -509,14 +465,7 @@
         const lastAudio = audios[audios.length - 1];
         if (lastAudio) lastAudio.play().catch(() => {});
       } else if (data.tts_text) {
-        SDK.speakCreoleBrowser(data.tts_text, {
-          onStart: (name) => {
-            if (voiceStatus) voiceStatus.textContent = `Vwa: ${name}`;
-          },
-          onEnd: () => {
-            if (voiceStatus) voiceStatus.textContent = "Prè";
-          },
-        });
+        speakBazText(data.tts_text);
       }
     }
   }
@@ -728,13 +677,15 @@
   }
 
   micBtn.addEventListener("click", toggleMic);
-  audioUploadInput.addEventListener("change", (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) {
-      submitAudioFile(file, file.name);
-      e.target.value = "";
-    }
-  });
+  if (audioUploadInput) {
+    audioUploadInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        submitAudioFile(file, file.name);
+        e.target.value = "";
+      }
+    });
+  }
 
   $("chat-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -756,30 +707,281 @@
 
   $("clear-chat-btn").addEventListener("click", () => {
     SDK.stopBrowserSpeech();
+    if (window.AndroidTTS && typeof window.AndroidTTS.stop === "function") {
+      try { window.AndroidTTS.stop(); } catch (_) {}
+    }
     state.messages = [];
     renderChat();
   });
 
-  const testVoiceBtn = $("test-voice-btn");
-  if (testVoiceBtn) {
-    testVoiceBtn.addEventListener("click", () => {
-      const sample = "Bonjou! Mwen anfòm wi, mèsi anpil. Vwa Kreyòl Ayisyen an ap mache byen kounye a.";
-      const voiceStatus = $("voice-status");
-      if (voiceStatus) voiceStatus.textContent = "Ap li...";
-      SDK.speakCreoleBrowser(sample, {
-        apiUrl: state.isLive ? state.apiUrl : null,
-        onStart: (name) => { if (voiceStatus) voiceStatus.textContent = `Ap li (${name})`; },
-        onEnd: () => { if (voiceStatus) voiceStatus.textContent = "Vwa OK"; },
-        onError: (err) => {
-          if (voiceStatus) {
-            voiceStatus.textContent = `Pa gen vwa sou aparèy la (${err || "erè"})`;
-          }
-        },
-      });
+  // ================================================================
+  // 4-TIER VOICE ENGINE: Fatiman Kreyòl -> Server -> AndroidTTS -> Browser
+  // ================================================================
+  const FATIMAN_URL_KEY = "baz_fatiman_url";
+  const FATIMAN_VOICE_KEY = "baz_fatiman_voice";
+  const SPEECH_RATE_KEY = "baz_speech_rate";
+  const FONT_SIZE_KEY = "baz_font_size";
+  const CURRENT_APP_VERSION = "1.3.1";
+
+  const fatimanUrlInput = $("fatiman-url-input");
+  const pingFatimanBtn = $("ping-fatiman-btn");
+  const fatimanStatus = $("fatiman-status");
+  const fatimanVoiceSelect = $("fatiman-voice-select");
+  const speechRateRange = $("speech-rate-range");
+  const speechRateLabel = $("speech-rate-label");
+  const fontSizeSelect = $("font-size-select");
+  const clearCacheBtn = $("clear-cache-btn");
+  const checkUpdateBtn = $("check-update-btn");
+  const updateStatus = $("update-status");
+  const fbGoodBtn = $("fb-good-btn");
+  const fbBadBtn = $("fb-bad-btn");
+  const feedbackComment = $("feedback-comment");
+  const sendFeedbackBtn = $("send-feedback-btn");
+  const feedbackStatus = $("feedback-status");
+
+  let selectedFeedbackRating = null;
+
+  function getFatimanUrl() {
+    try { return (localStorage.getItem(FATIMAN_URL_KEY) || "").trim().replace(/\/+$/, ""); } catch (_) { return ""; }
+  }
+  function getFatimanVoice() {
+    try { return localStorage.getItem(FATIMAN_VOICE_KEY) || "female1"; } catch (_) { return "female1"; }
+  }
+  function getSpeechRate() {
+    try {
+      const r = parseFloat(localStorage.getItem(SPEECH_RATE_KEY) || "0.95");
+      return Number.isFinite(r) ? Math.max(0.7, Math.min(1.3, r)) : 0.95;
+    } catch (_) { return 0.95; }
+  }
+
+  function formatAndroidVoiceStatus() {
+    try {
+      if (window.AndroidTTS && typeof window.AndroidTTS.getVoiceInfo === "function") {
+        const info = String(window.AndroidTTS.getVoiceInfo() || "");
+        if (/^ht/i.test(info)) return `Android Kreyòl (${info})`;
+        if (info && info !== "unavailable") return `Android (${info} backup — konekte Fatiman pou vwa Kreyòl)`;
+      }
+    } catch (_) {}
+    return "Android TTS";
+  }
+
+  async function speakBazText(rawText, callbacks = {}) {
+    const ttsText = SDK.stripMarkdownForTTS(rawText);
+    if (!ttsText) return;
+    const rate = getSpeechRate();
+    const voiceStatus = $("voice-status");
+    const fatimanUrl = getFatimanUrl();
+
+    // Tier 1: User-configured Fatiman-TTS-v2 (real Haitian Creole voice)
+    if (fatimanUrl) {
+      if (voiceStatus) voiceStatus.textContent = `Ap chaje vwa Fatiman (${getFatimanVoice()})...`;
+      try {
+        const resp = await fetch(`${fatimanUrl}/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: ttsText, voice: getFatimanVoice() }),
+        });
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audio.playbackRate = rate;
+          audio.onplay = () => {
+            if (window.__setBazState) window.__setBazState("speaking", "");
+            if (voiceStatus) voiceStatus.textContent = `Vwa: Fatiman Kreyòl (${getFatimanVoice()})`;
+            callbacks.onStart && callbacks.onStart("Fatiman Kreyòl");
+          };
+          audio.onended = () => {
+            URL.revokeObjectURL(url);
+            if (window.__setBazState) window.__setBazState("idle", "");
+            if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
+            callbacks.onEnd && callbacks.onEnd();
+          };
+          audio.onerror = () => URL.revokeObjectURL(url);
+          await audio.play();
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // Tier 2: Native Android TTS bridge inside APK
+    if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
+      try {
+        if (typeof window.AndroidTTS.setSpeechRate === "function") {
+          window.AndroidTTS.setSpeechRate(rate);
+        }
+        window.AndroidTTS.speak(ttsText);
+        const label = formatAndroidVoiceStatus();
+        if (voiceStatus) voiceStatus.textContent = `Vwa: ${label}`;
+        if (window.__setBazState) window.__setBazState("speaking", "");
+        callbacks.onStart && callbacks.onStart(label);
+        setTimeout(() => {
+          if (window.__setBazState) window.__setBazState("idle", "");
+          callbacks.onEnd && callbacks.onEnd();
+        }, Math.min(12000, Math.max(1500, ttsText.length * 65)));
+        return;
+      } catch (_) {}
+    }
+
+    // Tier 3: Server TTS or Browser speechSynthesis fallback
+    SDK.speakCreoleBrowser(ttsText, {
+      apiUrl: hasServerTTS() ? state.apiUrl : null,
+      onStart: (name) => {
+        if (voiceStatus) voiceStatus.textContent = `Ap li (${name})`;
+        if (window.__setBazState) window.__setBazState("speaking", "");
+        callbacks.onStart && callbacks.onStart(name);
+      },
+      onEnd: () => {
+        if (voiceStatus) voiceStatus.textContent = "Vwa OK";
+        if (window.__setBazState) window.__setBazState("idle", "");
+        callbacks.onEnd && callbacks.onEnd();
+      },
+      onError: (err) => {
+        if (voiceStatus) {
+          voiceStatus.textContent = `Pa gen vwa sou aparèy la (${err || "erè"})`;
+        }
+        callbacks.onError && callbacks.onError(err);
+      },
     });
   }
 
-  // One-click acceptance scenarios
+  // Hydrate new Settings controls
+  if (fatimanUrlInput) {
+    fatimanUrlInput.value = getFatimanUrl();
+    fatimanUrlInput.addEventListener("change", () => {
+      const val = fatimanUrlInput.value.trim().replace(/\/+$/, "");
+      try { localStorage.setItem(FATIMAN_URL_KEY, val); } catch (_) {}
+    });
+  }
+  if (pingFatimanBtn && fatimanUrlInput && fatimanStatus) {
+    pingFatimanBtn.addEventListener("click", async () => {
+      const val = fatimanUrlInput.value.trim().replace(/\/+$/, "");
+      try { localStorage.setItem(FATIMAN_URL_KEY, val); } catch (_) {}
+      if (!val) {
+        fatimanStatus.textContent = "Antre URL sèvè Fatiman-TTS-v2 a pou vrè vwa Kreyòl.";
+        return;
+      }
+      fatimanStatus.textContent = "Ap verifye sèvè vwa Kreyòl la...";
+      try {
+        const res = await fetch(`${val}/health`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        fatimanStatus.textContent = `Konekte! (${d.model || "Fatiman-TTS-v2"} · ${d.sample_rate || 24000} Hz)`;
+      } catch (err) {
+        fatimanStatus.textContent = `Pa ka konekte ak Fatiman URL la (${err.message}).`;
+      }
+    });
+  }
+  if (fatimanVoiceSelect) {
+    fatimanVoiceSelect.value = getFatimanVoice();
+    fatimanVoiceSelect.addEventListener("change", () => {
+      try { localStorage.setItem(FATIMAN_VOICE_KEY, fatimanVoiceSelect.value); } catch (_) {}
+    });
+  }
+  if (speechRateRange && speechRateLabel) {
+    const initialRate = getSpeechRate();
+    speechRateRange.value = String(initialRate);
+    speechRateLabel.textContent = `${initialRate.toFixed(2)}×`;
+    speechRateRange.addEventListener("input", () => {
+      const r = parseFloat(speechRateRange.value) || 0.95;
+      speechRateLabel.textContent = `${r.toFixed(2)}×`;
+      try { localStorage.setItem(SPEECH_RATE_KEY, String(r)); } catch (_) {}
+      if (window.AndroidTTS && typeof window.AndroidTTS.setSpeechRate === "function") {
+        try { window.AndroidTTS.setSpeechRate(r); } catch (_) {}
+      }
+    });
+  }
+  if (fontSizeSelect) {
+    try {
+      const savedSize = localStorage.getItem(FONT_SIZE_KEY) || "md";
+      fontSizeSelect.value = savedSize;
+      document.documentElement.setAttribute("data-font-size", savedSize);
+    } catch (_) {}
+    fontSizeSelect.addEventListener("change", () => {
+      const val = fontSizeSelect.value;
+      document.documentElement.setAttribute("data-font-size", val);
+      try { localStorage.setItem(FONT_SIZE_KEY, val); } catch (_) {}
+    });
+  }
+  if (clearCacheBtn) {
+    clearCacheBtn.addEventListener("click", () => {
+      try { localStorage.removeItem(CACHE_KEY); } catch (_) {}
+      state.messages = [];
+      renderChat();
+      clearCacheBtn.textContent = "Kach efase ✓";
+      setTimeout(() => (clearCacheBtn.textContent = "Efase kach & istwa lokal"), 1600);
+    });
+  }
+  if (checkUpdateBtn && updateStatus) {
+    checkUpdateBtn.addEventListener("click", async () => {
+      updateStatus.textContent = "Ap verifye mizajou...";
+      try {
+        const res = await fetch(`${state.apiUrl}/api/app-version`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        const latest = String(d.latest_version || CURRENT_APP_VERSION);
+        if (latest === CURRENT_APP_VERSION) {
+          updateStatus.textContent = `Ou gen dènye vèsyon an (v${CURRENT_APP_VERSION}).`;
+        } else {
+          updateStatus.textContent = `Nouvo vèsyon v${latest} disponib! ${d.notes_ht || ""}`;
+        }
+      } catch (_) {
+        updateStatus.textContent = "Pa ka verifye mizajou kounye a.";
+      }
+    });
+  }
+  function selectRating(val) {
+    selectedFeedbackRating = val;
+    if (fbGoodBtn) fbGoodBtn.setAttribute("aria-pressed", String(val === 5));
+    if (fbBadBtn) fbBadBtn.setAttribute("aria-pressed", String(val === 1));
+  }
+  if (fbGoodBtn) fbGoodBtn.addEventListener("click", () => selectRating(5));
+  if (fbBadBtn) fbBadBtn.addEventListener("click", () => selectRating(1));
+  if (sendFeedbackBtn && feedbackStatus) {
+    sendFeedbackBtn.addEventListener("click", async () => {
+      const comment = feedbackComment ? feedbackComment.value.trim() : "";
+      if (!selectedFeedbackRating && !comment) {
+        feedbackStatus.textContent = "Chwazi 👍 / 👎 oswa ekri yon kòmantè anvan.";
+        return;
+      }
+      feedbackStatus.textContent = "Ap voye...";
+      const payload = {
+        app_version: CURRENT_APP_VERSION,
+        rating: selectedFeedbackRating,
+        category: selectedFeedbackRating === 1 ? "creole_quality" : "general",
+        comment,
+        bot_reply: state.lastResult ? state.lastResult.response : "",
+      };
+      try {
+        const res = await fetch(`${state.apiUrl}/api/feedback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        feedbackStatus.textContent = "Mèsi! Nou resevwa kòmantè w la.";
+        if (feedbackComment) feedbackComment.value = "";
+        selectRating(null);
+      } catch (_) {
+        try {
+          const q = JSON.parse(localStorage.getItem("baz_feedback_queue_v1") || "[]");
+          q.push(payload);
+          localStorage.setItem("baz_feedback_queue_v1", JSON.stringify(q.slice(-20)));
+        } catch (_) {}
+        feedbackStatus.textContent = "Sove lokalman — ap voye l lè w rekonekte.";
+      }
+    });
+  }
+
+  const testVoiceBtn = $("test-voice-btn");
+  if (testVoiceBtn) {
+    testVoiceBtn.addEventListener("click", () => {
+      const sample = "Bonjou! Jodi a se 27 desanm 2026, 7:25 AM. Mwen se Baz, e vwa m ap mache byen!";
+      speakBazText(sample);
+    });
+  }
+
+  // One-click acceptance scenarios (only if present)
   const SCENARIOS = {
     greeting: "Bonjou! Kijan ou ye jodi a? Reponn an Kreyòl Ayisyen senp.",
     code: "Ekri kòd Python kout pou kalkile fibonachi, epi eksplike l an Kreyòl senp.",
