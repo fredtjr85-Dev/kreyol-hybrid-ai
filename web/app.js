@@ -2713,6 +2713,29 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   window.__bazSafeReload = bazSafeReload;
 
+  async function syncBestEndpointsAndModels() {
+    try {
+      const apiBase = (state.apiUrl || DEFAULT_ORIGIN).replace(/\/+$/, "");
+      const res = await fetch(`${apiBase}/api/config`, { cache: "no-store" });
+      if (!res.ok) return;
+      const cfg = await res.json();
+      const advertisedTts = String(cfg.tts_server_url || "").trim().replace(/\/+$/, "");
+      const savedTts = getFatimanUrl();
+      if (advertisedTts && !savedTts) {
+        try { localStorage.setItem(FATIMAN_URL_KEY, advertisedTts); } catch (_) {}
+        if (fatimanUrlInput) fatimanUrlInput.value = advertisedTts;
+        if (fatimanStatus) fatimanStatus.textContent = `Otomatik konekte ak sèvè TTS: ${advertisedTts}`;
+      } else if (!savedTts && fatimanStatus) {
+        const m = cfg.models || {};
+        fatimanStatus.textContent = `Mòd oto aktif (${m.gemini_primary || "gemini"} → ${m.groq_primary || "groq"} → Duck.ai · $0 gratis). Mete yon URL Fatiman oswa telechaje vwa offline anba a.`;
+      }
+      if (activeModelsLabel && cfg.models) {
+        const m = cfg.models;
+        activeModelsLabel.textContent = `Auto ($0): ${m.gemini_primary} → ${m.groq_primary} → ${m.duckai_fallback} · ASR: ${m.asr_primary}`;
+      }
+    } catch (_) {}
+  }
+
   // Boot — hydrate ALL saved permanent settings and restore exact resume position if reloading
   const initialSettings = readSavedSettings();
   applySettingsToUI(initialSettings);
@@ -2721,6 +2744,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   renderConnectorsUI();
   updateRoutePreview();
   pingServer();
+  syncBestEndpointsAndModels();
   checkWebAppUpdateBanner();
 
   if (initialSettings.wakeWord && SpeechRec) {

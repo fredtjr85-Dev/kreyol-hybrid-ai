@@ -468,11 +468,40 @@ function normalizeDisplay(text) {
     .trim();
 }
 
+function _uniqModels(list) {
+  return [...new Set(list.map((m) => String(m || "").trim()).filter(Boolean))];
+}
+
+function getModelCandidates(env) {
+  return {
+    gemini: _uniqModels([
+      env?.LLM_GEMINI_MODEL || "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+    ]),
+    groq: _uniqModels([
+      env?.LLM_GROQ_MODEL || "openai/gpt-oss-120b",
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "llama-3.3-70b-versatile",
+      "qwen/qwen3-32b",
+    ]),
+    asr: _uniqModels([
+      env?.ASR_CLOUD_MODEL || "whisper-large-v3",
+      "whisper-large-v3",
+      "whisper-large-v3-turbo",
+    ]),
+    duckai: "gpt-4o-mini",
+  };
+}
+
 async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
-  const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
+  const candidates = getModelCandidates(env).groq;
   const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
@@ -482,35 +511,48 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
   }
   messages.push({ role: "user", content: prompt });
 
-  const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.55,
-      top_p: 0.9,
-      max_tokens: isReport ? 1800 : 1024,
-    }),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text();
-    throw new Error(`Groq LLM HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.55,
+          top_p: 0.9,
+          max_tokens: isReport ? 1800 : 1024,
+        }),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        lastErr = new Error(`Groq LLM (${model}) HTTP ${resp.status}: ${errText.slice(0, 160)}`);
+        if (resp.status === 404 || resp.status === 429 || resp.status >= 500) continue;
+        throw lastErr;
+      }
+      const data = await resp.json();
+      const content = data?.choices?.[0]?.message?.content;
+      if (!content) {
+        lastErr = new Error(`Groq LLM (${model}) returned empty content`);
+        continue;
+      }
+      return { text: String(content).trim(), model };
+    } catch (err) {
+      lastErr = err;
+    }
   }
-  const data = await resp.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) throw new Error("Groq LLM returned empty content");
-  return { text: String(content).trim(), model };
+  throw lastErr || new Error("All zero-cost Groq models failed");
 }
 
 async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
-  const model = env.LLM_GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const candidates = getModelCandidates(env).gemini;
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   const contents = [];
   for (const t of turns) {
@@ -523,28 +565,42 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
   }
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }] },
-      contents,
-      generationConfig: {
-        temperature: 0.7,
-        topP: 0.92,
-        maxOutputTokens: isReport ? 1800 : 600,
-      },
-    }),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text();
-    throw new Error(`Gemini HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  const sysInstruction = { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }] };
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_instruction: sysInstruction,
+          contents,
+          generationConfig: {
+            temperature: 0.7,
+            topP: 0.92,
+            maxOutputTokens: isReport ? 1800 : 600,
+          },
+        }),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        lastErr = new Error(`Gemini (${model}) HTTP ${resp.status}: ${errText.slice(0, 160)}`);
+        if (resp.status === 404 || resp.status === 429 || resp.status >= 500) continue;
+        throw lastErr;
+      }
+      const data = await resp.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        lastErr = new Error(`Gemini (${model}) returned empty content`);
+        continue;
+      }
+      return { text: String(text).trim(), model };
+    } catch (err) {
+      lastErr = err;
+    }
   }
-  const data = await resp.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("Gemini returned empty content");
-  return { text: String(text).trim(), model };
+  throw lastErr || new Error("All zero-cost Gemini models failed");
 }
 
 function _whisperLangCode(userLanguage) {
@@ -898,24 +954,74 @@ export default {
     if (pathname === "/health") {
       const groqConfigured = Boolean((env.GROQ_API_KEY || "").trim());
       const geminiConfigured = Boolean((env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim());
-      const ttsSpaceConfigured = Boolean((env.TTS_SPACE_URL || "").trim());
+      const ttsSpaceUrl = String(env.TTS_SPACE_URL || "").trim().replace(/\/+$/, "");
+      const models = getModelCandidates(env);
       return json({
         status: "ok",
         runtime: "cloudflare-workers",
         mode: env.CREOLE_MODE || "cloud_first",
+        zero_cost: true,
         cloud_available: groqConfigured || geminiConfigured,
         cloud_status: groqConfigured || geminiConfigured ? "cloud_ready" : "missing_cloud_api_key",
         groq_configured: groqConfigured,
         gemini_configured: geminiConfigured,
-        server_tts: ttsSpaceConfigured,
+        server_tts: Boolean(ttsSpaceUrl),
+        tts_server_url: ttsSpaceUrl,
+        tts_proxy_url: `${url.origin}/api/tts`,
         asr_provider: groqConfigured ? "groq" : "browser",
         asr_active: groqConfigured ? "groq" : "unavailable",
         models: {
-          asr_cloud: env.ASR_CLOUD_MODEL || "whisper-large-v3",
-          llm_groq: env.LLM_GROQ_MODEL || "openai/gpt-oss-120b",
-          llm_cloud: env.LLM_GEMINI_MODEL || "gemini-3.5-flash-lite",
+          asr_cloud: models.asr[0],
+          llm_groq: models.groq[0],
+          llm_cloud: models.gemini[0],
+          gemini_candidates: models.gemini,
+          groq_candidates: models.groq,
+          asr_candidates: models.asr,
+          duckai_model: models.duckai,
         },
       });
+    }
+
+    if (pathname === "/api/config" && request.method === "GET") {
+      const ttsSpaceUrl = String(env.TTS_SPACE_URL || "").trim().replace(/\/+$/, "");
+      const ttsCandidates = [
+        ttsSpaceUrl,
+        ...String(env.TTS_BACKUP_URLS || "")
+          .split(",")
+          .map((u) => u.trim().replace(/\/+$/, ""))
+          .filter((u) => /^https?:\/\//i.test(u)),
+      ].filter(Boolean);
+      const models = getModelCandidates(env);
+      return new Response(
+        JSON.stringify({
+          version: CURRENT_APP_VERSION,
+          version_code: CURRENT_APP_VERSION_CODE,
+          zero_cost: true,
+          auto_upgrade: true,
+          tts_mode: "auto_best",
+          tts_server_url: ttsCandidates[0] || "",
+          tts_candidates: ttsCandidates,
+          tts_proxy_url: `${url.origin}/api/tts`,
+          models: {
+            gemini_primary: models.gemini[0],
+            gemini_candidates: models.gemini,
+            groq_primary: models.groq[0],
+            groq_candidates: models.groq,
+            asr_primary: models.asr[0],
+            asr_candidates: models.asr,
+            duckai_fallback: models.duckai,
+          },
+          updated_at: new Date().toISOString(),
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store, max-age=0",
+            ...CORS_HEADERS,
+          },
+        }
+      );
     }
 
     const LATEST_APK_URL =
