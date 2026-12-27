@@ -226,7 +226,7 @@
       htIntToWords(intPart.replace(/[,\s]/g, ""))
     );
     out = out.replace(
-      /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è)\b/gi,
+      /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|jounen|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è|bèl|gwo|ti|gran|bon|vye|nouvo|move|piti|nwit|maten|sware|ide|pwoblèm|solisyon|zanmi|fanmi|peyi|vil)\b/gi,
       "yon $1"
     );
     out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");

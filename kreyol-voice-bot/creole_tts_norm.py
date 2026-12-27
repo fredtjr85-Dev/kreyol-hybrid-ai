@@ -281,9 +281,9 @@ def normalize_for_creole_tts(text: str) -> str:
         out,
     )
 
-    # Contextual "youn" (counting) vs "yon" (before a noun/unit)
+    # Contextual "youn" (counting) vs "yon" (before a noun, unit, or pre-nominal adjective)
     out = re.sub(
-        r"\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è)\b",
+        r"\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|jounen|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è|bèl|gwo|ti|gran|bon|vye|nouvo|move|piti|nwit|maten|sware|ide|pwoblèm|solisyon|zanmi|fanmi|peyi|vil)\b",
         r"yon \1",
         out,
         flags=re.IGNORECASE,
