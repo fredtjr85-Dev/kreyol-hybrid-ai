@@ -443,9 +443,23 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://github.com/fredtjr85-Dev/kreyol-hybrid-ai/releases/download/v1.3.1/BAZ-android-v1.3.1.apk";
+      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/BAZ-android-v1.3.1.apk";
 
-    if (pathname === "/download/android" && request.method === "GET") {
+    if (pathname === "/download/android" && (request.method === "GET" || request.method === "HEAD")) {
+      if (env.ASSETS) {
+        const apkResp = await env.ASSETS.fetch(new Request(new URL("/downloads/BAZ-android-v1.3.1.apk", request.url).toString(), { method: request.method }));
+        if (apkResp.ok) {
+          const headers = new Headers(apkResp.headers);
+          headers.set("Content-Type", "application/vnd.android.package-archive");
+          headers.set("Content-Disposition", 'attachment; filename="BAZ-android-v1.3.1.apk"');
+          headers.set("Cache-Control", "no-store");
+          headers.set("Access-Control-Allow-Origin", "*");
+          return new Response(request.method === "HEAD" ? null : apkResp.body, {
+            status: 200,
+            headers,
+          });
+        }
+      }
       return Response.redirect(LATEST_APK_URL, 302);
     }
 
@@ -453,7 +467,7 @@ export default {
       return json({
         latest_version: CURRENT_APP_VERSION,
         notes_ht: "BAZ v1.3.1: pèsonalite Ayisyen vivan, vwa Kreyòl offline (ONNX), chif an lèt pou TTS, Hey Baz wake word, ak sipò English/Français/Español/Português sou demann.",
-        download_url: LATEST_APK_URL,
+        download_url: "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/download/android",
         updated_at: "2026-12-27",
       });
     }
