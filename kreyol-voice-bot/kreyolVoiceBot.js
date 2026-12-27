@@ -1,9 +1,8 @@
 /**
  * Zero-dependency Node.js / Cloudflare Worker compatible wrapper
- * for the zero-cost Haitian Creole voice chatbot (Giggy -> Fatiman-TTS-v2 fallback).
+ * for the 100% zero-cost Haitian Creole voice chatbot:
+ *   Groq Whisper STT -> Groq / Gemini LLM -> Local Fatiman-TTS-v2 CPU server
  */
-
-const FALLBACK_STATUS_CODES = new Set([402, 429, 500, 502, 503, 504]);
 
 function _env(name, fallback = undefined) {
   if (typeof process !== "undefined" && process.env && process.env[name]) {
@@ -15,17 +14,14 @@ function _env(name, fallback = undefined) {
 export class KreyolVoiceBot {
   constructor(config = {}) {
     this.llmProvider = (config.llmProvider || _env("LLM_PROVIDER", "groq")).toLowerCase();
-    this.ttsProvider = (config.ttsProvider || _env("TTS_PROVIDER", "auto")).toLowerCase();
 
     this.groqKey = config.groqKey || _env("GROQ_API_KEY");
-    this.groqSttModel = config.groqSttModel || _env("GROQ_STT_MODEL", "whisper-large-v3-turbo");
-    this.groqLlmModel = config.groqLlmModel || _env("GROQ_LLM_MODEL", "llama-3.3-70b-versatile");
+    this.groqSttModel = config.groqSttModel || _env("GROQ_STT_MODEL", "whisper-large-v3");
+    this.groqLlmModel = config.groqLlmModel || _env("GROQ_LLM_MODEL", "openai/gpt-oss-120b");
 
     this.geminiKey = config.geminiKey || _env("GEMINI_API_KEY") || _env("GOOGLE_API_KEY");
-    this.geminiLlmModel = config.geminiLlmModel || _env("GEMINI_LLM_MODEL", "gemini-2.5-flash");
+    this.geminiLlmModel = config.geminiLlmModel || _env("GEMINI_LLM_MODEL", "gemini-3.5-flash-lite");
 
-    this.giggyKey = config.giggyKey || _env("GIGGY_API_KEY");
-    this.giggyVoiceId = config.giggyVoiceId || _env("GIGGY_VOICE_ID");
     this.fatimanUrl = config.fatimanUrl || _env("FATIMAN_API_URL", "http://localhost:8000/tts");
     this.fatimanVoice = config.fatimanVoice || _env("FATIMAN_VOICE", "female1");
 
@@ -102,40 +98,7 @@ export class KreyolVoiceBot {
     return data.choices[0].message.content.trim();
   }
 
-  async _speakGiggy(text) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    try {
-      const res = await fetch("https://api.giggy.ai/v1/text-to-speech", {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "xi-api-key": this.giggyKey || "",
-          Authorization: `Bearer ${this.giggyKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          text,
-          voice_id: this.giggyVoiceId,
-          model: "giggyspeech",
-        }),
-      });
-      if (!res.ok) {
-        const retryAfter = res.headers.get("Retry-After") || res.headers.get("RateLimit-Reset");
-        const errText = await res.text();
-        const err = new Error(
-          `Giggy HTTP ${res.status} (retry_after=${retryAfter}): ${errText.slice(0, 200)}`
-        );
-        err.shouldFallback = FALLBACK_STATUS_CODES.has(res.status);
-        throw err;
-      }
-      return await res.arrayBuffer();
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async _speakFatiman(text) {
+  async speak(text) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 45000);
     try {
@@ -152,31 +115,11 @@ export class KreyolVoiceBot {
     }
   }
 
-  async speak(text) {
-    if (this.ttsProvider === "fatiman") {
-      return { audioArrayBuffer: await this._speakFatiman(text), providerUsed: "fatiman" };
-    }
-    if (this.ttsProvider === "giggy") {
-      return { audioArrayBuffer: await this._speakGiggy(text), providerUsed: "giggy" };
-    }
-
-    try {
-      const audioArrayBuffer = await this._speakGiggy(text);
-      return { audioArrayBuffer, providerUsed: "giggy" };
-    } catch (err) {
-      console.warn(
-        `[KreyolVoiceBot] Giggy TTS failed (${err.message}). Falling back to local Fatiman-TTS-v2.`
-      );
-      const audioArrayBuffer = await this._speakFatiman(text);
-      return { audioArrayBuffer, providerUsed: "fatiman-fallback" };
-    }
-  }
-
   async chatVoice(audioBuffer, filename = "input.wav") {
     const userText = await this.transcribe(audioBuffer, filename);
     const replyText = await this.think(userText);
-    const { audioArrayBuffer, providerUsed } = await this.speak(replyText);
-    return { userText, replyText, audioArrayBuffer, ttsProviderUsed: providerUsed };
+    const audioArrayBuffer = await this.speak(replyText);
+    return { userText, replyText, audioArrayBuffer };
   }
 }
 
@@ -190,8 +133,7 @@ if (
   const fs = await import("node:fs");
   const bot = new KreyolVoiceBot();
   const inputAudio = fs.readFileSync("./user_input.wav");
-  const { userText, replyText, audioArrayBuffer, ttsProviderUsed } =
-    await bot.chatVoice(inputAudio);
+  const { userText, replyText, audioArrayBuffer } = await bot.chatVoice(inputAudio);
   fs.writeFileSync("./bot_reply.wav", Buffer.from(audioArrayBuffer));
-  console.log({ userText, replyText, ttsProviderUsed, saved: "./bot_reply.wav" });
+  console.log({ userText, replyText, saved: "./bot_reply.wav" });
 }
