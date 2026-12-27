@@ -23,7 +23,8 @@ const CREOLE_SYSTEM_PROMPT = [
   "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale tankou yon vrè zanmi Ayisyen ki konnen kilti peyi a ak dyaspora a toupatou sou latè.",
   "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Ayibobo', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
   "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
-  "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan yon non tankou 'yon liv/yon dola', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; adjektif Kreyòl pa chanje pou sèks tankou fransè — ex: 'bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Ekri òtograf Kreyòl IPN klè pou vwa a pwononse tout bagay byen.",
+  "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan yon non tankou 'yon liv/yon dola', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; adjektif Kreyòl pa chanje pou sèks tankou fransè — ex: 'bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Toujou mete aksan IPN yo (è, ò, à) kòrèkteman paske yo chanje sans ak pwononsiyasyon (ex: 'pe' ≠ 'pè', 'te' ≠ 'tè', 'le' ≠ 'lè', 'bo' ≠ 'bò', 'po' ≠ 'pò', 'se' ≠ 'sè', 'no' ≠ 'nò'). Respekte atik defini a selon son mo a (la/a/an/lan/nan: 'tab la', 'oto a', 'pen an', 'moun nan') ak makè tan natirèl yo (ap, te, pral, fèk, konn, fòk).",
+  "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl) pou vwa a pwononse tout bagay byen.",
   "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
   "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
   "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif, dat, ak lè ak nimewo nòmal (egzanp: 27 Desanm 2026, 7:25 AM, $25, 100%) pou lekti fasil sou ekran an.",
@@ -315,6 +316,27 @@ function spellOutNumbersForCreoleTTS(text) {
     /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|jounen|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è|bèl|gwo|ti|gran|bon|vye|nouvo|move|piti|nwit|maten|sware|ide|pwoblèm|solisyon|zanmi|fanmi|peyi|vil)\b/gi,
     "yon $1"
   );
+
+  // Unambiguous Haitian Creole IPN accent fixes for natural TTS pronunciation
+  const UNAMB_IPN = [
+    [/\bkreyol\b/gi, "kreyòl"],
+    [/\bmesi\b/gi, "mèsi"],
+    [/\bbonjouu+\b/gi, "bonjou"],
+    [/\bvel\b/gi, "vèl"],
+    [/\bproblem\b/gi, "pwoblèm"],
+    [/\bpwoblem\b/gi, "pwoblèm"],
+    [/\bsèvè\b/gi, "sèvè"],
+    [/\btelefon\b/gi, "telefòn"],
+    [/\bkombyen\b/gi, "konbyen"],
+    [/\bpoukisa'w\b/gi, "poukisa w"],
+    [/\bkijan'w\b/gi, "kijan w"],
+    [/\bpaske'l\b/gi, "paske l"],
+    [/\bpou'w\b/gi, "pou w"],
+    [/\bpou'm\b/gi, "pou m"],
+    [/\bdi'm\b/gi, "di m"],
+    [/\bede'm\b/gi, "ede m"],
+  ];
+  for (const [re, rep] of UNAMB_IPN) out = out.replace(re, rep);
 
   // Clean stray hyphens between words (prevents Unigram tokenizer spelling/pausing awkwardly)
   out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");

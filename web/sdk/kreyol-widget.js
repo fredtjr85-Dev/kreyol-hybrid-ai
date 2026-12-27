@@ -229,6 +229,23 @@
       /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|jounen|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è|bèl|gwo|ti|gran|bon|vye|nouvo|move|piti|nwit|maten|sware|ide|pwoblèm|solisyon|zanmi|fanmi|peyi|vil)\b/gi,
       "yon $1"
     );
+    const UNAMB_IPN = [
+      [/\bkreyol\b/gi, "kreyòl"],
+      [/\bmesi\b/gi, "mèsi"],
+      [/\bproblem\b/gi, "pwoblèm"],
+      [/\bpwoblem\b/gi, "pwoblèm"],
+      [/\btelefon\b/gi, "telefòn"],
+      [/\bkombyen\b/gi, "konbyen"],
+      [/\bpoukisa'w\b/gi, "poukisa w"],
+      [/\bkijan'w\b/gi, "kijan w"],
+      [/\bpaske'l\b/gi, "paske l"],
+      [/\bpou'w\b/gi, "pou w"],
+      [/\bpou'm\b/gi, "pou m"],
+      [/\bdi'm\b/gi, "di m"],
+      [/\bede'm\b/gi, "ede m"],
+    ];
+    for (const [re, rep] of UNAMB_IPN) out = out.replace(re, rep);
+
     out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
     out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
 

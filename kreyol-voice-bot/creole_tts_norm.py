@@ -289,6 +289,24 @@ def normalize_for_creole_tts(text: str) -> str:
         flags=re.IGNORECASE,
     )
 
+    # Unambiguous Haitian Creole IPN accent fixes for natural TTS pronunciation
+    for pattern, repl in (
+        (r"\bkreyol\b", "kreyòl"),
+        (r"\bmesi\b", "mèsi"),
+        (r"\bproblem\b", "pwoblèm"),
+        (r"\bpwoblem\b", "pwoblèm"),
+        (r"\btelefon\b", "telefòn"),
+        (r"\bkombyen\b", "konbyen"),
+        (r"\bpoukisa'w\b", "poukisa w"),
+        (r"\bkijan'w\b", "kijan w"),
+        (r"\bpaske'l\b", "paske l"),
+        (r"\bpou'w\b", "pou w"),
+        (r"\bpou'm\b", "pou m"),
+        (r"\bdi'm\b", "di m"),
+        (r"\bede'm\b", "ede m"),
+    ):
+        out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
+
     # Clean hyphens between letters so Unigram tokenizer reads words smoothly
     out = re.sub(r"([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", r"\1 \2", out)
 
