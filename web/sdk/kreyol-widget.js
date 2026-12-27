@@ -219,12 +219,43 @@
       const decWords = dec.split("").map((d) => HT_ONES[Number(d)]).join(" ");
       return `${htIntToWords(cleanInt)} pwen ${decWords}`;
     });
-    out = out.replace(/\b(\d+)\s*(?:hours?|hrs?|heures?)\b/gi, (_, n) =>
-      Number(n) === 1 ? "yon èdtan" : `${htIntToWords(n)} èdtan`
-    );
+    const HOUR_LIAISON = {
+      1: "yon èdtan", 2: "de zèdtan", 3: "twa zèdtan", 4: "kat èdtan",
+      5: "senk èdtan", 6: "siz èdtan", 7: "sèt èdtan", 8: "uit èdtan",
+      9: "nèv èdtan", 10: "diz èdtan", 11: "onz èdtan", 12: "douz èdtan",
+    };
+    const YEAR_LIAISON = {
+      1: "yon an", 2: "de zan", 3: "twa zan", 4: "kat an",
+      5: "senk an", 6: "siz an", 7: "sèt an", 8: "uit an",
+      9: "nèv an", 10: "diz an", 11: "onz an", 12: "douz an",
+    };
+    out = out.replace(/\b(\d+)\s*(?:hours?|hrs?|heures?|èdtan)\b/gi, (_, n) => {
+      const num = Number(n);
+      return HOUR_LIAISON[num] || `${htIntToWords(num)} èdtan`;
+    });
+    out = out.replace(/\b(\d+)\s*(?:years?|yrs?|ans?|an|lane)\b/gi, (_, n) => {
+      const num = Number(n);
+      return YEAR_LIAISON[num] || `${htIntToWords(num)} an`;
+    });
     out = out.replace(/(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b/g, (_, intPart) =>
       htIntToWords(intPart.replace(/[,\s]/g, ""))
     );
+    out = out
+      .replace(/\bde\s+èdtan\b/gi, "de zèdtan")
+      .replace(/\btwa\s+èdtan\b/gi, "twa zèdtan")
+      .replace(/\bsis\s+èdtan\b/gi, "siz èdtan")
+      .replace(/\bnèf\s+èdtan\b/gi, "nèv èdtan")
+      .replace(/\bdis\s+èdtan\b/gi, "diz èdtan")
+      .replace(/\bde\s+è\b/gi, "de zè")
+      .replace(/\btwa\s+è\b/gi, "twa zè")
+      .replace(/\bsis\s+è\b/gi, "siz è")
+      .replace(/\bnèf\s+è\b/gi, "nèv è")
+      .replace(/\bdis\s+è\b/gi, "diz è")
+      .replace(/\bde\s+an\b/gi, "de zan")
+      .replace(/\btwa\s+an\b/gi, "twa zan")
+      .replace(/\bsis\s+an\b/gi, "siz an")
+      .replace(/\bnèf\s+an\b/gi, "nèv an")
+      .replace(/\bdis\s+an\b/gi, "diz an");
     out = out.replace(
       /\byoun\s+(dola|goud|milyon|milya|minit|segond|èdtan|jou|jounen|semèn|mwa|lane|an|fwa|moun|pwen|degre|pousan|liv|kay|mo|fraz|bagay|kote|tan|lè|è|bèl|gwo|ti|gran|bon|vye|nouvo|move|piti|nwit|maten|sware|ide|pwoblèm|solisyon|zanmi|fanmi|peyi|vil)\b/gi,
       "yon $1"

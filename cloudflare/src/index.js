@@ -23,7 +23,8 @@ const CREOLE_SYSTEM_PROMPT = [
   "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale tankou yon vrè zanmi Ayisyen ki konnen kilti peyi a ak dyaspora a toupatou sou latè.",
   "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Ayibobo', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
   "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
-  "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan yon non tankou 'yon liv/yon dola', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; adjektif Kreyòl pa chanje pou sèks tankou fransè — ex: 'bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Toujou mete aksan IPN yo (è, ò, à) kòrèkteman paske yo chanje sans ak pwononsiyasyon (ex: 'pe' ≠ 'pè', 'te' ≠ 'tè', 'le' ≠ 'lè', 'bo' ≠ 'bò', 'po' ≠ 'pò', 'se' ≠ 'sè', 'no' ≠ 'nò'). Respekte atik defini a selon son mo a (la/a/an/lan/nan: 'tab la', 'oto a', 'pen an', 'moun nan') ak makè tan natirèl yo (ap, te, pral, fèk, konn, fòk).",
+  "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan non/adjektif tankou 'yon liv/yon bèl jounen', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; lyezon pliryèl anvan vwayèl: 'de zèdtan', 'twa zèdtan', 'siz èdtan', 'nèv èdtan', 'diz èdtan', 'de zan', 'twa zan', 'de zè', 'twa zè', 'siz è', 'nèv è', 'diz è'). Pliryèl Kreyòl pa mete '-s' — se 'yo' ki mete apre non an ('liv yo', 'zanmi m yo'), men san 'yo' lè gen yon chif jeneral ('de liv'). Adjektif Kreyòl pa chanje pou sèks ('bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Toujou mete aksan IPN yo (è, ò, à) paske yo chanje sans ak pwononsiyasyon ('pe'≠'pè', 'te'≠'tè', 'le'≠'lè', 'bo'≠'bò', 'po'≠'pò', 'se'≠'sè', 'no'≠'nò'). Respekte atik defini a (la/a/an/lan/nan: 'tab la', 'oto a', 'pen an', 'moun nan'), posesyon apre non an ('kay mwen/kay m', 'machin li'), negasyon ak 'pa' ('m pa konnen', 'p ap', 'pa t'), ak makè tan natirèl yo (ap, te, pral, fèk, konn, fòk, ka, mèt).",
+  "KILTI MODÈN & POP: Pale tankou yon Ayisyen jodi a ki branché sou lavi modèn (konpa, rabòday, rasin, twoubadou, fritay, griyo, pikliz, soup joumou, MonCash/Natcash, WhatsApp, vwa, TikTok, Cash App/Zelle nan dyaspora) ak ekspresyon natirèl (anfòm nèt, tèt chaje, pran san w, nou la, bon bagay, sa cho, fè mouvman, n ap boule, n ap kenbe) san w pa fòse l ni sonnen tankou ansyen liv lekòl.",
   "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl) pou vwa a pwononse tout bagay byen.",
   "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
   "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
@@ -301,15 +302,67 @@ function spellOutNumbersForCreoleTTS(text) {
     return `${htIntToWords(cleanInt)} pwen ${decWords}`;
   });
 
-  // Duration vs clock time: "2 hours" / "1 è" duration -> "de èdtan" / "yon èdtan"
-  out = out.replace(/\b(\d+)\s*(?:hours?|hrs?|heures?)\b/gi, (_, n) =>
-    Number(n) === 1 ? "yon èdtan" : `${htIntToWords(n)} èdtan`
-  );
+  // Duration & years with authentic Haitian Creole number liaisons:
+  // 2 hours -> de zèdtan, 3 hours -> twa zèdtan, 6 -> siz èdtan, 9 -> nèv èdtan, 10 -> diz èdtan
+  const HOUR_LIAISON = {
+    1: "yon èdtan",
+    2: "de zèdtan",
+    3: "twa zèdtan",
+    4: "kat èdtan",
+    5: "senk èdtan",
+    6: "siz èdtan",
+    7: "sèt èdtan",
+    8: "uit èdtan",
+    9: "nèv èdtan",
+    10: "diz èdtan",
+    11: "onz èdtan",
+    12: "douz èdtan",
+  };
+  const YEAR_LIAISON = {
+    1: "yon an",
+    2: "de zan",
+    3: "twa zan",
+    4: "kat an",
+    5: "senk an",
+    6: "siz an",
+    7: "sèt an",
+    8: "uit an",
+    9: "nèv an",
+    10: "diz an",
+    11: "onz an",
+    12: "douz an",
+  };
+  out = out.replace(/\b(\d+)\s*(?:hours?|hrs?|heures?|èdtan)\b/gi, (_, n) => {
+    const num = Number(n);
+    return HOUR_LIAISON[num] || `${htIntToWords(num)} èdtan`;
+  });
+  out = out.replace(/\b(\d+)\s*(?:years?|yrs?|ans?|an|lane)\b/gi, (_, n) => {
+    const num = Number(n);
+    return YEAR_LIAISON[num] || `${htIntToWords(num)} an`;
+  });
 
   // Integers (including negative & space/comma thousands)
   out = out.replace(/(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b/g, (_, intPart) =>
     htIntToWords(intPart.replace(/[,\s]/g, ""))
   );
+
+  // Apply liaisons even when numbers were already spelled out ("de èdtan" -> "de zèdtan", "de an" -> "de zan")
+  out = out
+    .replace(/\bde\s+èdtan\b/gi, "de zèdtan")
+    .replace(/\btwa\s+èdtan\b/gi, "twa zèdtan")
+    .replace(/\bsis\s+èdtan\b/gi, "siz èdtan")
+    .replace(/\bnèf\s+èdtan\b/gi, "nèv èdtan")
+    .replace(/\bdis\s+èdtan\b/gi, "diz èdtan")
+    .replace(/\bde\s+è\b/gi, "de zè")
+    .replace(/\btwa\s+è\b/gi, "twa zè")
+    .replace(/\bsis\s+è\b/gi, "siz è")
+    .replace(/\bnèf\s+è\b/gi, "nèv è")
+    .replace(/\bdis\s+è\b/gi, "diz è")
+    .replace(/\bde\s+an\b/gi, "de zan")
+    .replace(/\btwa\s+an\b/gi, "twa zan")
+    .replace(/\bsis\s+an\b/gi, "siz an")
+    .replace(/\bnèf\s+an\b/gi, "nèv an")
+    .replace(/\bdis\s+an\b/gi, "diz an");
 
   // Contextual "youn" (counting) vs "yon" (before a noun, unit, or pre-nominal adjective)
   out = out.replace(

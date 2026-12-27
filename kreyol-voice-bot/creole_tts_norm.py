@@ -266,10 +266,26 @@ def normalize_for_creole_tts(text: str) -> str:
 
     out = re.sub(r"\b(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\.(\d+)\b", _dec, out)
 
-    # Duration vs clock time
+    # Duration & years with authentic Haitian Creole number liaisons
+    hour_liaison = {
+        1: "yon èdtan", 2: "de zèdtan", 3: "twa zèdtan", 4: "kat èdtan",
+        5: "senk èdtan", 6: "siz èdtan", 7: "sèt èdtan", 8: "uit èdtan",
+        9: "nèv èdtan", 10: "diz èdtan", 11: "onz èdtan", 12: "douz èdtan",
+    }
+    year_liaison = {
+        1: "yon an", 2: "de zan", 3: "twa zan", 4: "kat an",
+        5: "senk an", 6: "siz an", 7: "sèt an", 8: "uit an",
+        9: "nèv an", 10: "diz an", 11: "onz an", 12: "douz an",
+    }
     out = re.sub(
-        r"\b(\d+)\s*(?:hours?|hrs?|heures?)\b",
-        lambda m: "yon èdtan" if int(m.group(1)) == 1 else f"{ht_int_to_words(m.group(1))} èdtan",
+        r"\b(\d+)\s*(?:hours?|hrs?|heures?|èdtan)\b",
+        lambda m: hour_liaison.get(int(m.group(1)), f"{ht_int_to_words(m.group(1))} èdtan"),
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\b(\d+)\s*(?:years?|yrs?|ans?|an|lane)\b",
+        lambda m: year_liaison.get(int(m.group(1)), f"{ht_int_to_words(m.group(1))} an"),
         out,
         flags=re.IGNORECASE,
     )
@@ -280,6 +296,26 @@ def normalize_for_creole_tts(text: str) -> str:
         lambda m: ht_int_to_words(m.group(1).replace(",", "").replace(" ", "")),
         out,
     )
+
+    # Apply liaisons even when numbers were already spelled out
+    for pattern, repl in (
+        (r"\bde\s+èdtan\b", "de zèdtan"),
+        (r"\btwa\s+èdtan\b", "twa zèdtan"),
+        (r"\bsis\s+èdtan\b", "siz èdtan"),
+        (r"\bnèf\s+èdtan\b", "nèv èdtan"),
+        (r"\bdis\s+èdtan\b", "diz èdtan"),
+        (r"\bde\s+è\b", "de zè"),
+        (r"\btwa\s+è\b", "twa zè"),
+        (r"\bsis\s+è\b", "siz è"),
+        (r"\bnèf\s+è\b", "nèv è"),
+        (r"\bdis\s+è\b", "diz è"),
+        (r"\bde\s+an\b", "de zan"),
+        (r"\btwa\s+an\b", "twa zan"),
+        (r"\bsis\s+an\b", "siz an"),
+        (r"\bnèf\s+an\b", "nèv an"),
+        (r"\bdis\s+an\b", "diz an"),
+    ):
+        out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
 
     # Contextual "youn" (counting) vs "yon" (before a noun, unit, or pre-nominal adjective)
     out = re.sub(
