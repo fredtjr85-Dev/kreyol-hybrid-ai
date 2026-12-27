@@ -176,6 +176,33 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
 
         @JavascriptInterface
+        public String setLanguageTag(String tag) {
+            if (nativeTts == null || !ttsReady || tag == null) return activeVoiceInfo;
+            String norm = tag.trim().toLowerCase(Locale.ROOT);
+            Locale[] candidates;
+            if (norm.startsWith("en")) {
+                candidates = new Locale[]{ Locale.US, Locale.ENGLISH };
+            } else if (norm.startsWith("fr")) {
+                candidates = new Locale[]{ new Locale("fr", "HT"), Locale.CANADA_FRENCH, Locale.FRANCE };
+            } else if (norm.startsWith("es")) {
+                candidates = new Locale[]{ new Locale("es", "US"), new Locale("es", "DO"), new Locale("es", "ES"), new Locale("es") };
+            } else if (norm.startsWith("pt")) {
+                candidates = new Locale[]{ new Locale("pt", "BR"), new Locale("pt") };
+            } else {
+                candidates = new Locale[]{ new Locale("ht", "HT"), new Locale("ht"), new Locale("fr", "HT"), Locale.CANADA_FRENCH, Locale.FRANCE };
+            }
+            for (Locale loc : candidates) {
+                int avail = nativeTts.isLanguageAvailable(loc);
+                if (avail >= TextToSpeech.LANG_AVAILABLE) {
+                    nativeTts.setLanguage(loc);
+                    activeVoiceInfo = loc.toLanguageTag();
+                    break;
+                }
+            }
+            return activeVoiceInfo;
+        }
+
+        @JavascriptInterface
         public void speakExpressive(String segmentsJson) {
             if (nativeTts == null || !ttsReady || segmentsJson == null || segmentsJson.trim().isEmpty()) return;
             try {

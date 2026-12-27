@@ -127,7 +127,18 @@
       <!-- TAB 1: GENERAL / VOICE / APPEARANCE / UPDATES -->
       <section id="view-studio" class="drawer-panel" role="tabpanel" aria-labelledby="tab-studio">
         <div class="group">
-          <h3 class="group-title">Vwa &amp; Wake Word</h3>
+          <h3 class="group-title">Lang &amp; Vwa</h3>
+          <div class="field">
+            <label for="language-select">Lang prensipal (ou ka mande nenpòt lè)</label>
+            <select id="language-select">
+              <option value="ht" selected>🇭🇹 Kreyòl Ayisyen (Defo)</option>
+              <option value="en">🇺🇸 English</option>
+              <option value="fr">🇫🇷 Français</option>
+              <option value="es">🇪🇸 Español</option>
+              <option value="pt-BR">🇧🇷 Português (Brasil)</option>
+              <option value="auto">🌐 Otomatik (swiv lang ou pale a)</option>
+            </select>
+          </div>
           <div class="toggle-row">
             <span>Wake word otomatik (<strong>Hey Baz</strong>)</span>
             <input id="wake-word-toggle" type="checkbox" />
@@ -352,8 +363,8 @@
     </div>
   </aside>
 
-  <script src="/sdk/kreyol-widget.js?v=1.3.1-pers1"></script>
-  <script src="/sdk/fatiman-onnx.js?v=1.3.1-pers1"></script>
-  <script src="/studio/assets/app.js?v=1.3.1-pers1"></script>
+  <script src="/sdk/kreyol-widget.js?v=1.3.1-lang1"></script>
+  <script src="/sdk/fatiman-onnx.js?v=1.3.1-lang1"></script>
+  <script src="/studio/assets/app.js?v=1.3.1-lang1"></script>
 </body>
 </html>

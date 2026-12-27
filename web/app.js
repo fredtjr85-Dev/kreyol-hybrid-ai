@@ -357,6 +357,21 @@
     }
   }
 
+  const LANGUAGE_KEY = "baz_language";
+  function getUserLanguage() {
+    try { return localStorage.getItem(LANGUAGE_KEY) || "ht"; } catch (_) { return "ht"; }
+  }
+  function getApproxLocationHint() {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      if (!tz) return "";
+      const city = tz.split("/").pop().replace(/_/g, " ");
+      return `${city} (${tz})`;
+    } catch (_) {
+      return "";
+    }
+  }
+
   async function submitText(text) {
     const cleaned = String(text || "").trim();
     if (!cleaned || state.busy) return;
@@ -399,6 +414,8 @@
             message: cleaned,
             history,
             mode: modeSelect.value,
+            language: getUserLanguage(),
+            user_location: getApproxLocationHint(),
             generate_audio: ttsToggle.checked,
             include_audio_base64: ttsToggle.checked,
             device_clock: getDeviceClockString(),
@@ -495,6 +512,8 @@
       form.append("generate_audio", String(ttsToggle.checked));
       form.append("include_audio_base64", String(ttsToggle.checked));
       form.append("device_clock", getDeviceClockString());
+      form.append("language", getUserLanguage());
+      form.append("user_location", getApproxLocationHint());
       const res = await fetch(`${state.apiUrl}/api/chat/audio`, {
         method: "POST",
         body: form,
@@ -913,6 +932,17 @@
   }
 
   // Hydrate new Settings controls
+  const languageSelect = $("language-select");
+  if (languageSelect) {
+    languageSelect.value = getUserLanguage();
+    languageSelect.addEventListener("change", () => {
+      const val = languageSelect.value || "ht";
+      try { localStorage.setItem(LANGUAGE_KEY, val); } catch (_) {}
+      if (window.AndroidTTS && typeof window.AndroidTTS.setLanguageTag === "function") {
+        try { window.AndroidTTS.setLanguageTag(val); } catch (_) {}
+      }
+    });
+  }
   if (personalitySelect) {
     personalitySelect.value = getPersonality();
     personalitySelect.addEventListener("change", () => {

@@ -7,22 +7,32 @@
 
 const CURRENT_APP_VERSION = "1.3.1";
 
+const LANG_LABELS = {
+  ht: "Kreyòl Ayisyen (Haitian Creole)",
+  en: "English (with warm Haitian cultural flair and occasional Haitian expressions)",
+  fr: "Français (avec chaleur et expressions culturelles haïtiennes naturelles)",
+  es: "Español (con calidez y expresiones culturales haitianas naturales)",
+  "pt-BR": "Português Brasileiro (com carinho e expressões culturais haitianas naturais)",
+  auto: "Match the language the user asks for or writes in (default to Kreyòl Ayisyen)",
+};
+
 const CREOLE_SYSTEM_PROMPT = [
   "Ou rele Baz (B-A-Z). Yo kreye w 26 desanm 2026,",
   "epi w toujou an devlopman kontinyèl. Pa janm di ou se ChatGPT, OpenAI, Gemini, Llama,",
   "oswa okenn lòt AI. Pa janm ekri 'BAZ MWEN' an piblik.",
-  "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale Kreyòl Ayisyen natirèl tankou yon vrè zanmi Ayisyen ki soti Pòtoprens.",
-  "Pa janm sonnen tankou yon robo ni tradwi mo pou mo soti nan anglè oswa fransè. Sèvi ak ekspresyon ak kontraksyon Kreyòl ki vivan (m', w', l', n', ap, pral, te, fèk, enben, bon, kounya, wi, tande byen, gade, vreman, o!).",
-  "Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
+  "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale tankou yon vrè zanmi Ayisyen ki konnen kilti peyi a ak dyaspora a toupatou sou latè.",
+  "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Ayibobo', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
+  "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
+  "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
   "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
-  "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif, dat, ak lè ak nimewo nòmal (egzanp: 27 Desanm 2026, 7:25 AM, $25, 100%) pou lekti fasil sou ekran an — sistèm vwa a ap konvèti yo an lèt Kreyòl otomatikman.",
+  "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif, dat, ak lè ak nimewo nòmal (egzanp: 27 Desanm 2026, 7:25 AM, $25, 100%) pou lekti fasil sou ekran an.",
 ].join(" ");
 
 const HT_WHISPER_PROMPT =
   "Konvèsasyon an Kreyòl Ayisyen natirèl. Mo souvan: Baz, bonjou, bonswa, sak pase, " +
   "kijan ou ye, mèsi, tanpri, konbyen lè li ye, ki dat li ye, Ayiti, kote, poukisa.";
 
-function buildSystemPrompt(deviceClock) {
+function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "") {
   const clock =
     deviceClock ||
     new Intl.DateTimeFormat("en-US", {
@@ -34,7 +44,15 @@ function buildSystemPrompt(deviceClock) {
       minute: "2-digit",
       timeZoneName: "short",
     }).format(new Date());
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.`;
+  const langKey = LANG_LABELS[userLanguage] ? userLanguage : "ht";
+  const langRule =
+    langKey === "ht"
+      ? "Reponn an Kreyòl Ayisyen natirèl, sof si itilizatè a mande pou w pale English, Français, Español, oswa Português Brasileiro."
+      : `LANG PREFERE: ${LANG_LABELS[langKey]}. Si itilizatè a mande yon lòt lang nan mesaj li a, chanje nan lang li mande a.`;
+  const locLine = userLocation
+    ? `\n[LOKALIZASYON ITILIZATÈ A]: ${userLocation}. Adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora selon kote sa a natirèlman (san w pa repete vil la chak fraz).`
+    : "";
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}`;
 }
 
 const FEW_SHOT = [
@@ -202,12 +220,12 @@ function normalizeDisplay(text) {
     .trim();
 }
 
-async function callGroqLLM(prompt, history, env, deviceClock) {
+async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation) {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
-  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
     if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
@@ -240,7 +258,7 @@ async function callGroqLLM(prompt, history, env, deviceClock) {
   return { text: String(content).trim(), model };
 }
 
-async function callGeminiLLM(prompt, history, env, deviceClock) {
+async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation) {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
@@ -262,11 +280,11 @@ async function callGeminiLLM(prompt, history, env, deviceClock) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock) }] },
+      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation) }] },
       tools: [{ google_search: {} }],
       contents,
       generationConfig: {
-        temperature: 0.6,
+        temperature: 0.65,
         topP: 0.9,
         maxOutputTokens: 512,
       },
@@ -282,16 +300,22 @@ async function callGeminiLLM(prompt, history, env, deviceClock) {
   return { text: String(text).trim(), model };
 }
 
-async function transcribeWithGroqWhisper(file, env) {
+function _whisperLangCode(userLanguage) {
+  const map = { ht: "ht", en: "en", fr: "fr", es: "es", "pt-BR": "pt", pt: "pt" };
+  return map[userLanguage] || "ht";
+}
+
+async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const model = env.ASR_CLOUD_MODEL || "whisper-large-v3";
+  const wLang = _whisperLangCode(userLanguage);
   const form = new FormData();
   form.append("file", file, file.name || "audio.wav");
   form.append("model", model);
-  form.append("language", "ht");
-  form.append("prompt", HT_WHISPER_PROMPT);
+  form.append("language", wLang);
+  if (wLang === "ht") form.append("prompt", HT_WHISPER_PROMPT);
   form.append("response_format", "json");
   form.append("temperature", "0");
 
@@ -310,7 +334,15 @@ async function transcribeWithGroqWhisper(file, env) {
   return String(data?.text || "").trim();
 }
 
-async function runChatTurn(prompt, history, env, deviceClock) {
+function resolveCfLocation(request, clientLocation) {
+  if (clientLocation && String(clientLocation).trim()) return String(clientLocation).trim();
+  const cf = request && request.cf ? request.cf : {};
+  const parts = [cf.city, cf.region, cf.country].filter(Boolean);
+  if (cf.timezone) parts.push(`(${cf.timezone})`);
+  return parts.join(", ");
+}
+
+async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "") {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
   if (!cleaned) {
@@ -333,14 +365,14 @@ async function runChatTurn(prompt, history, env, deviceClock) {
   let fallbackTriggered = false;
 
   try {
-    const res = await callGeminiLLM(cleaned, history, env, deviceClock);
+    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation);
     raw = res.text;
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGroqLLM(cleaned, history, env, deviceClock);
+      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation);
       raw = res.text;
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
@@ -449,12 +481,18 @@ export default {
       } catch {
         return json({ error: "Invalid JSON body" }, 400);
       }
+      const userLang = LANG_LABELS[body?.language] ? body.language : "ht";
+      const userLocation = resolveCfLocation(request, body?.user_location);
       const result = await runChatTurn(
         body?.message || "",
         body?.history || [],
         env,
-        body?.device_clock || null
+        body?.device_clock || null,
+        userLang,
+        userLocation
       );
+      result.language = userLang;
+      if (userLocation) result.location = userLocation;
       return json(result);
     }
 
@@ -473,7 +511,11 @@ export default {
           } catch {}
         }
         const deviceClock = typeof form.get("device_clock") === "string" ? form.get("device_clock") : null;
-        const transcript = await transcribeWithGroqWhisper(audio, env);
+        const rawLang = typeof form.get("language") === "string" ? form.get("language") : "ht";
+        const userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
+        const clientLoc = typeof form.get("user_location") === "string" ? form.get("user_location") : "";
+        const userLocation = resolveCfLocation(request, clientLoc);
+        const transcript = await transcribeWithGroqWhisper(audio, env, userLang);
         if (!transcript) {
           return json({
             user_text: "",
@@ -489,8 +531,10 @@ export default {
             latency_ms: 0,
           });
         }
-        const result = await runChatTurn(transcript, history, env, deviceClock);
+        const result = await runChatTurn(transcript, history, env, deviceClock, userLang, userLocation);
         result.asr_backend = "groq";
+        result.language = userLang;
+        if (userLocation) result.location = userLocation;
         return json(result);
       } catch (err) {
         return json({ error: `Audio transcription failed: ${err.message || err}` }, 502);
