@@ -297,7 +297,40 @@ function spellOutNumbersForCreoleTTS(text) {
   // Lowercase stray ALL-CAPS words >= 3 letters so Fatiman pronounces them instead of spelling
   out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
 
-  return out.replace(/\s{2,}/g, " ").replace(/\s+([,.;!?])/g, "$1").trim();
+  // Strip raw URLs & emails so TTS never reads "h-t-t-p-s colon slash slash"
+  out = out.replace(/https?:\/\/\S+/gi, " lyen an ");
+  out = out.replace(/\bwww\.\S+/gi, " ");
+  out = out.replace(/\S+@\S+\.\S+/g, " imèl la ");
+
+  // Convert meaningful symbols to natural spoken Haitian Creole
+  out = out
+    .replace(/\s*&\s*/g, " ak ")
+    .replace(/\s*\+\s*/g, " plis ")
+    .replace(/\s*=\s*/g, " egal ")
+    .replace(/\s*[×]\s*/g, " fwa ")
+    .replace(/\s*(?:->|=>|→|⇒)\s*/g, ", ")
+    .replace(/…/g, ". ");
+
+  // Remove brackets, quotes, bullets, slashes, and misc symbols that models read aloud
+  out = out
+    .replace(/[()[\]{}<>"«»„“”`~^*_\\|/@#$•·▪▸►✓✔✗✘★☆°§¶†‡]/g, " ")
+    .replace(/[:;]+/g, ", ")
+    .replace(/\.{2,}/g, ". ")
+    .replace(/!{2,}/g, "! ")
+    .replace(/\?{2,}/g, "? ")
+    .replace(/,{2,}/g, ", ")
+    .replace(/[-–—]{1,}/g, " ")
+    // Remove standalone apostrophes while preserving Creole contractions (m', w', l', n')
+    .replace(/(?<![a-zA-Zà-ÿÀ-Ÿ])'|'(?![a-zA-Zà-ÿÀ-Ÿ])/g, " ")
+    // Final strict whitelist: keep only letters, spaces, contractions, and single . , ! ?
+    .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9'.,!?\s]/g, " ")
+    .replace(/(?:\s*,\s*)+/g, ", ")
+    .replace(/\s+([.,!?])/g, "$1")
+    .replace(/^[.,!?\s]+/, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  return out;
 }
 
 function stripMarkdownForTTS(text) {

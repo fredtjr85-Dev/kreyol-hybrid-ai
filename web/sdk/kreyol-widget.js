@@ -211,7 +211,32 @@
     );
     out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
     out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
-    return out.replace(/\s{2,}/g, " ").replace(/\s+([,.;!?])/g, "$1").trim();
+
+    out = out.replace(/https?:\/\/\S+/gi, " lyen an ");
+    out = out.replace(/\bwww\.\S+/gi, " ");
+    out = out.replace(/\S+@\S+\.\S+/g, " imèl la ");
+    out = out
+      .replace(/\s*&\s*/g, " ak ")
+      .replace(/\s*\+\s*/g, " plis ")
+      .replace(/\s*=\s*/g, " egal ")
+      .replace(/\s*[×]\s*/g, " fwa ")
+      .replace(/\s*(?:->|=>|→|⇒)\s*/g, ", ")
+      .replace(/…/g, ". ")
+      .replace(/[()[\]{}<>"«»„“”`~^*_\\|/@#$•·▪▸►✓✔✗✘★☆°§¶†‡]/g, " ")
+      .replace(/[:;]+/g, ", ")
+      .replace(/\.{2,}/g, ". ")
+      .replace(/!{2,}/g, "! ")
+      .replace(/\?{2,}/g, "? ")
+      .replace(/,{2,}/g, ", ")
+      .replace(/[-–—]{1,}/g, " ")
+      .replace(/(?<![a-zA-Zà-ÿÀ-Ÿ])'|'(?![a-zA-Zà-ÿÀ-Ÿ])/g, " ")
+      .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9'.,!?\s]/g, " ")
+      .replace(/(?:\s*,\s*)+/g, ", ")
+      .replace(/\s+([.,!?])/g, "$1")
+      .replace(/^[.,!?\s]+/, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    return out;
   }
 
   function stripMarkdownForTTS(text) {

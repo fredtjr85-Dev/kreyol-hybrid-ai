@@ -266,6 +266,33 @@ def normalize_for_creole_tts(text: str) -> str:
     # Lowercase stray ALL-CAPS words >= 3 chars so Fatiman pronounces instead of spelling
     out = re.sub(r"\b[A-ZÀ-Ÿ]{3,}\b", lambda m: m.group(0).lower(), out)
 
+    # Strip raw URLs & emails so TTS never reads "http colon slash slash"
+    out = re.sub(r"https?://\S+", " lyen an ", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bwww\.\S+", " ", out, flags=re.IGNORECASE)
+    out = re.sub(r"\S+@\S+\.\S+", " imèl la ", out)
+
+    # Convert meaningful symbols to natural spoken Haitian Creole
+    out = re.sub(r"\s*&\s*", " ak ", out)
+    out = re.sub(r"\s*\+\s*", " plis ", out)
+    out = re.sub(r"\s*=\s*", " egal ", out)
+    out = re.sub(r"\s*×\s*", " fwa ", out)
+    out = re.sub(r"\s*(?:->|=>|→|⇒)\s*", ", ", out)
+    out = out.replace("…", ". ")
+
+    # Remove brackets, quotes, bullets, slashes, and misc symbols that models read aloud
+    out = re.sub(r"[()\[\]{}<>\"«»„“”`~^*_\\|/@#$•·▪▸►✓✔✗✘★☆°§¶†‡]", " ", out)
+    out = re.sub(r"[:;]+", ", ", out)
+    out = re.sub(r"\.{2,}", ". ", out)
+    out = re.sub(r"!{2,}", "! ", out)
+    out = re.sub(r"\?{2,}", "? ", out)
+    out = re.sub(r",{2,}", ", ", out)
+    out = re.sub(r"[-–—]+", " ", out)
+    # Keep apostrophes only inside words/contractions (m', w', l', n')
+    out = re.sub(r"(?<![a-zA-Zà-ÿÀ-Ÿ])'|'(?![a-zA-Zà-ÿÀ-Ÿ])", " ", out)
+    # Final strict whitelist: letters, digits, spaces, contractions, single . , ! ?
+    out = re.sub(r"[^a-zA-Zà-ÿÀ-Ÿ0-9'.,!?\s]", " ", out)
+    out = re.sub(r"(?:\s*,\s*)+", ", ", out)
+    out = re.sub(r"\s+([.,!?])", r"\1", out)
+    out = re.sub(r"^[.,!?\s]+", "", out)
     out = re.sub(r"\s{2,}", " ", out)
-    out = re.sub(r"\s+([,.;!?])", r"\1", out)
     return out.strip()
