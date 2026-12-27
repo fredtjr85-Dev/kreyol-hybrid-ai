@@ -394,27 +394,84 @@ function spellOutNumbersForCreoleTTS(text) {
     [/\bsèvè\b/gi, "sèvè"],
     [/\btelefon\b/gi, "telefòn"],
     [/\bkombyen\b/gi, "konbyen"],
-    [/\bpoukisa'w\b/gi, "poukisa w"],
-    [/\bkijan'w\b/gi, "kijan w"],
-    [/\bpaske'l\b/gi, "paske l"],
-    [/\bpou'w\b/gi, "pou w"],
-    [/\bpou'm\b/gi, "pou m"],
-    [/\bdi'm\b/gi, "di m"],
-    [/\bede'm\b/gi, "ede m"],
+    [/\bpoukisa['’]w\b/gi, "poukisa w"],
+    [/\bkijan['’]w\b/gi, "kijan w"],
+    [/\bpaske['’]l\b/gi, "paske l"],
+    [/\bpou['’]w\b/gi, "pou w"],
+    [/\bpou['’]m\b/gi, "pou m"],
+    [/\bdi['’]m\b/gi, "di m"],
+    [/\bede['’]m\b/gi, "ede m"],
   ];
   for (const [re, rep] of UNAMB_IPN) out = out.replace(re, rep);
+
+  // Normalize Unicode NFC, strip zero-width chars, expand ligatures (FR/EN/ES/PT)
+  out = out
+    .normalize("NFC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/œ/g, "oe")
+    .replace(/Œ/g, "Oe")
+    .replace(/æ/g, "ae")
+    .replace(/Æ/g, "Ae")
+    .replace(/ß/g, "ss");
+
+  // Expand dotted acronyms & common multilingual abbreviations so voices never spell them
+  const ABBREV_MAP = [
+    [/\bU\.S\.A\.?(?=\s|[.,!?;:)\]]|$)/gi, "Etazini"],
+    [/\bU\.S\.?(?=\s|[.,!?;:)\]]|$)/gi, "Etazini"],
+    [/\bO\.N\.U\.?(?=\s|[.,!?;:)\]]|$)/gi, "onu"],
+    [/\bN\.Y\.?(?=\s|[.,!?;:)\]]|$)/gi, "New York"],
+    [/\bD\.C\.?(?=\s|[.,!?;:)\]]|$)/gi, "Disi"],
+    [/\bDr\./gi, "Doktè"],
+    [/\bMr\./gi, "Misye"],
+    [/\bMrs\./gi, "Madanm"],
+    [/\bMs\./gi, "Madmwazèl"],
+    [/\bMme\.?(?=\s|[.,!?;:)\]]|$)/gi, "Madanm"],
+    [/\bMlle\.?(?=\s|[.,!?;:)\]]|$)/gi, "Madmwazèl"],
+    [/\bMgr\.?(?=\s|[.,!?;:)\]]|$)/gi, "Monseyè"],
+    [/\bProf\./gi, "Pwofesè"],
+    [/\bSt\./gi, "Sen"],
+    [/\bSte\./gi, "Sent"],
+    [/\bAve\.?(?=\s|[.,!?;:)\]]|$)/gi, "Avni"],
+    [/\bBlvd\.?(?=\s|[.,!?;:)\]]|$)/gi, "Boulva"],
+    [/\bvs\.?(?=\s|[.,!?;:)\]]|$)/gi, "kont"],
+    [/\betc\./gi, "ak lòt ankò"],
+    [/\be\.g\./gi, "pa egzanp"],
+    [/\bi\.e\./gi, "sa vle di"],
+    [/\bp\.ex\./gi, "pa egzanp"],
+    [/\bNo\.\s*(?=\d)/gi, "nimewo "],
+    [/\bn°\s*(?=\d)/gi, "nimewo "],
+    [/\bUSD\b/g, "dola ameriken"],
+    [/\bHTG\b/g, "goud"],
+    [/\bCAD\b/g, "dola kanadyen"],
+    [/\bEUR\b/g, "ewo"],
+    [/\bBRL\b/g, "reyal"],
+    [/\b(\d+)\s*°\s*C\b/gi, "$1 degre Sèlsiyis"],
+    [/\b(\d+)\s*°\s*F\b/gi, "$1 degre Farenayt"],
+    [/\bkm\b/gi, "kilomèt"],
+    [/\bkg\b/gi, "kilo"],
+    [/\bcm\b/gi, "santimèt"],
+    [/\bmin\b/gi, "minit"],
+    [/\bsec\b/gi, "segond"],
+    [/\bPDF\b/g, "dokiman pdf"],
+    [/\bFAQ\b/g, "kesyon souvan"],
+    [/\bGPS\b/g, "lokalizasyon"],
+    [/\bSMS\b/g, "mesaj tèks"],
+    [/\bAI\b/g, "entèlijans atifisyèl"],
+  ];
+  for (const [re, rep] of ABBREV_MAP) out = out.replace(re, rep);
 
   // Haitian Creole 'g' is ALWAYS hard /ɡ/ (like "gue"/"guerre"), NEVER soft /ʒ/ ("j"),
   // even before front vowels (e, è, é, ê, i, y). Apply only to TTS text; UI keeps IPN spelling.
   out = out.replace(/([gG])(?=[eèéêiyEÈÉÊIY])/g, "$1u");
 
-  // Clean stray hyphens between words (prevents Unigram tokenizer spelling/pausing awkwardly)
+  // Clean stray hyphens & dotted letter spelling (e.g. "B.A.Z" -> "Baz", "P-A-U-L" -> "paul")
+  out = out.replace(/\b([A-Za-z])\.([A-Za-z])\.([A-Za-z])\.?/g, "$1$2$3");
   out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
 
-  // Lowercase stray ALL-CAPS words >= 3 letters so Fatiman pronounces them instead of spelling
+  // Lowercase stray ALL-CAPS words >= 3 letters so TTS pronounces names/words instead of spelling
   out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
   // Turn "B-A-Z" / "BAZ" into natural spoken "Baz"
-  out = out.replace(/\b[Bb]\s*[- ]?\s*[Aa]\s*[- ]?\s*[Zz]\b/g, "Baz");
+  out = out.replace(/\b[Bb]\s*[- .]?\s*[Aa]\s*[- .]?\s*[Zz]\b/g, "Baz");
 
   // Strip raw URLs & emails so TTS never reads "h-t-t-p-s colon slash slash"
   out = out.replace(/https?:\/\/\S+/gi, " lyen an ");
@@ -427,8 +484,14 @@ function spellOutNumbersForCreoleTTS(text) {
     .replace(/\s*\+\s*/g, " plis ")
     .replace(/\s*=\s*/g, " egal ")
     .replace(/\s*[×]\s*/g, " fwa ")
+    .replace(/\s*÷\s*/g, " divize pa ")
+    .replace(/€/g, " ewo ")
+    .replace(/£/g, " liv ")
     .replace(/\s*(?:->|=>|→|⇒)\s*/g, ", ")
     .replace(/…/g, ". ");
+
+  // Smooth apostrophe contractions so basic voices don't spell or pause awkwardly
+  out = out.replace(/\b([mwlnytbdjsMWLNYTBDJS])['’]([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
 
   // Remove brackets, quotes, bullets, slashes, and misc symbols that models read aloud
   out = out
@@ -439,7 +502,7 @@ function spellOutNumbersForCreoleTTS(text) {
     .replace(/\?{2,}/g, "? ")
     .replace(/,{2,}/g, ", ")
     .replace(/[-–—]{1,}/g, " ")
-    // Remove standalone apostrophes while preserving Creole contractions (m', w', l', n')
+    // Remove standalone apostrophes while preserving internal ones
     .replace(/(?<![a-zA-Zà-ÿÀ-Ÿ])'|'(?![a-zA-Zà-ÿÀ-Ÿ])/g, " ")
     // Final strict whitelist: keep only letters, spaces, contractions, and single . , ! ?
     .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9'.,!?\s]/g, " ")
@@ -450,6 +513,19 @@ function spellOutNumbersForCreoleTTS(text) {
     .trim();
 
   return out;
+}
+
+/**
+ * Diacritic-folded phonetic version for basic non-Creole on-device TTS voices
+ * (e.g., default Android en-US TTS) that spell out or choke on accented characters.
+ */
+function foldAccentsForBasicTTS(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’]/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 function stripMarkdownForTTS(text) {
@@ -1047,10 +1123,12 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   const ttsCandidate = isReport
     ? displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]|\n---\n|\n##\s*(?:Sous|Sources|Referans)/i)[0].slice(0, 500)
     : displayText;
+  const ttsClean = stripMarkdownForTTS(ttsCandidate);
   return {
     user_text: cleaned,
     response: displayText,
-    tts_text: stripMarkdownForTTS(ttsCandidate),
+    tts_text: ttsClean,
+    tts_text_ascii: foldAccentsForBasicTTS(ttsClean),
     backend: "cloud",
     badge: "☁️ Cloud",
     route_reason: routeReason,
@@ -1643,7 +1721,8 @@ export default {
         }
       }
       return json({
-        tts_text: stripMarkdownForTTS(text),
+        tts_text: text,
+        tts_text_ascii: foldAccentsForBasicTTS(text),
         audio_url: null,
         audio_base64: null,
         sampling_rate: null,

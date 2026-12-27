@@ -343,17 +343,70 @@ def normalize_for_creole_tts(text: str) -> str:
     ):
         out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
 
+    # Normalize Unicode NFC, strip zero-width chars, expand ligatures (FR/EN/ES/PT)
+    import unicodedata
+    out = unicodedata.normalize("NFC", out)
+    out = re.sub(r"[\u200B-\u200D\uFEFF]", "", out)
+    out = out.replace("œ", "oe").replace("Œ", "Oe").replace("æ", "ae").replace("Æ", "Ae").replace("ß", "ss")
+
+    # Expand common multilingual abbreviations & units so voices never spell them out
+    for pattern, repl in (
+        (r"\bU\.S\.A\.?(?=\s|[.,!?;:)\]]|$)", "Etazini"),
+        (r"\bU\.S\.?(?=\s|[.,!?;:)\]]|$)", "Etazini"),
+        (r"\bO\.N\.U\.?(?=\s|[.,!?;:)\]]|$)", "onu"),
+        (r"\bN\.Y\.?(?=\s|[.,!?;:)\]]|$)", "New York"),
+        (r"\bD\.C\.?(?=\s|[.,!?;:)\]]|$)", "Disi"),
+        (r"\bDr\.", "Doktè"),
+        (r"\bMr\.", "Misye"),
+        (r"\bMrs\.", "Madanm"),
+        (r"\bMs\.", "Madmwazèl"),
+        (r"\bMme\.?(?=\s|[.,!?;:)\]]|$)", "Madanm"),
+        (r"\bMlle\.?(?=\s|[.,!?;:)\]]|$)", "Madmwazèl"),
+        (r"\bMgr\.?(?=\s|[.,!?;:)\]]|$)", "Monseyè"),
+        (r"\bProf\.", "Pwofesè"),
+        (r"\bSt\.", "Sen"),
+        (r"\bSte\.", "Sent"),
+        (r"\bAve\.?(?=\s|[.,!?;:)\]]|$)", "Avni"),
+        (r"\bBlvd\.?(?=\s|[.,!?;:)\]]|$)", "Boulva"),
+        (r"\bvs\.?(?=\s|[.,!?;:)\]]|$)", "kont"),
+        (r"\betc\.", "ak lòt ankò"),
+        (r"\be\.g\.", "pa egzanp"),
+        (r"\bi\.e\.", "sa vle di"),
+        (r"\bp\.ex\.", "pa egzanp"),
+        (r"\bNo\.\s*(?=\d)", "nimewo "),
+        (r"\bn°\s*(?=\d)", "nimewo "),
+        (r"\bUSD\b", "dola ameriken"),
+        (r"\bHTG\b", "goud"),
+        (r"\bCAD\b", "dola kanadyen"),
+        (r"\bEUR\b", "ewo"),
+        (r"\bBRL\b", "reyal"),
+        (r"\bkm\b", "kilomèt"),
+        (r"\bkg\b", "kilo"),
+        (r"\bcm\b", "santimèt"),
+        (r"\bmin\b", "minit"),
+        (r"\bsec\b", "segond"),
+        (r"\bPDF\b", "dokiman pdf"),
+        (r"\bFAQ\b", "kesyon souvan"),
+        (r"\bGPS\b", "lokalizasyon"),
+        (r"\bSMS\b", "mesaj tèks"),
+        (r"\bAI\b", "entèlijans atifisyèl"),
+    ):
+        out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
+
     # Haitian Creole 'g' is ALWAYS hard /ɡ/ (like "gue"/"guerre"), NEVER soft /ʒ/ ("j"),
     # even before front vowels (e, è, é, ê, i, y). Idempotent.
     out = re.sub(r"([gG])(?=[eèéêiyEÈÉÊIY])", r"\1u", out)
 
-    # Clean hyphens between letters so Unigram tokenizer reads words smoothly
+    # Collapse dotted acronyms & clean hyphens between letters
+    out = re.sub(r"\b([A-Za-z])\.([A-Za-z])\.([A-Za-z])\.?", r"\1\2\3", out)
     out = re.sub(r"([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", r"\1 \2", out)
 
     # Lowercase stray ALL-CAPS words >= 3 chars so Fatiman pronounces instead of spelling
     out = re.sub(r"\b[A-ZÀ-Ÿ]{3,}\b", lambda m: m.group(0).lower(), out)
     # Turn "B-A-Z" / "BAZ" into natural spoken "Baz"
-    out = re.sub(r"\b[Bb]\s*[- ]?\s*[Aa]\s*[- ]?\s*[Zz]\b", "Baz", out)
+    out = re.sub(r"\b[Bb]\s*[- .]?\s*[Aa]\s*[- .]?\s*[Zz]\b", "Baz", out)
+    # Smooth apostrophe contractions so basic voices never spell or pause awkwardly
+    out = re.sub(r"\b([mwlnytbdjsMWLNYTBDJS])['’]([a-zA-Zà-ÿÀ-Ÿ])", r"\1 \2", out)
 
     # Strip raw URLs & emails so TTS never reads "http colon slash slash"
     out = re.sub(r"https?://\S+", " lyen an ", out, flags=re.IGNORECASE)

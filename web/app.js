@@ -1494,8 +1494,26 @@
     // Tier 3: Native Android TTS bridge inside APK (expressive per-sentence pitch, rate & pauses)
     if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
       try {
+        let activeTag = "";
+        try {
+          if (typeof window.AndroidTTS.getVoiceInfo === "function") {
+            activeTag = String(window.AndroidTTS.getVoiceInfo() || "").toLowerCase();
+          }
+        } catch (_) {}
+        const needsAsciiFold = !activeTag.startsWith("ht") && !activeTag.startsWith("fr");
+        const foldBasic = (txt) => String(txt || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/['’]/g, " ")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+        const androidPlan = needsAsciiFold
+          ? plan.map((seg) => ({ ...seg, text: foldBasic(seg.text) }))
+          : plan;
+        const androidText = needsAsciiFold ? foldBasic(ttsText) : ttsText;
+
         if (typeof window.AndroidTTS.speakExpressive === "function") {
-          window.AndroidTTS.speakExpressive(JSON.stringify(plan));
+          window.AndroidTTS.speakExpressive(JSON.stringify(androidPlan));
         } else {
           if (typeof window.AndroidTTS.setSpeechRate === "function") {
             window.AndroidTTS.setSpeechRate(rate);
@@ -1503,14 +1521,14 @@
           if (typeof window.AndroidTTS.setPitch === "function") {
             window.AndroidTTS.setPitch(pitch);
           }
-          window.AndroidTTS.speak(ttsText);
+          window.AndroidTTS.speak(androidText);
         }
         const label = formatAndroidVoiceStatus();
         if (voiceStatus) voiceStatus.textContent = `Vwa: ${label}`;
         voiceController.markSpeakingUi(true);
         if (window.__setBazState) window.__setBazState("speaking", "");
         callbacks.onStart && callbacks.onStart(label);
-        const totalMs = plan.reduce((acc, seg) => acc + seg.pauseMs, Math.max(1500, ttsText.length * 65));
+        const totalMs = androidPlan.reduce((acc, seg) => acc + seg.pauseMs, Math.max(1500, androidText.length * 65));
         voiceController.androidTimer = setTimeout(() => {
           if (isStale()) return;
           voiceController.markSpeakingUi(false);
