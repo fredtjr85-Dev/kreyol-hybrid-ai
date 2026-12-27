@@ -1,12 +1,24 @@
 {
   "name": "baz-haitian-creole-language-pack",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "locale": "ht-HT",
   "fallback_locales": ["ht", "fr-HT", "fr-CA", "fr-FR"],
   "brand": "BAZ",
   "tagline": "Pale ak Baz ou.",
   "wake_word": "Hey Baz",
-  "strategy": "cloud_first_then_local",
+  "strategy": "local_first_then_cloud",
+  "consumers": {
+    "system_apps": {
+      "strategy": "local_first_then_cloud",
+      "tts_order": ["local_mms_tts", "native_os_tts", "cloud_tts_proxy"],
+      "stt_order": ["local_whisper_ht", "native_os_stt", "cloud_groq_whisper"]
+    },
+    "baz_chatbot": {
+      "strategy": "cloud_first_then_local",
+      "tts_order": ["cloud_tts_proxy", "local_mms_tts", "native_os_tts"],
+      "stt_order": ["cloud_groq_whisper", "local_whisper_ht", "native_os_stt"]
+    }
+  },
   "api": {
     "base_url": "https://kreyol-hybrid-ai.fjtrealestate.workers.dev",
     "health": "/health",

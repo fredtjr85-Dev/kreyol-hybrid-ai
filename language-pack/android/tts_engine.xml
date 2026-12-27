@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Place under res/xml/tts_engine.xml in your Android host app -->
+<tts-engine xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.baz.creole.BazTtsSettingsActivity" />

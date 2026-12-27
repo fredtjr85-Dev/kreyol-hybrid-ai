@@ -1,9 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Required for cloud-first Groq Whisper STT / BAZ API -->
+    <!-- Required for cloud fallback (Groq Whisper STT / BAZ API) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Required for microphone recording (Hey Baz / Pale ave m.) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <application>
+        <!-- System-wide Haitian Creole (ht-HT) Text-to-Speech engine selectable by ANY Android app -->
+        <service
+            android:name=".BazTextToSpeechService"
+            android:label="BAZ Kreyòl (ht-HT)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech.tts"
+                android:resource="@xml/tts_engine" />
+        </service>
+    </application>
 </manifest>

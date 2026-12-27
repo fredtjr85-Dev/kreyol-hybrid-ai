@@ -1,5 +1,15 @@
-<!-- Add these keys to your iOS app's Info.plist -->
+<!-- Add to your iOS/macOS app & extension Info.plist so other apps discover Haitian Creole (ht-HT) -->
+<key>CFBundleLocalizations</key>
+<array>
+    <string>ht</string>
+    <string>ht-HT</string>
+</array>
 <key>NSMicrophoneUsageDescription</key>
 <string>BAZ bezwen mikwo a pou l tande w an Kreyòl Ayisyen.</string>
 <key>NSSpeechRecognitionUsageDescription</key>
 <string>BAZ itilize rekonesans vwa pou tradui sa w di an tèks.</string>
+<!-- Shared App Group container for BAZ Language Pack data across host app + voice extension -->
+<key>com.apple.security.application-groups</key>
+<array>
+    <string>group.com.baz.creole.ht</string>
+</array>
