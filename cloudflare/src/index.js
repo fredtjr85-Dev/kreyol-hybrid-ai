@@ -758,16 +758,54 @@ function resolveCfLocation(request, clientLocation) {
   return parts.join(", ");
 }
 
+const BAZ_OSM_USER_AGENT = `BAZ-Haitian-Creole-AI/${CURRENT_APP_VERSION} (https://kreyol-hybrid-ai.fjtrealestate.workers.dev)`;
+const OSM_ATTRIBUTION = "© OpenStreetMap contributors";
+const CENSUS_ACS_YEAR = "2023";
+const CENSUS_ATTRIBUTION = `U.S. Census Bureau, ACS 5-Year ${CENSUS_ACS_YEAR}`;
+const _geoMemCache = new Map();
+const _censusMemCache = new Map();
+let _lastNominatimAt = 0;
+
+function _cacheGet(map, key) {
+  const hit = map.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.exp) {
+    map.delete(key);
+    return null;
+  }
+  return hit.val;
+}
+
+function _cacheSet(map, key, val, ttlMs, maxEntries = 200) {
+  if (map.size >= maxEntries) {
+    const firstKey = map.keys().next().value;
+    if (firstKey !== undefined) map.delete(firstKey);
+  }
+  map.set(key, { val, exp: Date.now() + ttlMs });
+}
+
+async function _throttleNominatim() {
+  const wait = Math.max(0, 1050 - (Date.now() - _lastNominatimAt));
+  if (wait > 0 && wait <= 1050) {
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  _lastNominatimAt = Date.now();
+}
+
 async function reverseGeocodeNominatim(coords) {
   if (!coords || typeof coords.lat !== "number" || typeof coords.lon !== "number") return "";
+  const cacheKey = `rev:${coords.lat.toFixed(3)},${coords.lon.toFixed(3)}`;
+  const cached = _cacheGet(_geoMemCache, cacheKey);
+  if (cached) return cached.summary || "";
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 3000);
+  const timer = setTimeout(() => ac.abort(), 3500);
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(coords.lat)}&lon=${encodeURIComponent(coords.lon)}&format=json&zoom=10`;
+    await _throttleNominatim();
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(coords.lat)}&lon=${encodeURIComponent(coords.lon)}&zoom=10`;
     const resp = await fetch(url, {
       signal: ac.signal,
       headers: {
-        "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}`,
+        "User-Agent": BAZ_OSM_USER_AGENT,
         "Accept": "application/json",
       },
     });
@@ -777,9 +815,346 @@ async function reverseGeocodeNominatim(coords) {
     const city = a.city || a.town || a.village || a.county || "";
     const state = a.state || a.region || "";
     const country = a.country || "";
-    return [city, state, country].filter(Boolean).join(", ");
+    const summary = [city, state, country].filter(Boolean).join(", ");
+    if (summary) _cacheSet(_geoMemCache, cacheKey, { summary, raw: data }, 24 * 60 * 60 * 1000);
+    return summary;
   } catch {
     return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function geocodeNominatimForward(query, limit = 5) {
+  const q = String(query || "").trim();
+  if (!q) return { results: [], error: "Missing query" };
+  const lim = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 10);
+  const cacheKey = `fwd:${lim}:${q.toLowerCase()}`;
+  const cached = _cacheGet(_geoMemCache, cacheKey);
+  if (cached) return { ...cached, cached: true };
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 5000);
+  try {
+    await _throttleNominatim();
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=${lim}`;
+    const resp = await fetch(url, {
+      signal: ac.signal,
+      headers: {
+        "User-Agent": BAZ_OSM_USER_AGENT,
+        "Accept": "application/json",
+      },
+    });
+    if (!resp.ok) throw new Error(`Nominatim HTTP ${resp.status}`);
+    const data = await resp.json();
+    const results = (Array.isArray(data) ? data : []).map((r) => ({
+      display_name: r.display_name || "",
+      lat: Number(r.lat),
+      lon: Number(r.lon),
+      type: r.type || r.class || "",
+      osm_type: r.osm_type || "",
+      osm_id: r.osm_id || null,
+    }));
+    const payload = {
+      query: q,
+      results,
+      source: "OpenStreetMap Nominatim",
+      attribution: OSM_ATTRIBUTION,
+    };
+    _cacheSet(_geoMemCache, cacheKey, payload, 24 * 60 * 60 * 1000);
+    return payload;
+  } catch (err) {
+    return {
+      query: q,
+      results: [],
+      source: "OpenStreetMap Nominatim",
+      attribution: OSM_ATTRIBUTION,
+      error: String(err?.message || err),
+      error_ht: "M pa ka jwenn adrès la nan OpenStreetMap kounye a. Tanpri eseye ankò talè.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function geocodeNominatimReverseDetailed(lat, lon) {
+  const cacheKey = `revfull:${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const cached = _cacheGet(_geoMemCache, cacheKey);
+  if (cached) return { ...cached, cached: true };
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 5000);
+  try {
+    await _throttleNominatim();
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+    const resp = await fetch(url, {
+      signal: ac.signal,
+      headers: {
+        "User-Agent": BAZ_OSM_USER_AGENT,
+        "Accept": "application/json",
+      },
+    });
+    if (!resp.ok) throw new Error(`Nominatim HTTP ${resp.status}`);
+    const data = await resp.json();
+    const payload = {
+      lat,
+      lon,
+      display_name: data?.display_name || "",
+      address: data?.address || {},
+      source: "OpenStreetMap Nominatim",
+      attribution: OSM_ATTRIBUTION,
+    };
+    _cacheSet(_geoMemCache, cacheKey, payload, 24 * 60 * 60 * 1000);
+    return payload;
+  } catch (err) {
+    return {
+      lat,
+      lon,
+      display_name: "",
+      address: {},
+      source: "OpenStreetMap Nominatim",
+      attribution: OSM_ATTRIBUTION,
+      error: String(err?.message || err),
+      error_ht: "M pa ka jwenn non zòn nan nan OpenStreetMap kounye a. Tanpri eseye ankò.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function geocodeCensusAddress(address) {
+  const addr = String(address || "").trim();
+  if (!addr) return { matches: [], error: "Missing address" };
+  const cacheKey = `census_geo:${addr.toLowerCase()}`;
+  const cached = _cacheGet(_geoMemCache, cacheKey);
+  if (cached) return { ...cached, cached: true };
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 6000);
+  try {
+    const url = `https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress?address=${encodeURIComponent(addr)}&benchmark=Public_AR_Current&vintage=Current_Current&format=json`;
+    const resp = await fetch(url, {
+      signal: ac.signal,
+      headers: { "User-Agent": BAZ_OSM_USER_AGENT, "Accept": "application/json" },
+    });
+    if (!resp.ok) throw new Error(`Census Geocoder HTTP ${resp.status}`);
+    const data = await resp.json();
+    const matches = (data?.result?.addressMatches || []).slice(0, 5).map((m) => ({
+      matched_address: m.matchedAddress || "",
+      lat: m.coordinates?.y ?? null,
+      lon: m.coordinates?.x ?? null,
+      tracts: (m.geographies?.["Census Tracts"] || []).map((t) => ({
+        geoid: t.GEOID,
+        state: t.STATE,
+        county: t.COUNTY,
+        tract: t.TRACT,
+        name: t.NAME,
+      })),
+    }));
+    const payload = {
+      address: addr,
+      matches,
+      source: "U.S. Census Geocoder",
+      attribution: "U.S. Census Bureau Geocoder",
+    };
+    _cacheSet(_geoMemCache, cacheKey, payload, 24 * 60 * 60 * 1000);
+    return payload;
+  } catch (err) {
+    return {
+      address: addr,
+      matches: [],
+      source: "U.S. Census Geocoder",
+      attribution: "U.S. Census Bureau Geocoder",
+      error: String(err?.message || err),
+      error_ht: "M pa ka kontakte Census Geocoder kounye a. Tanpri eseye ankò talè.",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const SAFE_OVERPASS_AMENITIES = new Set([
+  "place_of_worship", "school", "university", "college", "library", "hospital",
+  "clinic", "pharmacy", "doctors", "dentist", "restaurant", "cafe", "fast_food",
+  "bank", "atm", "post_office", "police", "fire_station", "fuel", "parking",
+  "community_centre", "social_facility", "marketplace", "supermarket", "bus_station",
+]);
+
+async function fetchOverpassPlaces({ lat, lon, amenity = "place_of_worship", radius = 5000 }) {
+  const safeAmenity = String(amenity || "place_of_worship").trim().toLowerCase().replace(/[^a-z_]/g, "");
+  if (!SAFE_OVERPASS_AMENITIES.has(safeAmenity)) {
+    return {
+      places: [],
+      error: `Unsupported amenity: ${safeAmenity}`,
+      error_ht: `Kalite kote "${safeAmenity}" pa sipòte. Eseye: place_of_worship, school, hospital, pharmacy, restaurant, bank.`,
+      supported_amenities: Array.from(SAFE_OVERPASS_AMENITIES),
+    };
+  }
+  const rad = Math.min(Math.max(parseInt(radius, 10) || 5000, 100), 20000);
+  const cacheKey = `poi:${safeAmenity}:${rad}:${lat.toFixed(3)},${lon.toFixed(3)}`;
+  const cached = _cacheGet(_geoMemCache, cacheKey);
+  if (cached) return { ...cached, cached: true };
+
+  const query = `[out:json][timeout:10];node["amenity"="${safeAmenity}"](around:${rad},${lat},${lon});out 25;`;
+  const mirrors = [
+    "https://overpass-api.de/api/interpreter",
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
+  let lastErr = null;
+  for (const endpoint of mirrors) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 7000);
+    try {
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        signal: ac.signal,
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "User-Agent": BAZ_OSM_USER_AGENT,
+          "Accept": "application/json",
+        },
+        body: `data=${encodeURIComponent(query)}`,
+      });
+      if (!resp.ok) throw new Error(`Overpass HTTP ${resp.status}`);
+      const ctype = (resp.headers.get("content-type") || "").toLowerCase();
+      if (!ctype.includes("json")) throw new Error("Overpass returned non-JSON response");
+      const data = await resp.json();
+      const places = (Array.isArray(data?.elements) ? data.elements : []).map((el) => ({
+        id: el.id,
+        name: el.tags?.name || "(San non)",
+        amenity: el.tags?.amenity || safeAmenity,
+        lat: el.lat,
+        lon: el.lon,
+        street: [el.tags?.["addr:housenumber"], el.tags?.["addr:street"]].filter(Boolean).join(" "),
+        city: el.tags?.["addr:city"] || "",
+        phone: el.tags?.phone || el.tags?.["contact:phone"] || "",
+        website: el.tags?.website || el.tags?.["contact:website"] || "",
+      }));
+      const payload = {
+        lat,
+        lon,
+        radius_m: rad,
+        amenity: safeAmenity,
+        places,
+        source: "OpenStreetMap Overpass API",
+        attribution: OSM_ATTRIBUTION,
+      };
+      _cacheSet(_geoMemCache, cacheKey, payload, 30 * 60 * 1000);
+      return payload;
+    } catch (err) {
+      lastErr = err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return {
+    lat,
+    lon,
+    radius_m: rad,
+    amenity: safeAmenity,
+    places: [],
+    source: "OpenStreetMap Overpass API",
+    attribution: OSM_ATTRIBUTION,
+    error: String(lastErr?.message || lastErr || "Overpass unavailable"),
+    error_ht: "M pa ka jwenn lis kote yo nan OpenStreetMap Overpass kounye a. Tanpri eseye ankò.",
+  };
+}
+
+async function fetchCensusACS({ zip = "", state = "", place = "", includeLang = false, env = {} }) {
+  const cleanZip = String(zip || "").replace(/\D/g, "").slice(0, 5);
+  const cleanState = String(state || "").replace(/\D/g, "").slice(0, 2);
+  const cleanPlace = String(place || "").replace(/\D/g, "").slice(0, 7);
+
+  // ACS 5-year 2023 base variables: NAME, Total Population, Median Household Income
+  const vars = ["NAME", "B01003_001E", "B19013_001E"];
+  if (includeLang) {
+    // C16001: Language Spoken at Home (English only, Spanish, French/Haitian/Cajun)
+    vars.push("C16001_001E", "C16001_002E", "C16001_003E", "C16001_006E");
+  }
+
+  let geoQuery = "";
+  if (cleanZip && cleanZip.length === 5) {
+    geoQuery = `for=zip%20code%20tabulation%20area:${cleanZip}`;
+  } else if (cleanState && cleanPlace) {
+    geoQuery = `for=place:${cleanPlace}&in=state:${cleanState}`;
+  } else if (cleanState) {
+    geoQuery = `for=state:${cleanState}`;
+  } else {
+    geoQuery = "for=state:12"; // Default example: Florida
+  }
+
+  const cacheKey = `acs:${CENSUS_ACS_YEAR}:${vars.join(",")}:${geoQuery}`;
+  const cached = _cacheGet(_censusMemCache, cacheKey);
+  if (cached) return { ...cached, cached: true };
+
+  // Server-side only Census API key (never exposed to browser)
+  const key = String(env.CENSUS_API_KEY || "").trim();
+  const keyParam = key ? `&key=${encodeURIComponent(key)}` : "";
+  const url = `https://api.census.gov/data/${CENSUS_ACS_YEAR}/acs/acs5?get=${vars.join(",")}&${geoQuery}${keyParam}`;
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 7000);
+  try {
+    const resp = await fetch(url, {
+      signal: ac.signal,
+      redirect: "manual",
+      headers: {
+        "User-Agent": BAZ_OSM_USER_AGENT,
+        "Accept": "application/json",
+      },
+    });
+    const loc = resp.headers.get("location") || "";
+    if (resp.status === 302 || loc.includes("missing_key") || resp.headers.get("x-datawebapi-keyerror")) {
+      throw new Error("CENSUS_API_KEY required by api.census.gov (missing_key redirect)");
+    }
+    if (!resp.ok) throw new Error(`U.S. Census API HTTP ${resp.status}`);
+    const ctype = (resp.headers.get("content-type") || "").toLowerCase();
+    if (!ctype.includes("json")) {
+      throw new Error("U.S. Census API returned non-JSON response (set CENSUS_API_KEY secret)");
+    }
+    const rows = await resp.json();
+    if (!Array.isArray(rows) || rows.length < 2) {
+      throw new Error("Empty U.S. Census response");
+    }
+    const headers = rows[0];
+    const records = rows.slice(1).slice(0, 50).map((r) => {
+      const obj = {};
+      headers.forEach((h, i) => { obj[h] = r[i]; });
+      const rec = {
+        name: obj.NAME || "",
+        total_population: obj.B01003_001E != null ? Number(obj.B01003_001E) : null,
+        median_household_income_usd: obj.B19013_001E != null ? Number(obj.B19013_001E) : null,
+        geo_id: {
+          state: obj.state || null,
+          place: obj.place || null,
+          zcta: obj["zip code tabulation area"] || null,
+        },
+      };
+      if (includeLang) {
+        rec.languages = {
+          total_pop_5_plus: obj.C16001_001E != null ? Number(obj.C16001_001E) : null,
+          english_only: obj.C16001_002E != null ? Number(obj.C16001_002E) : null,
+          spanish: obj.C16001_003E != null ? Number(obj.C16001_003E) : null,
+          french_haitian_cajun: obj.C16001_006E != null ? Number(obj.C16001_006E) : null,
+        };
+      }
+      return rec;
+    });
+    const payload = {
+      dataset: `ACS 5-Year ${CENSUS_ACS_YEAR}`,
+      source: "U.S. Census Bureau API (api.census.gov)",
+      attribution: CENSUS_ATTRIBUTION,
+      records,
+    };
+    _cacheSet(_censusMemCache, cacheKey, payload, 24 * 60 * 60 * 1000, 150);
+    return payload;
+  } catch (err) {
+    return {
+      dataset: `ACS 5-Year ${CENSUS_ACS_YEAR}`,
+      source: "U.S. Census Bureau API (api.census.gov)",
+      attribution: CENSUS_ATTRIBUTION,
+      records: [],
+      error: String(err?.message || err),
+      error_ht: "M pa ka rale done U.S. Census yo kounye a. M pap envante chif popilasyon oswa revni — tanpri eseye ankò talè.",
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -1067,6 +1442,30 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     }
   }
 
+  // Live U.S. Census ACS 2023 auto-lookup when a user asks demographic/language stats for a 5-digit ZIP
+  const zipMatch = cleaned.match(/\b(\d{5})\b/);
+  const wantsCensus = /(?:census|resansman|popilasyon|population|revni|income|median|medyàn|mwayèn|lang|language|demograf|speaker|pale\s+kreyòl|haitian\s+creole)/i.test(cleaned);
+  if (zipMatch && wantsCensus) {
+    const wantsLang = /(?:lang|language|kreyòl|creole|speaker|panyòl|spanish|franse|french)/i.test(cleaned);
+    const censusRes = await fetchCensusACS({ zip: zipMatch[1], includeLang: wantsLang, env });
+    if (censusRes.records && censusRes.records.length) {
+      const rec = censusRes.records[0];
+      const langLine = rec.languages
+        ? ` Lang pale lakay (5+ an): total ${rec.languages.total_pop_5_plus}, Anglè sèlman ${rec.languages.english_only}, Panyòl ${rec.languages.spanish}, Franse/Kreyòl/Kajèn ${rec.languages.french_haitian_cajun}.`
+        : "";
+      const censusLine = `U.S. Census ACS 5-Year ${CENSUS_ACS_YEAR} pou ${rec.name}: Popilasyon total=${rec.total_population}, Revni medyàn fanmi=$${rec.median_household_income_usd}.${langLine} (Sous obligatwa pou site: ${CENSUS_ATTRIBUTION} — pa envante okenn chif.)`;
+      searchContext = searchContext ? `${searchContext}\n${censusLine}` : censusLine;
+      sources.unshift({
+        title: `U.S. Census Bureau — ${rec.name} (${CENSUS_ACS_YEAR} ACS 5-Year)`,
+        snippet: `Popilasyon: ${rec.total_population ?? "N/A"} | Revni medyàn: ${rec.median_household_income_usd != null ? "$" + rec.median_household_income_usd : "N/A"}`,
+        url: `https://api.census.gov/data/${CENSUS_ACS_YEAR}/acs/acs5?get=NAME,B01003_001E,B19013_001E&for=zip%20code%20tabulation%20area:${zipMatch[1]}`,
+      });
+    } else if (censusRes.error_ht) {
+      const note = `REMAK: Rechèch U.S. Census pou ZIP ${zipMatch[1]} echwe (${censusRes.error || "unavailable"}). Di itilizatè a sa an Kreyòl epi pa envante chif popilasyon oswa revni.`;
+      searchContext = searchContext ? `${searchContext}\n${note}` : note;
+    }
+  }
+
   let raw = "";
   let routeReason = "";
   let fallbackTriggered = false;
@@ -1280,6 +1679,87 @@ export default {
         headers: {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store, max-age=0",
+          ...CORS_HEADERS,
+        },
+      });
+    }
+
+    if (pathname === "/api/geocode" && request.method === "GET") {
+      const q = (url.searchParams.get("q") || "").trim();
+      const latRaw = url.searchParams.get("lat");
+      const lonRaw = url.searchParams.get("lon");
+      const useCensus = url.searchParams.get("census") === "1";
+      const limit = url.searchParams.get("limit") || "5";
+
+      let payload;
+      if (useCensus && q) {
+        payload = await geocodeCensusAddress(q);
+      } else if (latRaw !== null && lonRaw !== null) {
+        const lat = Number(latRaw);
+        const lon = Number(lonRaw);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          return json({ error: "Invalid lat/lon coordinates", error_ht: "Kowòdone lat/lon yo pa valid." }, 400);
+        }
+        payload = await geocodeNominatimReverseDetailed(lat, lon);
+      } else if (q) {
+        payload = await geocodeNominatimForward(q, limit);
+      } else {
+        return json({
+          error: "Provide ?q=address or ?lat=...&lon=... (add &census=1 for U.S. Census Geocoder)",
+          error_ht: "Tanpri bay ?q=adrès oubyen ?lat=...&lon=...",
+        }, 400);
+      }
+      return new Response(JSON.stringify(payload), {
+        status: payload.error ? 502 : 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": payload.error ? "no-store" : "public, max-age=3600",
+          ...CORS_HEADERS,
+        },
+      });
+    }
+
+    if (pathname === "/api/places" && (request.method === "GET" || request.method === "POST")) {
+      let lat, lon, amenity, radius;
+      if (request.method === "POST") {
+        let body = {};
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
+        lat = Number(body.lat);
+        lon = Number(body.lon);
+        amenity = body.amenity || "place_of_worship";
+        radius = body.radius || 5000;
+      } else {
+        lat = Number(url.searchParams.get("lat"));
+        lon = Number(url.searchParams.get("lon"));
+        amenity = url.searchParams.get("amenity") || "place_of_worship";
+        radius = url.searchParams.get("radius") || 5000;
+      }
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+        return json({ error: "Valid lat and lon are required", error_ht: "Fòk ou bay lat ak lon ki valid." }, 400);
+      }
+      const payload = await fetchOverpassPlaces({ lat, lon, amenity, radius });
+      const status = payload.supported_amenities ? 400 : (payload.error ? 502 : 200);
+      return new Response(JSON.stringify(payload), {
+        status,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": payload.error ? "no-store" : "public, max-age=1800",
+          ...CORS_HEADERS,
+        },
+      });
+    }
+
+    if (pathname === "/api/census" && request.method === "GET") {
+      const zip = (url.searchParams.get("zip") || "").trim();
+      const state = (url.searchParams.get("state") || "").trim();
+      const place = (url.searchParams.get("place") || "").trim();
+      const includeLang = url.searchParams.get("lang") === "1";
+      const payload = await fetchCensusACS({ zip, state, place, includeLang, env });
+      return new Response(JSON.stringify(payload), {
+        status: payload.error ? 502 : 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": payload.error ? "no-store" : "public, max-age=86400",
           ...CORS_HEADERS,
         },
       });
