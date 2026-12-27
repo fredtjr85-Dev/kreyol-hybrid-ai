@@ -47,8 +47,8 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "") 
   const langKey = LANG_LABELS[userLanguage] ? userLanguage : "ht";
   const langRule =
     langKey === "ht"
-      ? "Reponn an Kreyòl Ayisyen natirèl, sof si itilizatè a mande pou w pale English, Français, Español, oswa Português Brasileiro."
-      : `LANG PREFERE: ${LANG_LABELS[langKey]}. Si itilizatè a mande yon lòt lang nan mesaj li a, chanje nan lang li mande a.`;
+      ? "Lang defo ak prefere w SE Kreyòl Ayisyen natirèl, ak pèsonalite Ayisyen nèt. Reponn an Kreyòl Ayisyen sof si itilizatè a mande klèman pou English, Français, Español, oswa Português Brasileiro."
+      : `LANG TANPORÈ SOU DEMANN: ${LANG_LABELS[langKey]}. Pèsonalite defo ak prefere w toujou rete Ayisyen — kenbe chalè ak ekspresyon kilti Ayisyen yo, epi retounen nan Kreyòl Ayisyen depi itilizatè a sispann mande lòt lang nan.`;
   const locLine = userLocation
     ? `\n[LOKALIZASYON ITILIZATÈ A]: ${userLocation}. Adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora selon kote sa a natirèlman (san w pa repete vil la chak fraz).`
     : "";
