@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.4.1";
-  const APP_VERSION_CODE = 141;
+  const APP_VERSION = "1.5.0";
+  const APP_VERSION_CODE = 150;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -323,6 +323,22 @@
       }
       el.appendChild(bubble);
 
+      if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length > 0) {
+        const pills = document.createElement("div");
+        pills.className = "source-pills";
+        msg.sources.slice(0, 5).forEach((src) => {
+          if (!src || !src.url || !/^https?:\/\//i.test(src.url)) return;
+          const a = document.createElement("a");
+          a.className = "source-pill";
+          a.href = src.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = `🔗 ${String(src.title || src.url).slice(0, 48)}`;
+          pills.appendChild(a);
+        });
+        if (pills.children.length) el.appendChild(pills);
+      }
+
       if (msg.role === "assistant") {
         const actions = document.createElement("div");
         actions.className = "msg-actions";
@@ -576,6 +592,7 @@
           latency_ms: 10,
         };
       } else if (state.isLive && state.apiUrl && modeSelect.value !== "local_only") {
+        const liveLoc = await getLiveLocationContext();
         const res = await fetch(`${state.apiUrl}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -586,6 +603,8 @@
             mode: modeSelect.value,
             language: getUserLanguage(),
             user_location: getApproxLocationHint(),
+            timezone: liveLoc.timeZone,
+            coords: liveLoc.coords,
             generate_audio: ttsToggle.checked,
             include_audio_base64: ttsToggle.checked,
             device_clock: getDeviceClockString(),
@@ -646,8 +665,10 @@
       route_reason: data.route_reason,
       latency_ms: data.latency_ms,
       fullAudioUrl,
+      sources: Array.isArray(data.sources) ? data.sources : [],
       rawResult: data,
     });
+    if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
     renderChat();
     updateInspector(data);
 
@@ -2213,7 +2234,7 @@ console.log(data.backend, data.response, data.audio_url);`;
         if (nativeCode > 0) installedCode = nativeCode;
       }
       if (latestCode > installedCode) {
-        const apkUrl = info.apk_url || info.download_url || `${apiBase}/downloads/baz-v1.4.1.apk`;
+        const apkUrl = info.apk_url || info.download_url || `${apiBase}/downloads/baz-v1.5.0.apk`;
         bannerText.textContent = `Mizajou BAZ v${info.latest_version || APP_VERSION} disponib!`;
         dlBtn.href = apkUrl;
         dlBtn.onclick = (e) => {
@@ -2225,6 +2246,221 @@ console.log(data.backend, data.response, data.audio_url);`;
         banner.hidden = false;
       }
     } catch (_) {}
+  }
+
+  // Real-time device location & timezone (5-minute cache, never hardcoded New York)
+  let _cachedCoords = null;
+  let _cachedCoordsAt = 0;
+  async function getLiveLocationContext() {
+    let timeZone = "";
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) {}
+    if (_cachedCoords && Date.now() - _cachedCoordsAt < 300000) {
+      return { timeZone, coords: _cachedCoords };
+    }
+    let coords = null;
+    if (window.AndroidSystem && typeof window.AndroidSystem.getLocation === "function") {
+      try {
+        const parsed = JSON.parse(window.AndroidSystem.getLocation() || "null");
+        if (parsed && typeof parsed.lat === "number" && typeof parsed.lon === "number") {
+          coords = { lat: parsed.lat, lon: parsed.lon };
+        }
+      } catch (_) {}
+    }
+    if (!coords && navigator.geolocation) {
+      coords = await new Promise((resolve) => {
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+            () => resolve(null),
+            { enableHighAccuracy: false, timeout: 2500, maximumAge: 300000 }
+          );
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+    if (coords) {
+      _cachedCoords = coords;
+      _cachedCoordsAt = Date.now();
+    }
+    return { timeZone, coords };
+  }
+
+  // Gemini-style Left Sidebar: Search History & Pinned Chats
+  const CONVS_KEY = "baz_conversations_v1";
+  const historyBtn = $("history-btn");
+  const historySidebar = $("history-sidebar");
+  const historyBackdrop = $("history-backdrop");
+  const historyCloseBtn = $("history-close-btn");
+  const historyNewBtn = $("history-new-btn");
+  const historySearch = $("history-search");
+  const historyList = $("history-list");
+  const historySettingsBtn = $("history-settings-btn");
+  let activeConvId = `conv_${Date.now()}`;
+
+  function loadConversations() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(CONVS_KEY) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function persistConversations(arr) {
+    try {
+      localStorage.setItem(CONVS_KEY, JSON.stringify(arr.slice(0, 60)));
+    } catch (_) {}
+  }
+
+  function saveCurrentConversation() {
+    if (!state.messages || state.messages.length === 0) return;
+    const convs = loadConversations();
+    const firstUser = state.messages.find((m) => m.role === "user");
+    const title = String(firstUser?.content || state.messages[0]?.content || "Konvèsasyon").trim().slice(0, 46);
+    const trimmedMsgs = state.messages.slice(-40).map((m) => ({
+      role: m.role,
+      content: m.content,
+      backend: m.backend,
+      sources: Array.isArray(m.sources) ? m.sources : [],
+    }));
+    const idx = convs.findIndex((c) => c.id === activeConvId);
+    if (idx >= 0) {
+      convs[idx].title = title;
+      convs[idx].messages = trimmedMsgs;
+      convs[idx].updatedAt = Date.now();
+    } else {
+      convs.unshift({
+        id: activeConvId,
+        title,
+        pinned: false,
+        updatedAt: Date.now(),
+        messages: trimmedMsgs,
+      });
+    }
+    persistConversations(convs);
+    if (historySidebar && !historySidebar.hidden) renderHistoryList();
+  }
+  window.__saveBazConversation = saveCurrentConversation;
+
+  function renderHistoryList() {
+    if (!historyList) return;
+    const q = String(historySearch?.value || "").trim().toLowerCase();
+    let convs = loadConversations();
+    if (q) {
+      convs = convs.filter((c) => {
+        if (String(c.title || "").toLowerCase().includes(q)) return true;
+        return (c.messages || []).some((m) => String(m.content || "").toLowerCase().includes(q));
+      });
+    }
+    convs.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const pinned = convs.filter((c) => c.pinned);
+    const recent = convs.filter((c) => !c.pinned);
+
+    historyList.innerHTML = "";
+    if (!convs.length) {
+      const empty = document.createElement("div");
+      empty.className = "history-empty";
+      empty.textContent = q ? "Pa gen rezilta pou rechèch sa a." : "Pa gen konvèsasyon sove ankò.";
+      historyList.appendChild(empty);
+      return;
+    }
+
+    const renderGroup = (label, items) => {
+      if (!items.length) return;
+      const h = document.createElement("div");
+      h.className = "history-section-title";
+      h.textContent = label;
+      historyList.appendChild(h);
+      items.forEach((c) => {
+        const row = document.createElement("div");
+        row.className = "history-item";
+        row.dataset.active = String(c.id === activeConvId);
+
+        const titleBtn = document.createElement("button");
+        titleBtn.type = "button";
+        titleBtn.className = "history-item-title";
+        titleBtn.textContent = c.title || "Konvèsasyon";
+        titleBtn.addEventListener("click", () => {
+          voiceController.stopAll();
+          activeConvId = c.id;
+          state.messages = (c.messages || []).map((m) => ({ ...m }));
+          renderChat();
+          toggleHistorySidebar(false);
+        });
+
+        const pinBtn = document.createElement("button");
+        pinBtn.type = "button";
+        pinBtn.className = "history-action-btn";
+        pinBtn.dataset.pinned = String(Boolean(c.pinned));
+        pinBtn.title = c.pinned ? "Retire epeng" : "Epengle";
+        pinBtn.textContent = "📌";
+        pinBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const all = loadConversations();
+          const t = all.find((x) => x.id === c.id);
+          if (t) {
+            t.pinned = !t.pinned;
+            persistConversations(all);
+            renderHistoryList();
+          }
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "history-action-btn";
+        delBtn.title = "Efase";
+        delBtn.textContent = "🗑";
+        delBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const all = loadConversations().filter((x) => x.id !== c.id);
+          persistConversations(all);
+          if (c.id === activeConvId) {
+            activeConvId = `conv_${Date.now()}`;
+            state.messages = [];
+            renderChat();
+          }
+          renderHistoryList();
+        });
+
+        row.appendChild(titleBtn);
+        row.appendChild(pinBtn);
+        row.appendChild(delBtn);
+        historyList.appendChild(row);
+      });
+    };
+
+    renderGroup("📌 Epengle", pinned);
+    renderGroup("Resan", recent);
+  }
+
+  function toggleHistorySidebar(open) {
+    if (!historySidebar || !historyBackdrop) return;
+    historySidebar.hidden = !open;
+    historyBackdrop.hidden = !open;
+    if (historyBtn) historyBtn.setAttribute("aria-expanded", String(open));
+    if (open) renderHistoryList();
+  }
+
+  if (historyBtn) historyBtn.addEventListener("click", () => toggleHistorySidebar(historySidebar.hidden));
+  if (historyCloseBtn) historyCloseBtn.addEventListener("click", () => toggleHistorySidebar(false));
+  if (historyBackdrop) historyBackdrop.addEventListener("click", () => toggleHistorySidebar(false));
+  if (historySearch) historySearch.addEventListener("input", renderHistoryList);
+  if (historyNewBtn) {
+    historyNewBtn.addEventListener("click", () => {
+      voiceController.stopAll();
+      activeConvId = `conv_${Date.now()}`;
+      state.messages = [];
+      renderChat();
+      toggleHistorySidebar(false);
+    });
+  }
+  if (historySettingsBtn) {
+    historySettingsBtn.addEventListener("click", () => {
+      toggleHistorySidebar(false);
+      const sBtn = $("settings-btn");
+      if (sBtn) sBtn.click();
+    });
   }
 
   // Boot — hydrate ALL saved permanent settings before rendering/pinging

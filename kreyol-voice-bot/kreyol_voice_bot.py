@@ -40,7 +40,7 @@ HT_WHISPER_PROMPT = (
 class KreyolVoiceBot:
     def __init__(self) -> None:
         self.llm_provider = os.getenv("LLM_PROVIDER", "gemini").lower()
-        self.user_tz = os.getenv("USER_TIMEZONE", "America/New_York")
+        self.user_tz = os.getenv("USER_TIMEZONE", "UTC")
         self.groq_api_key = os.getenv("GROQ_API_KEY")
         self.groq = Groq(api_key=self.groq_api_key) if self.groq_api_key else None
         self.groq_stt_model = os.getenv("GROQ_STT_MODEL", "whisper-large-v3")

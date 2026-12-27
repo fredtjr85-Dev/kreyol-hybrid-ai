@@ -252,9 +252,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private String getInstalledVersionName() {
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pInfo.versionName != null ? pInfo.versionName : "1.4.1";
+            return pInfo.versionName != null ? pInfo.versionName : "1.5.0";
         } catch (Exception e) {
-            return "1.4.1";
+            return "1.5.0";
         }
     }
 
@@ -266,7 +266,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
             return pInfo.versionCode;
         } catch (Exception e) {
-            return 141;
+            return 150;
         }
     }
 
@@ -292,7 +292,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 String latest = json.optString("latest_version", "").trim();
                 int latestCode = json.optInt("version_code", 0);
                 String notes = json.optString("notes_ht", json.optString("notes", "Nouvo mizajou BAZ disponib."));
-                String dlUrl = json.optString("apk_url", json.optString("download_url", "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.4.1.apk"));
+                String dlUrl = json.optString("apk_url", json.optString("download_url", "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.5.0.apk"));
                 String current = getInstalledVersionName();
                 int currentCode = getInstalledVersionCode();
 
@@ -335,6 +335,31 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
             SimpleDateFormat sdf = new SimpleDateFormat("EEEE, MMMM d, yyyy 'at' h:mm a z", Locale.US);
             return sdf.format(new Date());
+        }
+
+        @JavascriptInterface
+        public String getLocation() {
+            try {
+                boolean hasFine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                boolean hasCoarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                if (!hasFine && !hasCoarse) return "";
+                android.location.LocationManager lm = (android.location.LocationManager) getSystemService(Context.LOCATION_SERVICE);
+                if (lm == null) return "";
+                android.location.Location loc = null;
+                if (hasFine) {
+                    loc = lm.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER);
+                }
+                if (loc == null) {
+                    loc = lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER);
+                }
+                if (loc == null) return "";
+                JSONObject obj = new JSONObject();
+                obj.put("lat", loc.getLatitude());
+                obj.put("lon", loc.getLongitude());
+                return obj.toString();
+            } catch (Exception e) {
+                return "";
+            }
         }
 
         @JavascriptInterface

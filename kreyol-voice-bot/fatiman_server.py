@@ -33,7 +33,7 @@ VOICE_PROMPT_ALIASES = {
     "casual": DEFAULT_VOICE_PROMPT,
 }
 FEEDBACK_LOG = Path("feedback_log.jsonl")
-CURRENT_APP_VERSION = "1.4.1"
+CURRENT_APP_VERSION = "1.5.0"
 
 model: TTSModel | None = None
 model_dir: Path | None = None

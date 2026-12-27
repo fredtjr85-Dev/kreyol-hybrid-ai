@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.4.1";
-const CURRENT_APP_VERSION_CODE = 141;
+const CURRENT_APP_VERSION = "1.5.0";
+const CURRENT_APP_VERSION_CODE = 150;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -39,7 +39,7 @@ const HT_WHISPER_PROMPT =
   "jiyè, out, sektanm, oktòb, novanm, desanm, Ayiti, Pòtoprens, Okap, Jakmèl, Okay, Miami, Brooklyn, " +
   "Montreyal, Brezil, goud, dola, kote, poukisa, kisa, ki jan, ede m, tradui, ekri, kalkile.";
 
-function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "") {
+function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "") {
   const clock =
     deviceClock ||
     new Intl.DateTimeFormat("en-US", {
@@ -57,9 +57,12 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "") 
       ? "Lang defo ak prefere w SE Kreyòl Ayisyen natirèl, ak pèsonalite Ayisyen nèt. Reponn an Kreyòl Ayisyen sof si itilizatè a mande klèman pou English, Français, Español, oswa Português Brasileiro."
       : `LANG TANPORÈ SOU DEMANN: ${LANG_LABELS[langKey]}. Pèsonalite defo ak prefere w toujou rete Ayisyen — kenbe chalè ak ekspresyon kilti Ayisyen yo, epi retounen nan Kreyòl Ayisyen depi itilizatè a sispann mande lòt lang nan.`;
   const locLine = userLocation
-    ? `\n[LOKALIZASYON ITILIZATÈ A]: ${userLocation}. Adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora selon kote sa a natirèlman (san w pa repete vil la chak fraz).`
+    ? `\n[KOTE ITILIZATÈ A YE KOUNYE A]: ${userLocation}. Pa janm sipoze itilizatè a nan New York. Sèvi ak kote reyèl sa a pou meteyo, nouvèl lokal, ak lè, epi adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora natirèlman.`
+    : "\n[KOTE ITILIZATÈ A YE KOUNYE A]: Pa janm sipoze itilizatè a nan New York.";
+  const searchLine = searchContext
+    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, kout e klè. Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan).`
     : "";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}`;
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${searchLine}`;
 }
 
 const FEW_SHOT = [
@@ -458,12 +461,12 @@ function normalizeDisplay(text) {
     .trim();
 }
 
-async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation) {
+async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
-  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
     if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
@@ -496,7 +499,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
   return { text: String(content).trim(), model };
 }
 
-async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation) {
+async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "") {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
@@ -518,7 +521,7 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation) }] },
+      system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext) }] },
       contents,
       generationConfig: {
         temperature: 0.7,
@@ -614,6 +617,122 @@ function resolveCfLocation(request, clientLocation) {
   return parts.join(", ");
 }
 
+async function reverseGeocodeNominatim(coords) {
+  if (!coords || typeof coords.lat !== "number" || typeof coords.lon !== "number") return "";
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 3000);
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${encodeURIComponent(coords.lat)}&lon=${encodeURIComponent(coords.lon)}&format=json&zoom=10`;
+    const resp = await fetch(url, {
+      signal: ac.signal,
+      headers: {
+        "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}`,
+        "Accept": "application/json",
+      },
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const a = data?.address || {};
+    const city = a.city || a.town || a.village || a.county || "";
+    const state = a.state || a.region || "";
+    const country = a.country || "";
+    return [city, state, country].filter(Boolean).join(", ");
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function shouldSearchWeb(text) {
+  return /\b(nouvèl|nouvel|news|dènye|denye|jodi|today|meteyo|tanperati|weather|pri|price|dola|goud|rate|tandans|trend|match|eskò|score|kilti|mizik|atik|chèche|cheche|search|konbyen|latest|update|prezidan|eleksyon|eleksion|ayiti|haiti|kisa k ap pase)\b/i.test(
+    String(text || "")
+  );
+}
+
+async function searchWebZeroCost(query) {
+  const q = String(query || "").trim();
+  if (!q) return [];
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 4000);
+  try {
+    const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`;
+    const resp = await fetch(url, {
+      signal: ac.signal,
+      headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` },
+    });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    const sources = [];
+    if (data?.AbstractText && data?.AbstractURL) {
+      sources.push({
+        title: String(data.Heading || q).slice(0, 80),
+        url: String(data.AbstractURL),
+        snippet: String(data.AbstractText).slice(0, 260),
+      });
+    }
+    const topics = Array.isArray(data?.RelatedTopics) ? data.RelatedTopics : [];
+    for (const item of topics) {
+      if (sources.length >= 5) break;
+      if (item && item.FirstURL && item.Text) {
+        sources.push({
+          title: String(item.Text).split(" - ")[0].slice(0, 80),
+          url: String(item.FirstURL),
+          snippet: String(item.Text).slice(0, 220),
+        });
+      }
+    }
+    return sources.filter((s) => /^https?:\/\//i.test(s.url)).slice(0, 5);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callDuckAiLLM(prompt, history, deviceClock, userLanguage, userLocation, searchContext = "") {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 9000);
+  try {
+    const statusResp = await fetch("https://duckduckgo.com/duckchat/v1/status", {
+      method: "GET",
+      signal: ac.signal,
+      headers: { "x-vqd-accept": "1" },
+    });
+    if (!statusResp.ok) throw new Error(`Duck.ai status HTTP ${statusResp.status}`);
+    const vqd = statusResp.headers.get("x-vqd-4");
+    if (!vqd) throw new Error("Duck.ai missing x-vqd-4");
+
+    const sys = buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext);
+    const messages = [{ role: "user", content: `${sys}\n\nItilizatè: ${prompt}` }];
+    const chatResp = await fetch("https://duckduckgo.com/duckchat/v1/chat", {
+      method: "POST",
+      signal: ac.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "x-vqd-4": vqd,
+      },
+      body: JSON.stringify({ model: "gpt-4o-mini", messages }),
+    });
+    if (!chatResp.ok) throw new Error(`Duck.ai chat HTTP ${chatResp.status}`);
+    const sseText = await chatResp.text();
+    let out = "";
+    for (const line of sseText.split("\n")) {
+      if (!line.startsWith("data:")) continue;
+      const chunk = line.slice(5).trim();
+      if (!chunk || chunk === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(chunk);
+        if (parsed?.message) out += parsed.message;
+      } catch {}
+    }
+    if (!out.trim()) throw new Error("Duck.ai returned empty text");
+    return { text: out.trim(), model: "duck.ai:gpt-4o-mini" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "") {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
@@ -626,10 +745,22 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       badge: "☁️ Cloud",
       route_reason: "empty_input",
       fallback_triggered: false,
+      sources: [],
       audio_url: null,
       audio_base64: null,
       latency_ms: Date.now() - started,
     };
+  }
+
+  let sources = [];
+  let searchContext = "";
+  if (shouldSearchWeb(cleaned)) {
+    sources = await searchWebZeroCost(cleaned);
+    if (sources.length) {
+      searchContext = sources
+        .map((s, i) => `${i + 1}. ${s.title}: ${s.snippet}`)
+        .join("\n");
+    }
   }
 
   let raw = "";
@@ -637,32 +768,40 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   let fallbackTriggered = false;
 
   try {
-    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation);
+    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext);
     raw = res.text;
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation);
+      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext);
       raw = res.text;
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
-      console.log(JSON.stringify({ event: "all_llm_failed", error: String(groqErr) }));
-      return {
-        user_text: cleaned,
-        response:
-          "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.",
-        tts_text:
-          "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.",
-        backend: "cloud",
-        badge: "☁️ Cloud",
-        route_reason: "degraded_error",
-        fallback_triggered: true,
-        audio_url: null,
-        audio_base64: null,
-        latency_ms: Date.now() - started,
-      };
+      console.log(JSON.stringify({ event: "groq_fallback_duckai", error: String(groqErr) }));
+      try {
+        const res = await callDuckAiLLM(cleaned, history, deviceClock, userLanguage, userLocation, searchContext);
+        raw = res.text;
+        routeReason = `fallback_${res.model}`;
+      } catch (duckErr) {
+        console.log(JSON.stringify({ event: "all_llm_failed", error: String(duckErr) }));
+        return {
+          user_text: cleaned,
+          response:
+            "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.",
+          tts_text:
+            "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.",
+          backend: "cloud",
+          badge: "☁️ Cloud",
+          route_reason: "degraded_error",
+          fallback_triggered: true,
+          sources: sources.map(({ title, url }) => ({ title, url })),
+          audio_url: null,
+          audio_base64: null,
+          latency_ms: Date.now() - started,
+        };
+      }
     }
   }
 
@@ -675,6 +814,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     badge: "☁️ Cloud",
     route_reason: routeReason,
     fallback_triggered: fallbackTriggered,
+    sources: sources.map(({ title, url }) => ({ title, url })),
     audio_url: null,
     audio_base64: null,
     sampling_rate: null,
@@ -715,20 +855,20 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.4.1.apk";
+      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.5.0.apk";
 
     if (
-      (pathname === "/download/android" || pathname === "/downloads/baz-v1.4.1.apk") &&
+      (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
       (request.method === "GET" || request.method === "HEAD")
     ) {
       if (env.ASSETS) {
         const apkResp = await env.ASSETS.fetch(
-          new Request(new URL("/downloads/baz-v1.4.1.apk", request.url).toString(), { method: request.method })
+          new Request(new URL("/downloads/baz-v1.5.0.apk", request.url).toString(), { method: request.method })
         );
         if (apkResp.ok) {
           const headers = new Headers(apkResp.headers);
           headers.set("Content-Type", "application/vnd.android.package-archive");
-          headers.set("Content-Disposition", 'attachment; filename="baz-v1.4.1.apk"');
+          headers.set("Content-Disposition", 'attachment; filename="baz-v1.5.0.apk"');
           headers.set("Cache-Control", "no-store, max-age=0");
           headers.set("Access-Control-Allow-Origin", "*");
           return new Response(request.method === "HEAD" ? null : apkResp.body, {
@@ -747,8 +887,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "Frosted glass UI, instant voice stop/barge-in, fixed bottom input bar, Gemini-style Markdown rendering, and Google Workspace OAuth 2.0 connector scopes.",
-        notes_ht: "BAZ v1.4.1: vè frosted glass, bouton Stop/barge-in enstantane, ba tèks anba a ki pa koupe, Markdown estil Gemini, ak konektè Google Workspace OAuth 2.0.",
+        notes: "Real-time GPS/Nominatim location (no hardcoded New York), live web/news search with clickable source links, Duck.ai zero-cost fallback, left sidebar with search history & pinned chats, and AI fact-check disclaimer.",
+        notes_ht: "BAZ v1.5.0: lokalizasyon reyèl GPS/Nominatim, rechèch nouvèl/tandans ak lyen klike, fallback Duck.ai gratis, panèl agòch ak rechèch istwa & mesaj epengle, ak avi verifikasyon AI.",
         updated_at: "2026-12-27",
       };
       return new Response(JSON.stringify(payload), {
@@ -853,7 +993,13 @@ export default {
         return json({ error: "Invalid JSON body" }, 400);
       }
       const userLang = LANG_LABELS[body?.language] ? body.language : "ht";
-      const userLocation = resolveCfLocation(request, body?.user_location);
+      let resolvedLoc = "";
+      if (body?.coords && typeof body.coords.lat === "number" && typeof body.coords.lon === "number") {
+        resolvedLoc = await reverseGeocodeNominatim(body.coords);
+      }
+      const userLocation = resolvedLoc
+        ? `${resolvedLoc}${body?.timezone ? ` (${body.timezone})` : ""}`
+        : resolveCfLocation(request, body?.user_location);
       const result = await runChatTurn(
         body?.message || "",
         body?.history || [],
