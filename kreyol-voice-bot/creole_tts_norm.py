@@ -1,0 +1,271 @@
+"""Haitian Creole TTS text normalizer shared by fatiman_server.py and hf-space/app.py.
+
+Fixes the two root causes of mispronounced TTS output in Fatiman-TTS-v2:
+  1. Converts dates, times, currencies, percentages, temperatures, ranges, ordinals,
+     decimals, and integers to space-separated Haitian Creole words (no hyphens).
+  2. Replaces smart apostrophes, strips emojis/markdown, expands acronyms, and lowercases
+     stray ALL-CAPS words so the Unigram tokenizer never spells words letter-by-letter.
+"""
+
+from __future__ import annotations
+
+import re
+
+HT_ONES = [
+    "zewo", "youn", "de", "twa", "kat", "senk", "sis", "sèt", "uit", "nèf",
+    "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
+]
+
+HT_MONTHS = [
+    "", "janvye", "fevriye", "mas", "avril", "me", "jen",
+    "jiyè", "out", "sektanm", "oktòb", "novanm", "desanm",
+]
+
+_TENS_BASE = {2: "ven", 3: "trant", 4: "karant", 5: "senkant", 6: "swasant"}
+_TENS_JOIN = {2: "ven", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann"}
+
+_ACRONYMS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bB-A-Z\b", re.IGNORECASE), "Baz"),
+    (re.compile(r"\bBAZ\b"), "Baz"),
+    (re.compile(r"\b(?:UTC|GMT|EST|EDT)\b"), ""),
+    (re.compile(r"\bOK\b"), "oke"),
+    (re.compile(r"\b(?:Wi-Fi|WIFI)\b", re.IGNORECASE), "wayfay"),
+    (re.compile(r"\bPDF\b"), "pe de èf"),
+    (re.compile(r"\bSMS\b"), "ès èm ès"),
+    (re.compile(r"\bGPS\b"), "je pe ès"),
+    (re.compile(r"\bURL\b"), "u èr èl"),
+    (re.compile(r"\bAPI\b"), "a pe i"),
+    (re.compile(r"\bAI\b"), "e ay"),
+    (re.compile(r"\bTV\b"), "te ve"),
+    (re.compile(r"\b(?:USA|U\.S\.A\.?|U\.S\.?)\b"), "Etazini"),
+    (re.compile(r"\bUSD\b"), "dola ameriken"),
+    (re.compile(r"\bDr\."), "doktè"),
+    (re.compile(r"\bMme\.?"), "madanm"),
+    (re.compile(r"\bM\."), "mesye"),
+    (re.compile(r"\bp\.\s*ex\.?", re.IGNORECASE), "pa egzanp"),
+]
+
+_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+")
+
+
+def ht_int_to_words(n: int | str) -> str:
+    try:
+        num = int(float(n))
+    except (ValueError, TypeError):
+        return str(n)
+    if num < 0:
+        return f"mwens {ht_int_to_words(abs(num))}"
+    if num < 20:
+        return HT_ONES[num]
+    if num < 70:
+        tens, rem = divmod(num, 10)
+        base, join = _TENS_BASE[tens], _TENS_JOIN[tens]
+        if rem == 0:
+            return base
+        if rem == 1:
+            return f"{base}teyen"
+        return f"{join} {HT_ONES[rem]}"
+    if num < 80:
+        rem = num - 60
+        return "swasanndis" if rem == 10 else f"swasann {HT_ONES[rem]}"
+    if num < 100:
+        rem = num - 80
+        if rem == 0:
+            return "katre ven"
+        if rem == 1:
+            return "katre ven en"
+        return f"katre ven {HT_ONES[rem]}"
+    if num < 1000:
+        hundreds, rem = divmod(num, 100)
+        head = "san" if hundreds == 1 else f"{HT_ONES[hundreds]} san"
+        return head if rem == 0 else f"{head} {ht_int_to_words(rem)}"
+    if num < 1_000_000:
+        thousands, rem = divmod(num, 1000)
+        head = "mil" if thousands == 1 else f"{ht_int_to_words(thousands)} mil"
+        return head if rem == 0 else f"{head} {ht_int_to_words(rem)}"
+    if num < 1_000_000_000:
+        millions, rem = divmod(num, 1_000_000)
+        head = "yon milyon" if millions == 1 else f"{ht_int_to_words(millions)} milyon"
+        return head if rem == 0 else f"{head} {ht_int_to_words(rem)}"
+    return str(n)
+
+
+def ht_time_to_words(hour_str: str, min_str: str | None, ampm: str | None) -> str:
+    h = int(hour_str)
+    m = int(min_str or "0")
+    mer = (ampm or "").lower().replace(".", "").strip()
+    period = ""
+    if mer == "am":
+        if h == 12:
+            return "minwi" if m == 0 else f"minwi {ht_int_to_words(m)}"
+        period = " dimaten"
+    elif mer == "pm":
+        if h == 12:
+            return "midi" if m == 0 else f"midi {ht_int_to_words(m)}"
+        period = " laprèmidi" if h < 6 else " aswè"
+    elif h >= 12:
+        if h == 12:
+            return "midi" if m == 0 else f"midi {ht_int_to_words(m)}"
+        if h == 24:
+            return "minwi" if m == 0 else f"minwi {ht_int_to_words(m)}"
+        period = " laprèmidi" if h < 18 else " aswè"
+        h -= 12
+    elif h == 0:
+        return "minwi" if m == 0 else f"minwi {ht_int_to_words(m)}"
+    h_word = "inè" if h == 1 else f"{ht_int_to_words(h)} è"
+    m_word = "" if m == 0 else f" {ht_int_to_words(m)}"
+    return f"{h_word}{m_word}{period}"
+
+
+def ht_date_to_words(day: str, month: str, year: str) -> str | None:
+    d, m, y = int(day), int(month), int(year)
+    if not (1 <= m <= 12 and 1 <= d <= 31):
+        return None
+    d_word = "premye" if d == 1 else ht_int_to_words(d)
+    y_word = ht_int_to_words(y if y >= 1000 else 2000 + y)
+    return f"{d_word} {HT_MONTHS[m]} {y_word}"
+
+
+def normalize_for_creole_tts(text: str) -> str:
+    out = str(text or "")
+    out = re.sub(r"<think>[\s\S]*?</think>", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"```[\s\S]*?```", " Men kòd la anba a. ", out)
+    out = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", out)
+    out = re.sub(r"[`*_#>~|]", " ", out)
+    out = out.replace("\u00a0", " ").replace("\u202f", " ")
+    out = out.replace("\u2011", "-")
+    out = out.replace("\u2018", "'").replace("\u2019", "'").replace("\u02bc", "'")
+    out = out.replace("\u201c", "").replace("\u201d", "")
+    out = out.replace("\u2013", ", ").replace("\u2014", ", ")
+    out = _EMOJI_RE.sub(" ", out)
+
+    for pattern, repl in _ACRONYMS:
+        out = pattern.sub(repl, out)
+
+    # ISO dates: 2026-12-27
+    out = re.sub(
+        r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b",
+        lambda m: ht_date_to_words(m.group(3), m.group(2), m.group(1)) or m.group(0),
+        out,
+    )
+    # Slash dates: 12/27/2026 or 27/12/2026
+    def _slash_date(m: re.Match[str]) -> str:
+        a, b, y = m.group(1), m.group(2), m.group(3)
+        na, nb = int(a), int(b)
+        if na > 12 and nb <= 12:
+            return ht_date_to_words(a, b, y) or m.group(0)
+        return ht_date_to_words(b, a, y) or m.group(0)
+
+    out = re.sub(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", _slash_date, out)
+
+    # Times: 7:25 AM, 14:05, 7h30
+    out = re.sub(
+        r"\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b",
+        lambda m: ht_time_to_words(m.group(1), m.group(2), m.group(3)),
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"\b(\d{1,2})\s*h\s*(\d{2})?\b",
+        lambda m: ht_time_to_words(m.group(1), m.group(2), ""),
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # Temperatures
+    out = re.sub(
+        r"(-?\d+(?:\.\d+)?)\s*°\s*F\b",
+        lambda m: f"{ht_int_to_words(round(float(m.group(1))))} degre farenayt",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"(-?\d+(?:\.\d+)?)\s*°\s*C\b",
+        lambda m: f"{ht_int_to_words(round(float(m.group(1))))} degre sèlsiyis",
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # Currencies
+    def _usd(m: re.Match[str]) -> str:
+        int_part = m.group(1).replace(",", "").replace(" ", "")
+        dec = m.group(2)
+        dec_part = f" {ht_int_to_words(int(dec))}" if dec else ""
+        return f"{ht_int_to_words(int_part)} dola{dec_part}"
+
+    out = re.sub(r"\$\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?", _usd, out)
+    out = re.sub(
+        r"\bHTG\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)\b",
+        lambda m: f"{ht_int_to_words(m.group(1).replace(',', '').replace(' ', ''))} goud",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(
+        r"(\d{1,3}(?:[,\s]\d{3})+|\d+)\s*HTG\b",
+        lambda m: f"{ht_int_to_words(m.group(1).replace(',', '').replace(' ', ''))} goud",
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # Percentages
+    def _pct(m: re.Match[str]) -> str:
+        int_part = m.group(1).replace(",", "").replace(" ", "")
+        dec = m.group(2)
+        dec_part = f" pwen {' '.join(HT_ONES[int(d)] for d in dec)}" if dec else ""
+        return f"{ht_int_to_words(int_part)}{dec_part} pousan"
+
+    out = re.sub(r"(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?\s*%", _pct, out)
+
+    # Numeric ranges: 1-3 -> youn a twa
+    out = re.sub(
+        r"\b(\d+)\s*-\s*(\d+)\b",
+        lambda m: f"{ht_int_to_words(m.group(1))} a {ht_int_to_words(m.group(2))}",
+        out,
+    )
+
+    # Ordinals
+    def _ordinal(m: re.Match[str]) -> str:
+        num = int(m.group(1))
+        if num == 1:
+            return "premye"
+        if num == 2:
+            return "dezyèm"
+        if num == 3:
+            return "twazyèm"
+        if num == 4:
+            return "katriyèm"
+        w = ht_int_to_words(num)
+        return f"{w[:-1]}yèm" if w.endswith("e") and len(w) > 2 else f"{w}yèm"
+
+    out = re.sub(r"\b1\s*(?:ye|er|st|e)\b", "premye", out, flags=re.IGNORECASE)
+    out = re.sub(
+        r"\b(\d+)\s*(?:yèm|èm|ème|nd|rd|th)\b",
+        _ordinal,
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # Decimals
+    def _dec(m: re.Match[str]) -> str:
+        int_part = m.group(1).replace(",", "").replace(" ", "")
+        dec_words = " ".join(HT_ONES[int(d)] for d in m.group(2))
+        return f"{ht_int_to_words(int_part)} pwen {dec_words}"
+
+    out = re.sub(r"\b(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\.(\d+)\b", _dec, out)
+
+    # Integers
+    out = re.sub(
+        r"(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b",
+        lambda m: ht_int_to_words(m.group(1).replace(",", "").replace(" ", "")),
+        out,
+    )
+
+    # Clean hyphens between letters so Unigram tokenizer reads words smoothly
+    out = re.sub(r"([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", r"\1 \2", out)
+
+    # Lowercase stray ALL-CAPS words >= 3 chars so Fatiman pronounces instead of spelling
+    out = re.sub(r"\b[A-ZÀ-Ÿ]{3,}\b", lambda m: m.group(0).lower(), out)
+
+    out = re.sub(r"\s{2,}", " ", out)
+    out = re.sub(r"\s+([,.;!?])", r"\1", out)
+    return out.strip()

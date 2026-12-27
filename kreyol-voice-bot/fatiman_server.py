@@ -18,6 +18,7 @@ from scipy.io import wavfile
 import torch
 
 from pocket_tts import TTSModel
+from creole_tts_norm import normalize_for_creole_tts
 
 REPO_ID = "jsbeaudry/Fatiman-TTS-v2"
 DEFAULT_VOICE_PROMPT = "hf://kyutai/tts-voices/alba-mackenna/casual.wav"
@@ -211,8 +212,11 @@ def synthesize(req: TTSRequest):
 
     try:
         state = load_voice_state(voice)
+        clean_text = normalize_for_creole_tts(req.text)
+        if not clean_text:
+            raise HTTPException(status_code=400, detail="No speakable text after normalization.")
         with torch.no_grad():
-            audio_tensor = model.generate_audio(state, req.text.strip())
+            audio_tensor = model.generate_audio(state, clean_text)
 
         wav_bytes = tensor_to_pcm16_wav(audio_tensor, model.sample_rate)
         return Response(

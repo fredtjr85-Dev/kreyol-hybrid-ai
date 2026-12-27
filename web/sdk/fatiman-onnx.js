@@ -173,6 +173,13 @@
     return true;
   }
 
+  async function downloadVoiceOnly(voice = "female1") {
+    const chosen = _normalizeVoice(voice);
+    const cache = await _openCache();
+    await _fetchAndCache(cache, `voices/${chosen}.f32`);
+    return chosen;
+  }
+
   async function clearCache() {
     if (state.sessions) {
       for (const s of Object.values(state.sessions)) {
@@ -512,6 +519,7 @@
     HF_BASE,
     checkStatus,
     downloadModel,
+    downloadVoiceOnly,
     clearCache,
     synthesizeWav,
   };

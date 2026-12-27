@@ -29,8 +29,11 @@ const CREOLE_SYSTEM_PROMPT = [
 ].join(" ");
 
 const HT_WHISPER_PROMPT =
-  "Konvèsasyon an Kreyòl Ayisyen natirèl. Mo souvan: Baz, bonjou, bonswa, sak pase, " +
-  "kijan ou ye, mèsi, tanpri, konbyen lè li ye, ki dat li ye, Ayiti, kote, poukisa.";
+  "Konvèsasyon an Kreyòl Ayisyen natirèl ak dyaspora. Mo souvan: Baz, bonjou, bonswa, sak pase, " +
+  "kijan ou ye, m anfòm, mèsi anpil, tanpri, wi, non, enben, kounya, konbyen lè li ye, ki dat li ye, " +
+  "dimanch, lendi, madi, mèkredi, jedi, vandredi, samdi, janvye, fevriye, mas, avril, me, jen, " +
+  "jiyè, out, sektanm, oktòb, novanm, desanm, Ayiti, Pòtoprens, Okap, Jakmèl, Okay, Miami, Brooklyn, " +
+  "Montreyal, Brezil, goud, dola, kote, poukisa, kisa, ki jan, ede m, tradui, ekri, kalkile.";
 
 function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "") {
   const clock =
@@ -52,7 +55,7 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "") 
   const locLine = userLocation
     ? `\n[LOKALIZASYON ITILIZATÈ A]: ${userLocation}. Adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora selon kote sa a natirèlman (san w pa repete vil la chak fraz).`
     : "";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}`;
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}`;
 }
 
 const FEW_SHOT = [
@@ -89,9 +92,15 @@ const HT_ONES = [
   "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
 ];
 
+const HT_MONTHS = [
+  "", "janvye", "fevriye", "mas", "avril", "me", "jen",
+  "jiyè", "out", "sektanm", "oktòb", "novanm", "desanm",
+];
+
 function htIntToWords(n) {
   const num = Math.floor(Number(n));
-  if (!Number.isFinite(num) || num < 0) return String(n);
+  if (!Number.isFinite(num)) return String(n);
+  if (num < 0) return `mwens ${htIntToWords(Math.abs(num))}`;
   if (num < 20) return HT_ONES[num];
   if (num < 70) {
     const tens = Math.floor(num / 10);
@@ -100,18 +109,18 @@ function htIntToWords(n) {
     const join = { 2: "ven", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann" }[tens];
     if (rem === 0) return base;
     if (rem === 1) return `${base}teyen`;
-    return `${join}-${HT_ONES[rem]}`;
+    return `${join} ${HT_ONES[rem]}`;
   }
   if (num < 80) {
     const rem = num - 60;
     if (rem === 10) return "swasanndis";
-    return `swasann-${HT_ONES[rem]}`;
+    return `swasann ${HT_ONES[rem]}`;
   }
   if (num < 100) {
     const rem = num - 80;
-    if (rem === 0) return "katre-ven";
-    if (rem === 1) return "katre-ven-en";
-    return `katre-ven-${HT_ONES[rem]}`;
+    if (rem === 0) return "katre ven";
+    if (rem === 1) return "katre ven en";
+    return `katre ven ${HT_ONES[rem]}`;
   }
   if (num < 1000) {
     const hundreds = Math.floor(num / 100);
@@ -136,22 +145,18 @@ function htIntToWords(n) {
 
 function htTimeToWords(hourStr, minStr, ampm) {
   let h = parseInt(hourStr, 10);
-  const m = parseInt(minStr, 10);
+  const m = parseInt(minStr || "0", 10);
   const mer = (ampm || "").toLowerCase().replace(/\./g, "").trim();
   let period = "";
   if (mer === "am") {
-    if (h === 12) {
-      return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
-    }
+    if (h === 12) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
     period = " dimaten";
   } else if (mer === "pm") {
-    if (h === 12) {
-      return m === 0 ? "midi" : `midi ${htIntToWords(m)}`;
-    }
+    if (h === 12) return m === 0 ? "midi" : `midi ${htIntToWords(m)}`;
     period = h < 6 ? " laprèmidi" : " aswè";
   } else if (h >= 12) {
     if (h === 12) return m === 0 ? "midi" : `midi ${htIntToWords(m)}`;
-    if (h === 24 || h === 0) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
+    if (h === 24) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
     period = h < 18 ? " laprèmidi" : " aswè";
     h -= 12;
   } else if (h === 0) {
@@ -162,17 +167,86 @@ function htTimeToWords(hourStr, minStr, ampm) {
   return `${hWord}${mWord}${period}`;
 }
 
+function htDateToWords(day, month, year) {
+  const d = parseInt(day, 10);
+  const m = parseInt(month, 10);
+  const y = parseInt(year, 10);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dWord = d === 1 ? "premye" : htIntToWords(d);
+  const mWord = HT_MONTHS[m];
+  const yWord = y >= 1000 ? htIntToWords(y) : htIntToWords(2000 + y);
+  return `${dWord} ${mWord} ${yWord}`;
+}
+
 function spellOutNumbersForCreoleTTS(text) {
-  let out = String(text || "").replace(/[\u00A0\u202F]/g, " ");
-  out = out.replace(/\bB-A-Z\b/gi, "Baz");
-  out = out.replace(/\bUTC\b/g, "u te se");
+  let out = String(text || "")
+    .replace(/[\u00A0\u202F]/g, " ")
+    .replace(/\u2011/g, "-")
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .replace(/[\u201C\u201D]/g, "")
+    .replace(/[\u2013\u2014]/g, ", ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ");
+
+  // Brand & common acronyms (prevents letter-by-letter spelling in Fatiman-TTS-v2)
+  const ACRONYMS = [
+    [/\bB-A-Z\b/gi, "Baz"],
+    [/\bBAZ\b/g, "Baz"],
+    [/\bUTC\b/g, ""],
+    [/\bGMT\b/g, ""],
+    [/\bEST\b/g, ""],
+    [/\bEDT\b/g, ""],
+    [/\bOK\b/g, "oke"],
+    [/\bWi-Fi\b|\bWIFI\b/gi, "wayfay"],
+    [/\bPDF\b/g, "pe de èf"],
+    [/\bSMS\b/g, "ès èm ès"],
+    [/\bGPS\b/g, "je pe ès"],
+    [/\bURL\b/g, "u èr èl"],
+    [/\bAPI\b/g, "a pe i"],
+    [/\bAI\b/g, "e ay"],
+    [/\bTV\b/g, "te ve"],
+    [/\bUSA\b|\bU\.S\.A\.?\b|\bU\.S\.?\b/g, "Etazini"],
+    [/\bUSD\b/g, "dola ameriken"],
+    [/\bDr\./g, "doktè"],
+    [/\bMme\.?/g, "madanm"],
+    [/\bM\./g, "mesye"],
+    [/\bp\.\s*ex\.?/gi, "pa egzanp"],
+  ];
+  for (const [re, rep] of ACRONYMS) out = out.replace(re, rep);
+
+  // ISO dates: 2026-12-27
+  out = out.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, (m, y, mo, d) =>
+    htDateToWords(d, mo, y) || m
+  );
+  // Slash dates: 12/27/2026 or 27/12/2026
+  out = out.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g, (m, a, b, y) => {
+    const na = parseInt(a, 10);
+    const nb = parseInt(b, 10);
+    if (na > 12 && nb <= 12) return htDateToWords(na, nb, y) || m;
+    if (nb > 12 && na <= 12) return htDateToWords(nb, na, y) || m;
+    return htDateToWords(nb, na, y) || m;
+  });
+
+  // Times: 7:25 AM, 14:05, 7h30, 7h
   out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (_, h, m, mer) =>
     htTimeToWords(h, m, mer)
   );
+  out = out.replace(/\b(\d{1,2})\s*h\s*(\d{2})?\b/gi, (_, h, m) =>
+    htTimeToWords(h, m || "0", "")
+  );
+
+  // Temperatures: 85°F / 28°C
+  out = out.replace(/(-?\d+(?:\.\d+)?)\s*°\s*F\b/gi, (_, n) =>
+    `${htIntToWords(Math.round(Number(n)))} degre farenayt`
+  );
+  out = out.replace(/(-?\d+(?:\.\d+)?)\s*°\s*C\b/gi, (_, n) =>
+    `${htIntToWords(Math.round(Number(n)))} degre sèlsiyis`
+  );
+
+  // Currencies
   out = out.replace(/\$\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?/g, (_, intPart, dec) => {
     const cleanInt = intPart.replace(/[,\s]/g, "");
-    const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
-    return `${htIntToWords(cleanInt)}${decPart} dola`;
+    const decPart = dec ? ` ${htIntToWords(parseInt(dec, 10))}` : "";
+    return `${htIntToWords(cleanInt)} dola${decPart}`;
   });
   out = out.replace(/\bHTG\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)\b/gi, (_, intPart) =>
     `${htIntToWords(intPart.replace(/[,\s]/g, ""))} goud`
@@ -180,26 +254,50 @@ function spellOutNumbersForCreoleTTS(text) {
   out = out.replace(/(\d{1,3}(?:[,\s]\d{3})+|\d+)\s*HTG\b/gi, (_, intPart) =>
     `${htIntToWords(intPart.replace(/[,\s]/g, ""))} goud`
   );
+
+  // Percentages
   out = out.replace(/(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?\s*%/g, (_, intPart, dec) => {
     const cleanInt = intPart.replace(/[,\s]/g, "");
     const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
     return `${htIntToWords(cleanInt)}${decPart} pousan`;
   });
-  out = out.replace(/\b1\s*(?:ye|e|er|st)\b/gi, "premye");
-  out = out.replace(/\b(\d+)\s*(?:yèm|èm|ème)\b/gi, (_, n) => {
+
+  // Numeric ranges: 1-3 -> youn a twa
+  out = out.replace(/\b(\d+)\s*-\s*(\d+)\b/g, (_, a, b) =>
+    `${htIntToWords(a)} a ${htIntToWords(b)}`
+  );
+
+  // Ordinals: 1ye, 1st, 2nd, 3rd, 4th, 2yèm
+  out = out.replace(/\b1\s*(?:ye|er|st|e)\b/gi, "premye");
+  out = out.replace(/\b(\d+)\s*(?:yèm|èm|ème|nd|rd|th)\b/gi, (_, n) => {
     const num = Number(n);
     if (num === 1) return "premye";
-    return `${htIntToWords(num).replace(/e$/, "")}yèm`;
+    if (num === 2) return "dezyèm";
+    if (num === 3) return "twazyèm";
+    if (num === 4) return "katriyèm";
+    const w = htIntToWords(num);
+    return w.endsWith("e") && w.length > 2 ? `${w.slice(0, -1)}yèm` : `${w}yèm`;
   });
-  out = out.replace(/\b(\d{1,3}(?:[,\s]\d{3})+|\d+)\.(\d+)\b/g, (_, intPart, dec) => {
+
+  // Decimals
+  out = out.replace(/\b(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\.(\d+)\b/g, (_, intPart, dec) => {
     const cleanInt = intPart.replace(/[,\s]/g, "");
     const decWords = dec.split("").map((d) => HT_ONES[Number(d)]).join(" ");
     return `${htIntToWords(cleanInt)} pwen ${decWords}`;
   });
-  out = out.replace(/\b(\d{1,3}(?:[,\s]\d{3})+|\d+)\b/g, (_, intPart) =>
+
+  // Integers (including negative & space/comma thousands)
+  out = out.replace(/(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b/g, (_, intPart) =>
     htIntToWords(intPart.replace(/[,\s]/g, ""))
   );
-  return out;
+
+  // Clean stray hyphens between words (prevents Unigram tokenizer spelling/pausing awkwardly)
+  out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
+
+  // Lowercase stray ALL-CAPS words >= 3 letters so Fatiman pronounces them instead of spelling
+  out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
+
+  return out.replace(/\s{2,}/g, " ").replace(/\s+([,.;!?])/g, "$1").trim();
 }
 
 function stripMarkdownForTTS(text) {
@@ -207,7 +305,7 @@ function stripMarkdownForTTS(text) {
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/```[\s\S]*?```/g, " Men kòd la anba a. ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[`*_#>~]/g, "")
+    .replace(/[`*_#>~|]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return spellOutNumbersForCreoleTTS(clean);
@@ -281,12 +379,11 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation) }] },
-      tools: [{ google_search: {} }],
       contents,
       generationConfig: {
-        temperature: 0.65,
-        topP: 0.9,
-        maxOutputTokens: 512,
+        temperature: 0.7,
+        topP: 0.92,
+        maxOutputTokens: 600,
       },
     }),
   });
@@ -303,6 +400,40 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
 function _whisperLangCode(userLanguage) {
   const map = { ht: "ht", en: "en", fr: "fr", es: "es", "pt-BR": "pt", pt: "pt" };
   return map[userLanguage] || "ht";
+}
+
+async function refineTranscriptWithGroq(rawTranscript, env, userLanguage = "ht") {
+  const text = String(rawTranscript || "").trim();
+  const apiKey = (env.GROQ_API_KEY || "").trim();
+  if (!text || !apiKey || userLanguage !== "ht" || text.length < 4) return text;
+  try {
+    const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: env.LLM_GROQ_MODEL || "openai/gpt-oss-120b",
+        temperature: 0.1,
+        max_tokens: 180,
+        messages: [
+          {
+            role: "system",
+            content:
+              "Korije sèlman ti erè òtograf/transkripsyon odyo Kreyòl Ayisyen nan tèks sa a (ex: 'mwe'->'mwen', 'bas/boss'->'Baz', 'kombyen'->'konbyen'). Pa ajoute okenn eksplikasyon — retounen sèlman fraz korije a.",
+          },
+          { role: "user", content: text },
+        ],
+      }),
+    });
+    if (!resp.ok) return text;
+    const data = await resp.json();
+    const refined = String(data?.choices?.[0]?.message?.content || "").trim();
+    return refined && refined.length < text.length * 2.2 ? refined : text;
+  } catch {
+    return text;
+  }
 }
 
 async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
@@ -331,7 +462,8 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
     throw new Error(`Groq Whisper HTTP ${resp.status}: ${errText.slice(0, 200)}`);
   }
   const data = await resp.json();
-  return String(data?.text || "").trim();
+  const raw = String(data?.text || "").trim();
+  return wLang === "ht" ? refineTranscriptWithGroq(raw, env, userLanguage) : raw;
 }
 
 function resolveCfLocation(request, clientLocation) {

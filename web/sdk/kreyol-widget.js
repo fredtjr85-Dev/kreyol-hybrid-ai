@@ -36,9 +36,15 @@
     "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
   ];
 
+  const HT_MONTHS = [
+    "", "janvye", "fevriye", "mas", "avril", "me", "jen",
+    "jiyè", "out", "sektanm", "oktòb", "novanm", "desanm",
+  ];
+
   function htIntToWords(n) {
     const num = Math.floor(Number(n));
-    if (!Number.isFinite(num) || num < 0) return String(n);
+    if (!Number.isFinite(num)) return String(n);
+    if (num < 0) return `mwens ${htIntToWords(Math.abs(num))}`;
     if (num < 20) return HT_ONES[num];
     if (num < 70) {
       const tens = Math.floor(num / 10);
@@ -47,17 +53,17 @@
       const join = { 2: "ven", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann" }[tens];
       if (rem === 0) return base;
       if (rem === 1) return `${base}teyen`;
-      return `${join}-${HT_ONES[rem]}`;
+      return `${join} ${HT_ONES[rem]}`;
     }
     if (num < 80) {
       const rem = num - 60;
-      return rem === 10 ? "swasanndis" : `swasann-${HT_ONES[rem]}`;
+      return rem === 10 ? "swasanndis" : `swasann ${HT_ONES[rem]}`;
     }
     if (num < 100) {
       const rem = num - 80;
-      if (rem === 0) return "katre-ven";
-      if (rem === 1) return "katre-ven-en";
-      return `katre-ven-${HT_ONES[rem]}`;
+      if (rem === 0) return "katre ven";
+      if (rem === 1) return "katre ven en";
+      return `katre ven ${HT_ONES[rem]}`;
     }
     if (num < 1000) {
       const hundreds = Math.floor(num / 100);
@@ -82,7 +88,7 @@
 
   function htTimeToWords(hourStr, minStr, ampm) {
     let h = parseInt(hourStr, 10);
-    const m = parseInt(minStr, 10);
+    const m = parseInt(minStr || "0", 10);
     const mer = (ampm || "").toLowerCase().replace(/\./g, "").trim();
     let period = "";
     if (mer === "am") {
@@ -93,7 +99,7 @@
       period = h < 6 ? " laprèmidi" : " aswè";
     } else if (h >= 12) {
       if (h === 12) return m === 0 ? "midi" : `midi ${htIntToWords(m)}`;
-      if (h === 24 || h === 0) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
+      if (h === 24) return m === 0 ? "minwi" : `minwi ${htIntToWords(m)}`;
       period = h < 18 ? " laprèmidi" : " aswè";
       h -= 12;
     } else if (h === 0) {
@@ -104,17 +110,72 @@
     return `${hWord}${mWord}${period}`;
   }
 
+  function htDateToWords(day, month, year) {
+    const d = parseInt(day, 10);
+    const m = parseInt(month, 10);
+    const y = parseInt(year, 10);
+    if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const dWord = d === 1 ? "premye" : htIntToWords(d);
+    const yWord = y >= 1000 ? htIntToWords(y) : htIntToWords(2000 + y);
+    return `${dWord} ${HT_MONTHS[m]} ${yWord}`;
+  }
+
   function spellOutNumbersForCreoleTTS(text) {
-    let out = String(text || "").replace(/[\u00A0\u202F]/g, " ");
-    out = out.replace(/\bB-A-Z\b/gi, "Baz");
-    out = out.replace(/\bUTC\b/g, "u te se");
+    let out = String(text || "")
+      .replace(/[\u00A0\u202F]/g, " ")
+      .replace(/\u2011/g, "-")
+      .replace(/[\u2018\u2019\u02BC]/g, "'")
+      .replace(/[\u201C\u201D]/g, "")
+      .replace(/[\u2013\u2014]/g, ", ")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ");
+
+    const ACRONYMS = [
+      [/\bB-A-Z\b/gi, "Baz"],
+      [/\bBAZ\b/g, "Baz"],
+      [/\b(?:UTC|GMT|EST|EDT)\b/g, ""],
+      [/\bOK\b/g, "oke"],
+      [/\b(?:Wi-Fi|WIFI)\b/gi, "wayfay"],
+      [/\bPDF\b/g, "pe de èf"],
+      [/\bSMS\b/g, "ès èm ès"],
+      [/\bGPS\b/g, "je pe ès"],
+      [/\bURL\b/g, "u èr èl"],
+      [/\bAPI\b/g, "a pe i"],
+      [/\bAI\b/g, "e ay"],
+      [/\bTV\b/g, "te ve"],
+      [/\b(?:USA|U\.S\.A\.?|U\.S\.?)\b/g, "Etazini"],
+      [/\bUSD\b/g, "dola ameriken"],
+      [/\bDr\./g, "doktè"],
+      [/\bMme\.?/g, "madanm"],
+      [/\bM\./g, "mesye"],
+      [/\bp\.\s*ex\.?/gi, "pa egzanp"],
+    ];
+    for (const [re, rep] of ACRONYMS) out = out.replace(re, rep);
+
+    out = out.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, (m, y, mo, d) =>
+      htDateToWords(d, mo, y) || m
+    );
+    out = out.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g, (m, a, b, y) => {
+      const na = parseInt(a, 10);
+      const nb = parseInt(b, 10);
+      if (na > 12 && nb <= 12) return htDateToWords(na, nb, y) || m;
+      return htDateToWords(nb, na, y) || m;
+    });
     out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (_, h, m, mer) =>
       htTimeToWords(h, m, mer)
     );
+    out = out.replace(/\b(\d{1,2})\s*h\s*(\d{2})?\b/gi, (_, h, m) =>
+      htTimeToWords(h, m || "0", "")
+    );
+    out = out.replace(/(-?\d+(?:\.\d+)?)\s*°\s*F\b/gi, (_, n) =>
+      `${htIntToWords(Math.round(Number(n)))} degre farenayt`
+    );
+    out = out.replace(/(-?\d+(?:\.\d+)?)\s*°\s*C\b/gi, (_, n) =>
+      `${htIntToWords(Math.round(Number(n)))} degre sèlsiyis`
+    );
     out = out.replace(/\$\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?/g, (_, intPart, dec) => {
       const cleanInt = intPart.replace(/[,\s]/g, "");
-      const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
-      return `${htIntToWords(cleanInt)}${decPart} dola`;
+      const decPart = dec ? ` ${htIntToWords(parseInt(dec, 10))}` : "";
+      return `${htIntToWords(cleanInt)} dola${decPart}`;
     });
     out = out.replace(/\bHTG\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)\b/gi, (_, intPart) =>
       `${htIntToWords(intPart.replace(/[,\s]/g, ""))} goud`
@@ -127,21 +188,30 @@
       const decPart = dec ? ` pwen ${dec.split("").map((d) => HT_ONES[Number(d)]).join(" ")}` : "";
       return `${htIntToWords(cleanInt)}${decPart} pousan`;
     });
-    out = out.replace(/\b1\s*(?:ye|e|er|st)\b/gi, "premye");
-    out = out.replace(/\b(\d+)\s*(?:yèm|èm|ème)\b/gi, (_, n) => {
+    out = out.replace(/\b(\d+)\s*-\s*(\d+)\b/g, (_, a, b) =>
+      `${htIntToWords(a)} a ${htIntToWords(b)}`
+    );
+    out = out.replace(/\b1\s*(?:ye|er|st|e)\b/gi, "premye");
+    out = out.replace(/\b(\d+)\s*(?:yèm|èm|ème|nd|rd|th)\b/gi, (_, n) => {
       const num = Number(n);
       if (num === 1) return "premye";
-      return `${htIntToWords(num).replace(/e$/, "")}yèm`;
+      if (num === 2) return "dezyèm";
+      if (num === 3) return "twazyèm";
+      if (num === 4) return "katriyèm";
+      const w = htIntToWords(num);
+      return w.endsWith("e") && w.length > 2 ? `${w.slice(0, -1)}yèm` : `${w}yèm`;
     });
-    out = out.replace(/\b(\d{1,3}(?:[,\s]\d{3})+|\d+)\.(\d+)\b/g, (_, intPart, dec) => {
+    out = out.replace(/\b(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\.(\d+)\b/g, (_, intPart, dec) => {
       const cleanInt = intPart.replace(/[,\s]/g, "");
       const decWords = dec.split("").map((d) => HT_ONES[Number(d)]).join(" ");
       return `${htIntToWords(cleanInt)} pwen ${decWords}`;
     });
-    out = out.replace(/\b(\d{1,3}(?:[,\s]\d{3})+|\d+)\b/g, (_, intPart) =>
+    out = out.replace(/(?<!\w)(-?\d{1,3}(?:[,\s]\d{3})+|-?\d+)\b/g, (_, intPart) =>
       htIntToWords(intPart.replace(/[,\s]/g, ""))
     );
-    return out;
+    out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
+    out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
+    return out.replace(/\s{2,}/g, " ").replace(/\s+([,.;!?])/g, "$1").trim();
   }
 
   function stripMarkdownForTTS(text) {
@@ -149,7 +219,7 @@
       .replace(/<think>[\s\S]*?<\/think>/gi, "")
       .replace(/```[\s\S]*?```/g, " Men kòd la anba a. ")
       .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-      .replace(/[`*_#>~]/g, "")
+      .replace(/[`*_#>~|]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
     return spellOutNumbersForCreoleTTS(clean);

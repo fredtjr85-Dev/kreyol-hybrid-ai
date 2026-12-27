@@ -875,33 +875,61 @@
     const voiceStatus = $("voice-status");
     const fatimanUrl = getFatimanUrl();
 
-    // Tier 1: User-configured Fatiman-TTS-v2 (real Haitian Creole voice)
+    // Tier 1: User-configured Fatiman-TTS-v2 (real Haitian Creole voice) with persistent audio clip cache
+    const voiceId = getFatimanVoice();
+    const audioCacheKey = `/__baz_tts_cache__/${encodeURIComponent(voiceId)}/${encodeURIComponent(ttsText.slice(0, 220))}`;
     if (fatimanUrl) {
-      if (voiceStatus) voiceStatus.textContent = `Ap chaje vwa Fatiman (${getFatimanVoice()})...`;
+      let cachedBlob = null;
+      try {
+        if ("caches" in window) {
+          const ac = await caches.open("baz-tts-audio-cache-v1");
+          const hit = await ac.match(audioCacheKey);
+          if (hit) cachedBlob = await hit.blob();
+        }
+      } catch (_) {}
+
+      const playBlob = async (blob, labelText) => {
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.playbackRate = plan[0]?.rate || rate;
+        audio.onplay = () => {
+          if (window.__setBazState) window.__setBazState("speaking", "");
+          if (voiceStatus) voiceStatus.textContent = labelText;
+          callbacks.onStart && callbacks.onStart("Fatiman Kreyòl");
+        };
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          if (window.__setBazState) window.__setBazState("idle", "");
+          if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
+          callbacks.onEnd && callbacks.onEnd();
+        };
+        audio.onerror = () => URL.revokeObjectURL(url);
+        await audio.play();
+      };
+
+      if (cachedBlob) {
+        try {
+          await playBlob(cachedBlob, `Vwa: Fatiman Kreyòl (${voiceId} · kach)`);
+          return;
+        } catch (_) {}
+      }
+
+      if (voiceStatus) voiceStatus.textContent = `Ap chaje vwa Fatiman (${voiceId})...`;
       try {
         const resp = await fetch(`${fatimanUrl}/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: ttsText, voice: getFatimanVoice() }),
+          body: JSON.stringify({ text: ttsText, voice: voiceId }),
         });
         if (resp.ok) {
           const blob = await resp.blob();
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          audio.playbackRate = plan[0]?.rate || rate;
-          audio.onplay = () => {
-            if (window.__setBazState) window.__setBazState("speaking", "");
-            if (voiceStatus) voiceStatus.textContent = `Vwa: Fatiman Kreyòl (${getFatimanVoice()})`;
-            callbacks.onStart && callbacks.onStart("Fatiman Kreyòl");
-          };
-          audio.onended = () => {
-            URL.revokeObjectURL(url);
-            if (window.__setBazState) window.__setBazState("idle", "");
-            if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
-            callbacks.onEnd && callbacks.onEnd();
-          };
-          audio.onerror = () => URL.revokeObjectURL(url);
-          await audio.play();
+          try {
+            if ("caches" in window && blob.size > 0 && blob.size < 4 * 1024 * 1024) {
+              const ac = await caches.open("baz-tts-audio-cache-v1");
+              await ac.put(audioCacheKey, new Response(blob, { headers: { "Content-Type": "audio/wav" } }));
+            }
+          } catch (_) {}
+          await playBlob(blob, `Vwa: Fatiman Kreyòl (${voiceId})`);
           return;
         }
       } catch (_) {}
