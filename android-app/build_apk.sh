@@ -10,7 +10,7 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli"
-OUT_APK="$REPO_ROOT/dist/BAZ-android-v1.1.0.apk"
+OUT_APK="$REPO_ROOT/dist/BAZ-android-v1.2.0.apk"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$BUILD/res_zip" "$REPO_ROOT/dist"
@@ -25,8 +25,8 @@ echo "==> 2/6 Linking resources & generating R.java (aapt2 link)..."
   --java "$BUILD/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 11 \
-  --version-name "1.1.0" \
+  --version-code 12 \
+  --version-name "1.2.0" \
   -o "$BUILD/unaligned.apk" \
   "$BUILD/res_zip/res.zip"
 
