@@ -352,6 +352,8 @@ def normalize_for_creole_tts(text: str) -> str:
 
     # Lowercase stray ALL-CAPS words >= 3 chars so Fatiman pronounces instead of spelling
     out = re.sub(r"\b[A-ZÀ-Ÿ]{3,}\b", lambda m: m.group(0).lower(), out)
+    # Turn "B-A-Z" / "BAZ" into natural spoken "Baz"
+    out = re.sub(r"\b[Bb]\s*[- ]?\s*[Aa]\s*[- ]?\s*[Zz]\b", "Baz", out)
 
     # Strip raw URLs & emails so TTS never reads "http colon slash slash"
     out = re.sub(r"https?://\S+", " lyen an ", out, flags=re.IGNORECASE)

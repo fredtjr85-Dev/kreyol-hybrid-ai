@@ -9,3 +9,4 @@ feedback_log.jsonl
 .venv/
 venv/
 node_modules/
+models/

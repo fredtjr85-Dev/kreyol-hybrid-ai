@@ -400,6 +400,8 @@ function spellOutNumbersForCreoleTTS(text) {
 
   // Lowercase stray ALL-CAPS words >= 3 letters so Fatiman pronounces them instead of spelling
   out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
+  // Turn "B-A-Z" / "BAZ" into natural spoken "Baz"
+  out = out.replace(/\b[Bb]\s*[- ]?\s*[Aa]\s*[- ]?\s*[Zz]\b/g, "Baz");
 
   // Strip raw URLs & emails so TTS never reads "h-t-t-p-s colon slash slash"
   out = out.replace(/https?:\/\/\S+/gi, " lyen an ");

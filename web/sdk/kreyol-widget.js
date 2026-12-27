@@ -282,6 +282,7 @@
 
     out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
     out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
+    out = out.replace(/\b[Bb]\s*[- ]?\s*[Aa]\s*[- ]?\s*[Zz]\b/g, "Baz");
 
     out = out.replace(/https?:\/\/\S+/gi, " lyen an ");
     out = out.replace(/\bwww\.\S+/gi, " ");

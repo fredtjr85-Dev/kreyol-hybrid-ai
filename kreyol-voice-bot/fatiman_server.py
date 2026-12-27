@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,6 +22,7 @@ from pocket_tts import TTSModel
 from creole_tts_norm import normalize_for_creole_tts
 
 REPO_ID = "jsbeaudry/Fatiman-TTS-v2"
+LOCAL_MODEL_DIR = Path(os.getenv("FATIMAN_LOCAL_DIR", "./models/fatiman-tts-v2"))
 DEFAULT_VOICE_PROMPT = "hf://kyutai/tts-voices/alba-mackenna/casual.wav"
 ALLOWED_VOICES = {
     "female1", "female2", "female3", "female4", "female5", "female6",
@@ -31,7 +33,7 @@ VOICE_PROMPT_ALIASES = {
     "casual": DEFAULT_VOICE_PROMPT,
 }
 FEEDBACK_LOG = Path("feedback_log.jsonl")
-CURRENT_APP_VERSION = "1.3.1"
+CURRENT_APP_VERSION = "1.4.0"
 
 model: TTSModel | None = None
 model_dir: Path | None = None
@@ -86,7 +88,10 @@ def _resolve_config_path(local_dir: Path) -> Path:
 
 def _load_fatiman_model() -> tuple[TTSModel, Path]:
     """Load Fatiman-TTS-v2 cleanly on both pocket-tts==4.0.1 and newer versions."""
-    local_path = Path(snapshot_download(repo_id=REPO_ID))
+    if (LOCAL_MODEL_DIR / "config.template.yaml").exists():
+        local_path = LOCAL_MODEL_DIR
+    else:
+        local_path = Path(snapshot_download(repo_id=REPO_ID))
     config_path = _resolve_config_path(local_path)
     tts_model = TTSModel.load_model(config=str(config_path))
     tts_model.eval()
