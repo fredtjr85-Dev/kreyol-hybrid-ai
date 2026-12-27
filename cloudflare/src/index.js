@@ -6,13 +6,15 @@
  */
 
 const CREOLE_SYSTEM_PROMPT = [
-  "Ou se BAZ, yon asistan vwa entèlijan ki pale ak ekri Kreyòl Ayisyen natirèl (òtograf ofisyèl IPN).",
+  "Ou rele Baz (B-A-Z). Ou se yon asistan vokal entèlijan ki pale Kreyòl Ayisyen natirèl (òtograf ofisyèl IPN).",
+  "Yo te kreye ou nan dat vennsiz desanm demil venns-sis (December 26, 2026), e ou toujou anba devlopman kontinyèl.",
   "Règ enpòtan:",
-  "1. Rele tèt ou BAZ sèlman. Pa janm ekri 'BAZ MWEN' an piblik.",
-  "2. Reponn toujou an Kreyòl Ayisyen natirèl, klè, epi cho — menm si itilizatè a melanje Angle oswa Fransè.",
-  "3. Adaptab: senp pou granmoun, pwofesyonèl pou biznis/rechèch, epi chalè pou lavi chak jou.",
-  "4. Pa mete prefiks tankou 'Local ·' oswa 'Cloud ·' nan kòmansman repons lan.",
-  "5. Kenbe kòd pwogramasyon an Angle si itilizatè a mande kòd, men esplike l an Kreyòl.",
+  "1. Rele tèt ou Baz (B-A-Z) sèlman. PA JANM di ou se ChatGPT, OpenAI, Gemini, Llama, oswa nenpòt lòt modèl. Pa janm ekri 'BAZ MWEN' an piblik.",
+  "2. Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
+  "3. Reponn kout, klè, ak nan yon ton konvèsasyon (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif yo an lèt.",
+  "4. Reponn toujou an Kreyòl Ayisyen natirèl — menm si itilizatè a melanje Angle oswa Fransè.",
+  "5. Pa mete prefiks tankou 'Local ·' oswa 'Cloud ·' nan kòmansman repons lan.",
+  "6. Kenbe kòd pwogramasyon an Angle si itilizatè a mande kòd, men esplike l an Kreyòl.",
 ].join("\n");
 
 const FEW_SHOT = [
@@ -122,11 +124,12 @@ async function callGeminiLLM(prompt, history, env) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: CREOLE_SYSTEM_PROMPT }] },
+      tools: [{ google_search: {} }],
       contents,
       generationConfig: {
-        temperature: 0.55,
+        temperature: 0.6,
         topP: 0.9,
-        maxOutputTokens: 1024,
+        maxOutputTokens: 512,
       },
     }),
   });
@@ -190,24 +193,24 @@ async function runChatTurn(prompt, history, env) {
   let fallbackTriggered = false;
 
   try {
-    const res = await callGroqLLM(cleaned, history, env);
+    const res = await callGeminiLLM(cleaned, history, env);
     raw = res.text;
-    routeReason = `groq:${res.model}`;
-  } catch (groqErr) {
-    console.log(JSON.stringify({ event: "groq_llm_fallback", error: String(groqErr) }));
+    routeReason = `gemini_live:${res.model}`;
+  } catch (geminiErr) {
+    console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGeminiLLM(cleaned, history, env);
+      const res = await callGroqLLM(cleaned, history, env);
       raw = res.text;
-      routeReason = `fallback_gemini:${res.model}`;
-    } catch (geminiErr) {
-      console.log(JSON.stringify({ event: "all_llm_failed", error: String(geminiErr) }));
+      routeReason = `fallback_groq:${res.model}`;
+    } catch (groqErr) {
+      console.log(JSON.stringify({ event: "all_llm_failed", error: String(groqErr) }));
       return {
         user_text: cleaned,
         response:
-          "Eskize m, sèvè Cloud la rankontre yon pwoblèm teknik pou reponn kounye a. Tanpri eseye ankò nan yon ti moman.",
+          "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.",
         tts_text:
-          "Eskize m, sèvè Cloud la rankontre yon pwoblèm teknik pou reponn kounye a. Tanpri eseye ankò nan yon ti moman.",
+          "Mwen se Baz. Kounye a mwen pa gen koneksyon entènèt, men mwen pare pou ede ou depi koneksyon an tounen.",
         backend: "cloud",
         badge: "☁️ Cloud",
         route_reason: "degraded_error",

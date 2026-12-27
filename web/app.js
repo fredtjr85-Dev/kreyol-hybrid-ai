@@ -582,7 +582,19 @@
     } catch (_) {}
   }
 
-  // Microphone recording (WAV PCM)
+  // Single-tap microphone recording with mobile audio unlock & 1.8s RMS VAD auto-send
+  let _vadHeardSpeech = false;
+  let _vadLastSound = 0;
+
+  function _unlockMobileAudio() {
+    try {
+      const unlockEl = new Audio(
+        "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
+      );
+      unlockEl.play().catch(() => {});
+    } catch (_) {}
+  }
+
   async function toggleMic() {
     if (state.recording) {
       state.recording = false;
@@ -616,17 +628,40 @@
       alert("Mikwofòn pa disponib nan navigatè sa a. Ou ka chaje yon fichye .wav pito.");
       return;
     }
+    _unlockMobileAudio();
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      state.stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       state.audioCtx = new AudioCtx();
+      if (state.audioCtx.state === "suspended") {
+        await state.audioCtx.resume();
+      }
       state.sampleRate = state.audioCtx.sampleRate || 16000;
       const source = state.audioCtx.createMediaStreamSource(state.stream);
       state.processor = state.audioCtx.createScriptProcessor(4096, 1, 1);
       state.pcmChunks = [];
+      _vadHeardSpeech = false;
+      _vadLastSound = Date.now();
       state.processor.onaudioprocess = (e) => {
         if (!state.recording) return;
-        state.pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        const samples = e.inputBuffer.getChannelData(0);
+        state.pcmChunks.push(new Float32Array(samples));
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+        const rms = Math.sqrt(sum / samples.length);
+        if (rms > 0.02) {
+          _vadHeardSpeech = true;
+          _vadLastSound = Date.now();
+        } else if (_vadHeardSpeech && Date.now() - _vadLastSound >= 1800) {
+          toggleMic();
+        }
       };
       source.connect(state.processor);
       state.processor.connect(state.audioCtx.destination);

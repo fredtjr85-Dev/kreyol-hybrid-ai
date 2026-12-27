@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from huggingface_hub import snapshot_download
 from pydantic import BaseModel, Field
@@ -92,7 +93,16 @@ async def lifespan(app: FastAPI):
     voice_states.clear()
 
 
-app = FastAPI(title="Fatiman-TTS-v2 CPU Server", lifespan=lifespan)
+app = FastAPI(title="Baz — Fatiman-TTS-v2 CPU Server", lifespan=lifespan)
+
+# Required for mobile APK / WebView / browser requests over LAN or tunnel
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class TTSRequest(BaseModel):
@@ -104,6 +114,7 @@ class TTSRequest(BaseModel):
 def health():
     return {
         "status": "ok",
+        "assistant": "Baz",
         "model": REPO_ID,
         "cached_voices": list(voice_states.keys()),
         "sample_rate": model.sample_rate if model else None,
