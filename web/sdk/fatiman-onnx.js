@@ -469,7 +469,20 @@
     let curK = prefix.k.slice();
     let curV = prefix.v.slice();
 
-    // Run text prompt chunk into KV cache
+    const _concatKv = (prevT, newT) => {
+      if (!prevT || !prevT.data || prevT.data.length === 0) return newT;
+      if (!newT || !newT.data || newT.data.length === 0) return prevT;
+      const pLen = prevT.dims[1] || 0;
+      const nLen = newT.dims[1] || 0;
+      const heads = prevT.dims[2] || 16;
+      const headDim = prevT.dims[3] || 64;
+      const merged = new Float32Array(prevT.data.length + newT.data.length);
+      merged.set(prevT.data, 0);
+      merged.set(newT.data, prevT.data.length);
+      return new ort.Tensor("float32", merged, [1, pLen + nLen, heads, headDim]);
+    };
+
+    // Run text prompt chunk into append-only KV cache (keep voice prefix!)
     let feeds = {
       sequence: new ort.Tensor("float32", new Float32Array(0), [1, 0, latentDim]),
       text_embeddings: textEmb,
@@ -480,8 +493,8 @@
     }
     let out = await sessions.flowLm.run(feeds);
     for (let i = 0; i < numLayers; i++) {
-      curK[i] = out[`new_k_${i}`];
-      curV[i] = out[`new_v_${i}`];
+      curK[i] = _concatKv(curK[i], out[`new_k_${i}`]);
+      curV[i] = _concatKv(curV[i], out[`new_v_${i}`]);
     }
 
     const latents = [];
@@ -501,8 +514,8 @@
       }
       out = await sessions.flowLm.run(feeds);
       for (let i = 0; i < numLayers; i++) {
-        curK[i] = out[`new_k_${i}`];
-        curV[i] = out[`new_v_${i}`];
+        curK[i] = _concatKv(curK[i], out[`new_k_${i}`]);
+        curV[i] = _concatKv(curV[i], out[`new_v_${i}`]);
       }
 
       const cond = out.conditioning;
@@ -594,10 +607,7 @@
     await _ensureSessions();
     const chosen = _normalizeVoice(voice);
     try {
-      const cache = await _openCache();
-      if (cache && typeof _loadVoicePrefix === "function") {
-        await _loadVoicePrefix(cache, chosen);
-      }
+      await _getVoicePrefix(chosen);
     } catch (_) {}
     return true;
   }
