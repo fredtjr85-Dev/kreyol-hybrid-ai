@@ -1363,62 +1363,102 @@
     const myToken = voiceController.playbackToken;
     const isStale = () => myToken !== voiceController.playbackToken;
 
-    // Tier 1: User-configured Fatiman-TTS-v2 (real Haitian Creole voice) with persistent audio clip cache
     const voiceId = getFatimanVoice();
     const audioCacheKey = `/__baz_tts_cache__/${encodeURIComponent(voiceId)}/${encodeURIComponent(ttsText.slice(0, 220))}`;
-    if (fatimanUrl) {
-      let cachedBlob = null;
+
+    const playWavBlob = async (blob, labelText, startName) => {
+      if (isStale()) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.playbackRate = plan[0]?.rate || rate;
+      voiceController.registerAudio(audio, url);
+      audio.onplay = () => {
+        if (isStale()) { voiceController.stopAll(); return; }
+        if (window.__setBazState) window.__setBazState("speaking", "");
+        if (voiceStatus) voiceStatus.textContent = labelText;
+        callbacks.onStart && callbacks.onStart(startName);
+      };
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        if (voiceController.activeAudio === audio) voiceController.activeAudio = null;
+        if (!isStale()) {
+          voiceController.markSpeakingUi(false);
+          if (window.__setBazState) window.__setBazState("idle", "");
+          if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
+          callbacks.onEnd && callbacks.onEnd();
+        }
+      };
+      audio.onerror = () => {
+        URL.revokeObjectURL(url);
+        if (voiceController.activeAudio === audio) voiceController.activeAudio = null;
+        voiceController.markSpeakingUi(false);
+      };
+      await audio.play();
+    };
+
+    const readCachedClip = async () => {
       try {
         if ("caches" in window) {
           const ac = await caches.open("baz-tts-audio-cache-v1");
           const hit = await ac.match(audioCacheKey);
-          if (hit) cachedBlob = await hit.blob();
+          if (hit) return await hit.blob();
         }
       } catch (_) {}
+      return null;
+    };
+
+    const saveCachedClip = async (blob) => {
+      try {
+        if ("caches" in window && blob && blob.size > 0 && blob.size < 4 * 1024 * 1024) {
+          const ac = await caches.open("baz-tts-audio-cache-v1");
+          await ac.put(audioCacheKey, new Response(blob, { headers: { "Content-Type": "audio/wav" } }));
+        }
+      } catch (_) {}
+    };
+
+    // Instant cached audio clip check (works for both on-device and server voices!)
+    const cachedBlob = await readCachedClip();
+    if (isStale()) return;
+    if (cachedBlob) {
+      try {
+        await playWavBlob(cachedBlob, `Vwa: Fatiman Kreyòl (${voiceId} · kach)`, "Fatiman Kreyòl");
+        return;
+      } catch (_) {}
       if (isStale()) return;
+    }
 
-      const playBlob = async (blob, labelText) => {
-        if (isStale()) return;
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.playbackRate = plan[0]?.rate || rate;
-        voiceController.registerAudio(audio, url);
-        audio.onplay = () => {
-          if (isStale()) { voiceController.stopAll(); return; }
-          if (window.__setBazState) window.__setBazState("speaking", "");
-          if (voiceStatus) voiceStatus.textContent = labelText;
-          callbacks.onStart && callbacks.onStart("Fatiman Kreyòl");
-        };
-        audio.onended = () => {
-          URL.revokeObjectURL(url);
-          if (voiceController.activeAudio === audio) voiceController.activeAudio = null;
-          if (!isStale()) {
-            voiceController.markSpeakingUi(false);
-            if (window.__setBazState) window.__setBazState("idle", "");
-            if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
-            callbacks.onEnd && callbacks.onEnd();
-          }
-        };
-        audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          if (voiceController.activeAudio === audio) voiceController.activeAudio = null;
-          voiceController.markSpeakingUi(false);
-        };
-        await audio.play();
-      };
-
-      if (cachedBlob) {
-        try {
-          await playBlob(cachedBlob, `Vwa: Fatiman Kreyòl (${voiceId} · kach)`);
-          return;
-        } catch (_) {}
-        if (isStale()) return;
+    const tryOnDeviceFatiman = async () => {
+      if (!window.BazFatimanOnnx) return false;
+      try {
+        const st = await window.BazFatimanOnnx.checkStatus();
+        if (isStale() || !st.downloaded) return false;
+        if (voiceStatus) voiceStatus.textContent = `Ap jenere vwa Kreyòl sou aparèy la (${voiceId})...`;
+        const wavBlob = await window.BazFatimanOnnx.synthesizeWav(
+          ttsText,
+          voiceId,
+          (msg) => { if (voiceStatus && !isStale()) voiceStatus.textContent = msg; },
+          { temperature: getExpressiveTemperature() }
+        );
+        if (isStale()) return true;
+        await saveCachedClip(wavBlob);
+        await playWavBlob(wavBlob, `Vwa: Fatiman Sou Aparèy (${voiceId})`, "Fatiman Offline");
+        return true;
+      } catch (err) {
+        if (voiceStatus && !isStale()) {
+          voiceStatus.textContent = `Erè vwa sou aparèy la: ${err?.message || err}`;
+        }
+        return false;
       }
+    };
 
+    const tryRemoteFatiman = async () => {
+      if (!fatimanUrl) return false;
       if (voiceStatus) voiceStatus.textContent = `Ap chaje vwa Fatiman (${voiceId})...`;
+      let timer = null;
       try {
         const ab = new AbortController();
         voiceController.activeAbort = ab;
+        timer = setTimeout(() => { try { ab.abort(); } catch (_) {} }, 4500);
         const resp = await fetch(`${fatimanUrl}/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1426,68 +1466,38 @@
           body: JSON.stringify({ text: ttsText, voice: voiceId }),
         });
         if (voiceController.activeAbort === ab) voiceController.activeAbort = null;
-        if (isStale()) return;
+        if (isStale()) return true;
         if (resp.ok) {
           const blob = await resp.blob();
-          if (isStale()) return;
-          try {
-            if ("caches" in window && blob.size > 0 && blob.size < 4 * 1024 * 1024) {
-              const ac = await caches.open("baz-tts-audio-cache-v1");
-              await ac.put(audioCacheKey, new Response(blob, { headers: { "Content-Type": "audio/wav" } }));
-            }
-          } catch (_) {}
-          await playBlob(blob, `Vwa: Fatiman Kreyòl (${voiceId})`);
-          return;
+          if (isStale()) return true;
+          await saveCachedClip(blob);
+          await playWavBlob(blob, `Vwa: Fatiman Kreyòl (${voiceId})`, "Fatiman Kreyòl");
+          return true;
         }
       } catch (err) {
-        if (err && err.name === "AbortError") return;
+        if (isStale()) return true;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-      if (isStale()) return;
-    }
+      return false;
+    };
 
-    // Tier 2: On-device Fatiman-TTS-v2-onnx (zero server, offline 24 kHz Haitian Creole!)
-    if (window.BazFatimanOnnx) {
-      try {
-        const st = await window.BazFatimanOnnx.checkStatus();
-        if (isStale()) return;
-        if (st.downloaded) {
-          if (voiceStatus) voiceStatus.textContent = `Ap jenere vwa Kreyòl offline (${getFatimanVoice()})...`;
-          const wavBlob = await window.BazFatimanOnnx.synthesizeWav(
-            ttsText,
-            getFatimanVoice(),
-            (msg) => { if (voiceStatus && !isStale()) voiceStatus.textContent = msg; },
-            { temperature: getExpressiveTemperature() }
-          );
-          if (isStale()) return;
-          const url = URL.createObjectURL(wavBlob);
-          const audio = new Audio(url);
-          audio.playbackRate = plan[0]?.rate || rate;
-          voiceController.registerAudio(audio, url);
-          audio.onplay = () => {
-            if (isStale()) { voiceController.stopAll(); return; }
-            if (window.__setBazState) window.__setBazState("speaking", "");
-            if (voiceStatus) voiceStatus.textContent = `Vwa: Fatiman Offline (${getFatimanVoice()})`;
-            callbacks.onStart && callbacks.onStart("Fatiman Offline");
-          };
-          audio.onended = () => {
-            URL.revokeObjectURL(url);
-            if (voiceController.activeAudio === audio) voiceController.activeAudio = null;
-            if (!isStale()) {
-              voiceController.markSpeakingUi(false);
-              if (window.__setBazState) window.__setBazState("idle", "");
-              if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
-              callbacks.onEnd && callbacks.onEnd();
-            }
-          };
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
-            if (voiceController.activeAudio === audio) voiceController.activeAudio = null;
-            voiceController.markSpeakingUi(false);
-          };
-          await audio.play();
-          return;
-        }
-      } catch (_) {}
+    // Default to on-device Fatiman FIRST when downloaded (fastest, avoids slow tunnels & eSpeak)
+    let preferOnDevice = true;
+    try {
+      const savedPref = localStorage.getItem("baz_tts_prefer_ondevice");
+      if (savedPref === "false") preferOnDevice = false;
+    } catch (_) {}
+
+    if (preferOnDevice) {
+      if (await tryOnDeviceFatiman()) return;
+      if (isStale()) return;
+      if (await tryRemoteFatiman()) return;
+      if (isStale()) return;
+    } else {
+      if (await tryRemoteFatiman()) return;
+      if (isStale()) return;
+      if (await tryOnDeviceFatiman()) return;
       if (isStale()) return;
     }
 
@@ -1775,6 +1785,11 @@
       } else if (st.downloaded) {
         onnxStatus.textContent = "Prè sou aparèy la! Vrè vwa Kreyòl offline aktif.";
         if (onnxDownloadBtn) onnxDownloadBtn.textContent = "Telechaje vwa ankò";
+        if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
+          setTimeout(() => {
+            window.BazFatimanOnnx.preload(getFatimanVoice()).catch(() => {});
+          }, 800);
+        }
       } else if (st.cachedCount > 0) {
         onnxStatus.textContent = `Telechaje an pati (${st.cachedCount}/${st.totalCore}) — peze pou kontinye.`;
       } else {

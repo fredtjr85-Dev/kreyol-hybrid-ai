@@ -48,20 +48,66 @@
     return `${HF_BASE}${name}`;
   }
 
+  const ORT_BASE = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
+  const ORT_ASSETS = [
+    "ort.min.js",
+    "ort-wasm-simd-threaded.mjs",
+    "ort-wasm-simd-threaded.wasm",
+  ];
+
+  async function _cacheOrtAssets(cache) {
+    if (!cache) return;
+    for (const asset of ORT_ASSETS) {
+      const url = `${ORT_BASE}${asset}`;
+      try {
+        const hit = await cache.match(url);
+        if (hit) continue;
+        const resp = await fetch(url, { mode: "cors" });
+        if (resp.ok) await cache.put(url, resp.clone());
+      } catch (_) {}
+    }
+  }
+
   async function _ensureOrt() {
     if (state.ortLoaded && global.ort) return global.ort;
+    const cache = await _openCache();
     if (typeof global.ort === "undefined") {
+      let scriptUrl = ORT_CDN;
+      let revokeLater = false;
+      try {
+        if (cache) {
+          const hit = await cache.match(ORT_CDN);
+          if (hit) {
+            scriptUrl = URL.createObjectURL(await hit.blob());
+            revokeLater = true;
+          }
+        }
+      } catch (_) {}
       await new Promise((resolve, reject) => {
         const s = document.createElement("script");
-        s.src = ORT_CDN;
+        s.src = scriptUrl;
         s.async = true;
-        s.onload = () => resolve();
-        s.onerror = () => reject(new Error("Pa ka chaje ONNX Runtime Web"));
+        s.onload = () => {
+          if (revokeLater) { try { URL.revokeObjectURL(scriptUrl); } catch (_) {} }
+          resolve();
+        };
+        s.onerror = () => {
+          if (revokeLater) { try { URL.revokeObjectURL(scriptUrl); } catch (_) {} }
+          reject(new Error("Pa ka chaje ONNX Runtime Web"));
+        };
         document.head.appendChild(s);
       });
     }
-    global.ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
-    global.ort.env.wasm.numThreads = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    // Avoid SharedArrayBuffer crashes in Android WebView / non-COOP/COEP contexts
+    const isolated = Boolean(global.crossOriginIsolated);
+    global.ort.env.wasm.wasmPaths = ORT_BASE;
+    global.ort.env.wasm.proxy = false;
+    global.ort.env.wasm.numThreads = isolated
+      ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
+      : 1;
+    global.ort.env.wasm.simd = true;
+    // Best-effort offline cache of ORT runtime assets for future offline sessions
+    _cacheOrtAssets(cache).catch(() => {});
     state.ortLoaded = true;
     return global.ort;
   }
@@ -542,6 +588,20 @@
     return { voices: ALLOWED_VOICES.length };
   }
 
+  async function preload(voice = "female1") {
+    const st = await checkStatus();
+    if (!st.downloaded) return false;
+    await _ensureSessions();
+    const chosen = _normalizeVoice(voice);
+    try {
+      const cache = await _openCache();
+      if (cache && typeof _loadVoicePrefix === "function") {
+        await _loadVoicePrefix(cache, chosen);
+      }
+    } catch (_) {}
+    return true;
+  }
+
   global.BazFatimanOnnx = {
     MODEL_ID: "jsbeaudry/Fatiman-TTS-v2-onnx",
     FULL_SERVER_MODEL_ID: "jsbeaudry/Fatiman-TTS-v2",
@@ -552,6 +612,7 @@
     downloadModel,
     downloadVoiceOnly,
     downloadAllVoices,
+    preload,
     clearCache,
     synthesizeWav,
   };

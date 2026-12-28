@@ -517,15 +517,24 @@
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
     const voices = Array.isArray(voicesArg) ? voicesArg : window.speechSynthesis.getVoices() || [];
     if (!voices.length) return null;
+    const isRobotic = (v) => /\b(espeak|flite|festival|pico|mbrola|robot)\b/i.test(`${v.name || ""} ${v.voiceURI || ""}`);
+    const isNatural = (v) => /\b(google|neural|natural|enhanced|premium|wavenet|samantha|am[eé]lie|thomas|paulina|luciana|monica|helena|audrey)\b/i.test(`${v.name || ""} ${v.voiceURI || ""}`);
+    const pool = voices.filter((v) => !isRobotic(v));
+    const list = pool.length ? pool : voices;
+    const findBest = (re) =>
+      list.find((v) => re.test(v.lang) && isNatural(v)) ||
+      list.find((v) => re.test(v.lang));
     return (
-      voices.find((v) => /^ht(-|$)/i.test(v.lang)) ||
-      voices.find((v) => /haiti|kreyol|creole/i.test(v.name)) ||
-      voices.find((v) => /^fr-HT$/i.test(v.lang)) ||
-      voices.find((v) => /^fr-CA$/i.test(v.lang)) ||
-      voices.find((v) => /^fr-FR$/i.test(v.lang)) ||
-      voices.find((v) => /^fr(-|$)/i.test(v.lang)) ||
-      voices.find((v) => v.default) ||
-      voices[0] ||
+      findBest(/^ht(-|$)/i) ||
+      list.find((v) => /haiti|kreyol|creole/i.test(v.name) && isNatural(v)) ||
+      list.find((v) => /haiti|kreyol|creole/i.test(v.name)) ||
+      findBest(/^fr-HT$/i) ||
+      findBest(/^fr-CA$/i) ||
+      findBest(/^fr-FR$/i) ||
+      findBest(/^fr(-|$)/i) ||
+      list.find((v) => isNatural(v)) ||
+      list.find((v) => v.default) ||
+      list[0] ||
       null
     );
   }
