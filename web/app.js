@@ -1427,11 +1427,19 @@
       if (isStale()) return;
     }
 
+    let fallbackReason = "";
+
     const tryOnDeviceFatiman = async () => {
-      if (!window.BazFatimanOnnx) return false;
+      if (!window.BazFatimanOnnx) { fallbackReason = "ONNX pa chaje"; return false; }
       try {
         const st = await window.BazFatimanOnnx.checkStatus();
-        if (isStale() || !st.downloaded) return false;
+        if (isStale()) return true;
+        if (!st.downloaded) {
+          fallbackReason = st.cachedCount > 0
+            ? `ONNX enkonplè ${st.cachedCount}/${st.totalCore}`
+            : "ONNX pa telechaje";
+          return false;
+        }
         if (voiceStatus) voiceStatus.textContent = `Ap jenere vwa Kreyòl sou aparèy la (${voiceId})...`;
         const wavBlob = await window.BazFatimanOnnx.synthesizeWav(
           ttsText,
@@ -1444,15 +1452,20 @@
         await playWavBlob(wavBlob, `Vwa: Fatiman Sou Aparèy (${voiceId})`, "Fatiman Offline");
         return true;
       } catch (err) {
+        const msg = String(err?.message || err || "erè").slice(0, 70);
+        fallbackReason = `ONNX erè: ${msg}`;
         if (voiceStatus && !isStale()) {
-          voiceStatus.textContent = `Erè vwa sou aparèy la: ${err?.message || err}`;
+          voiceStatus.textContent = `Erè vwa sou aparèy la: ${msg}`;
         }
         return false;
       }
     };
 
     const tryRemoteFatiman = async () => {
-      if (!fatimanUrl) return false;
+      if (!fatimanUrl) {
+        if (!fallbackReason) fallbackReason = "pa gen sèvè Fatiman";
+        return false;
+      }
       if (voiceStatus) voiceStatus.textContent = `Ap chaje vwa Fatiman (${voiceId})...`;
       let timer = null;
       try {
@@ -1474,8 +1487,10 @@
           await playWavBlob(blob, `Vwa: Fatiman Kreyòl (${voiceId})`, "Fatiman Kreyòl");
           return true;
         }
+        fallbackReason = `sèvè HTTP ${resp.status}`;
       } catch (err) {
         if (isStale()) return true;
+        fallbackReason = (fallbackReason ? `${fallbackReason} · ` : "") + "sèvè pa reponn";
       } finally {
         if (timer) clearTimeout(timer);
       }
@@ -1534,7 +1549,9 @@
           window.AndroidTTS.speak(androidText);
         }
         const label = formatAndroidVoiceStatus();
-        if (voiceStatus) voiceStatus.textContent = `Vwa: ${label}`;
+        if (voiceStatus) {
+          voiceStatus.textContent = fallbackReason ? `Vwa: ${label} [${fallbackReason}]` : `Vwa: ${label}`;
+        }
         voiceController.markSpeakingUi(true);
         if (window.__setBazState) window.__setBazState("speaking", "");
         callbacks.onStart && callbacks.onStart(label);

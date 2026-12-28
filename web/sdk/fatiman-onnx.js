@@ -215,6 +215,7 @@
         }
       });
     }
+    await _cacheOrtAssets(cache);
     if (onProgress) {
       onProgress({ file: "done", index: files.length, totalFiles: files.length, bytes: totalBytes, percent: 100 });
     }
