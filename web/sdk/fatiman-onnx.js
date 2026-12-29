@@ -793,7 +793,7 @@
     if (!tokenIds.length) throw new Error("Tokenizer pa pwodui okenn token");
     const idsArr = BigInt64Array.from(tokenIds, (x) => BigInt(x));
     const tcOut = await sessions.textCond.run({
-      input_ids: new ort.Tensor("int64", idsArr, [1, tokenIds.length]),
+      token_ids: new ort.Tensor("int64", idsArr, [1, tokenIds.length]),
     });
     const textEmb = tcOut[sessions.textCond.outputNames[0]];
 
