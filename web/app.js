@@ -1799,9 +1799,27 @@
       if (!st.supported) {
         onnxStatus.textContent = "Aparèy sa a pa sipòte WebAssembly pou modèl offline.";
         if (onnxDownloadBtn) onnxDownloadBtn.disabled = true;
+      } else if (st.embedded) {
+        onnxStatus.textContent = "Entegre nan APK a! (9 vwa Kreyòl prè offline — pa bezwen telechaje)";
+        if (onnxDownloadBtn) {
+          onnxDownloadBtn.hidden = true;
+          onnxDownloadBtn.disabled = true;
+        }
+        if (onnxClearBtn) onnxClearBtn.hidden = true;
+        if (onnxProgressWrap) onnxProgressWrap.hidden = true;
+        if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
+          setTimeout(() => {
+            window.BazFatimanOnnx.preload(getFatimanVoice()).catch(() => {});
+          }, 800);
+        }
       } else if (st.downloaded) {
         onnxStatus.textContent = "Prè sou aparèy la! Vrè vwa Kreyòl offline aktif.";
-        if (onnxDownloadBtn) onnxDownloadBtn.textContent = "Telechaje vwa ankò";
+        if (onnxDownloadBtn) {
+          onnxDownloadBtn.hidden = false;
+          onnxDownloadBtn.disabled = false;
+          onnxDownloadBtn.textContent = "Telechaje vwa ankò";
+        }
+        if (onnxClearBtn) onnxClearBtn.hidden = false;
         if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
           setTimeout(() => {
             window.BazFatimanOnnx.preload(getFatimanVoice()).catch(() => {});
@@ -1809,8 +1827,12 @@
         }
       } else if (st.cachedCount > 0) {
         onnxStatus.textContent = `Telechaje an pati (${st.cachedCount}/${st.totalCore}) — peze pou kontinye.`;
+        if (onnxDownloadBtn) onnxDownloadBtn.hidden = false;
+        if (onnxClearBtn) onnxClearBtn.hidden = false;
       } else {
         onnxStatus.textContent = "Pa telechaje ankò — 100% gratis, san sèvè.";
+        if (onnxDownloadBtn) onnxDownloadBtn.hidden = false;
+        if (onnxClearBtn) onnxClearBtn.hidden = false;
       }
     } catch (_) {}
   }
