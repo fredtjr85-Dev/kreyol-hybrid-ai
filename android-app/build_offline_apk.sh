@@ -118,17 +118,24 @@ done
 (cd "$BUILD" && zip -q -0 -r "$BUILD/with_dex.apk" lib)
 "$BT/zipalign" -f -p 4 "$BUILD/with_dex.apk" "$BUILD/aligned.apk"
 
-echo "==> 7/8 Signing APK v2+v3 (apksigner)..."
-KEYSTORE="$BUILD/baz-debug.jks"
-keytool -genkeypair -v \
-  -keystore "$KEYSTORE" \
-  -alias bazdebug \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass android -keypass android \
-  -dname "CN=BAZ,OU=Mobile,O=BAZ,L=Port-au-Prince,S=Ouest,C=HT" >/dev/null 2>&1
+echo "==> 7/8 Signing APK v2+v3 with permanent release keystore (apksigner)..."
+SIGN_ENV="${BAZ_SIGN_ENV:-$HOME/.baz-signing/keystore.env}"
+if [ -f "$SIGN_ENV" ]; then
+  # shellcheck source=/dev/null
+  source "$SIGN_ENV"
+fi
+KEYSTORE="${BAZ_KEYSTORE:-$HOME/.baz-signing/baz-release.jks}"
+KEY_ALIAS="${BAZ_KEY_ALIAS:-bazrelease}"
+STORE_PASS="${BAZ_STORE_PASS:-}"
+KEY_PASS="${BAZ_KEY_PASS:-$STORE_PASS}"
+if [ ! -f "$KEYSTORE" ] || [ -z "$STORE_PASS" ]; then
+  echo "ERROR: Permanent release keystore or credentials missing ($KEYSTORE / $SIGN_ENV)."
+  echo "Refusing to generate a throwaway keystore that would break future in-place upgrades."
+  exit 1
+fi
 "$BT/apksigner" sign \
-  --ks "$KEYSTORE" --ks-pass pass:android \
-  --ks-key-alias bazdebug --key-pass pass:android \
+  --ks "$KEYSTORE" --ks-pass "pass:$STORE_PASS" \
+  --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" \
   --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
   --out "$OUT_APK" "$BUILD/aligned.apk"
 
