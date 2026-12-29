@@ -1,8 +1,11 @@
 /**
  * BAZ — On-Device Haitian Creole TTS (`jsbeaudry/Fatiman-TTS-v2-onnx`)
  *
- * Zero-server, zero-cost, 100% offline-capable 24 kHz Haitian Creole speech
- * powered by ONNX Runtime Web + Cache API persistence.
+ * Zero-server, zero-cost, 100% offline-capable 24 kHz Haitian Creole speech.
+ * Web: ONNX Runtime Web + Cache API. Android APK (Phase 2): native
+ * onnxruntime-android via AndroidTTS.speakNative — WASM path is NOT used
+ * in the APK (dynamic import via shouldInterceptRequest failed on device:
+ * APK=offline-embedded cached=8/8 loaded=false wasm=true app=1.5.15).
  *
  * Model files (~232 MB total incl. all 9 voices, public & non-gated):
  *   https://huggingface.co/jsbeaudry/Fatiman-TTS-v2-onnx/resolve/main/
@@ -151,6 +154,8 @@
         downloaded: true,
         embedded: true,
         loaded: Boolean(state.sessions),
+        native: Boolean(global.AndroidTTS && global.AndroidTTS.hasNativeModel && global.AndroidTTS.hasNativeModel()),
+        nativeLoaded: Boolean(global.AndroidTTS && global.AndroidTTS.isNativeLoaded && global.AndroidTTS.isNativeLoaded()),
         cachedCount: CORE_FILES.length,
         totalCore: CORE_FILES.length,
       };

@@ -5,114 +5,78 @@ import android.speech.tts.SynthesisCallback;
 import android.speech.tts.SynthesisRequest;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.TextToSpeechService;
-import android.util.Base64;
-import org.json.JSONObject;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
+import android.speech.tts.Voice;
+import android.util.Log;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 
 /**
- * System-wide Haitian Creole (ht-HT) TextToSpeechService for Android.
- * Zero external dependencies — selectable by other Android apps under Settings -> Text-to-speech output.
+ * System-wide Haitian Creole (ht-HT) TTS engine, Phase 2 native:
+ * synthesis runs on-device via FatimanNativeEngine (onnxruntime-android).
+ * No cloud fetch, no silent French fallback: native failure logs BAZ_TTS
+ * and returns callback.error() with the reason in logcat.
  */
 public class BazTextToSpeechService extends TextToSpeechService {
-    private static final String TTS_ENDPOINT = "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/api/tts";
+    private FatimanNativeEngine engine;
 
-    @Override
-    protected int onIsLanguageAvailable(String lang, String country, String variant) {
+    @Override public void onCreate() {
+        super.onCreate();
+        engine = FatimanNativeEngine.get(this);
+        engine.preloadAsync();
+    }
+
+    @Override protected int onIsLanguageAvailable(String lang, String country, String variant) {
         if (lang == null) return TextToSpeech.LANG_NOT_SUPPORTED;
-        String l = lang.toLowerCase();
+        String l = lang.toLowerCase(Locale.ROOT);
         if (l.equals("ht") || l.equals("hat")) {
-            if (country == null || country.isEmpty() || country.equalsIgnoreCase("HT")) {
+            if (country == null || country.isEmpty() || country.equalsIgnoreCase("HT"))
                 return TextToSpeech.LANG_COUNTRY_AVAILABLE;
-            }
             return TextToSpeech.LANG_AVAILABLE;
         }
         return TextToSpeech.LANG_NOT_SUPPORTED;
     }
-
-    @Override
-    protected String[] onGetLanguage() {
-        return new String[]{"ht", "HT", ""};
-    }
-
-    @Override
-    protected int onLoadLanguage(String lang, String country, String variant) {
+    @Override protected String[] onGetLanguage() { return new String[]{"ht", "HT", ""}; }
+    @Override protected int onLoadLanguage(String lang, String country, String variant) {
         return onIsLanguageAvailable(lang, country, variant);
     }
-
-    @Override
-    protected void onStop() {
-        // Nothing persistent to cancel
+    @Override protected List<Voice> onGetVoices() {
+        List<Voice> voices = new ArrayList<>();
+        for (int i = 0; i < FatimanNativeEngine.VOICE_IDS.length; i++) {
+            voices.add(new Voice(FatimanNativeEngine.VOICE_IDS[i], new Locale("ht", "HT"),
+                Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, new HashSet<>()));
+        }
+        return voices;
     }
+    @Override protected int onIsValidVoiceName(String voiceName) {
+        for (String id : FatimanNativeEngine.VOICE_IDS) if (id.equals(voiceName)) return TextToSpeech.SUCCESS;
+        return TextToSpeech.ERROR;
+    }
+    @Override protected int onLoadVoice(String voiceName) { return onIsValidVoiceName(voiceName); }
+    @Override protected void onStop() { if (engine != null) engine.stop(); }
 
-    @Override
-    protected void onSynthesizeText(SynthesisRequest request, SynthesisCallback callback) {
+    @Override protected void onSynthesizeText(SynthesisRequest request, SynthesisCallback callback) {
         if (request == null || callback == null) return;
         CharSequence cs = request.getCharSequenceText();
         String text = cs == null ? "" : cs.toString().trim();
-        if (text.isEmpty()) {
-            callback.done();
-            return;
-        }
-
-        byte[] pcm = fetchCloudPcm(text);
-        if (pcm == null || pcm.length == 0) {
-            callback.error();
-            return;
-        }
-
-        callback.start(16000, AudioFormat.ENCODING_PCM_16BIT, 1);
-        int maxChunk = callback.getMaxBufferSize();
-        int offset = 0;
-        while (offset < pcm.length) {
-            int len = Math.min(maxChunk, pcm.length - offset);
-            callback.audioAvailable(pcm, offset, len);
-            offset += len;
-        }
-        callback.done();
-    }
-
-    private byte[] fetchCloudPcm(String text) {
-        HttpURLConnection conn = null;
+        if (text.isEmpty()) { callback.done(); return; }
+        String voice = FatimanNativeEngine.normalizeVoice(request.getVoiceName());
+        float rate = request.getSpeechRate() > 0 ? request.getSpeechRate() / 100f : FatimanNativeEngine.DEFAULT_RATE;
+        float pitch = request.getPitch() > 0 ? request.getPitch() / 100f : FatimanNativeEngine.DEFAULT_PITCH;
+        // SynthesisCallback has one sample-rate knob, so rate folds into the
+        // resample factor here (bridge AudioTrack path keeps them separate).
         try {
-            URL url = new URL(TTS_ENDPOINT);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(20000);
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/json");
-
-            String body = new JSONObject()
-                    .put("text", text)
-                    .put("include_audio_base64", true)
-                    .toString();
-
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(body.getBytes(StandardCharsets.UTF_8));
-            }
-            if (conn.getResponseCode() != 200) return null;
-
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-            }
-            String b64 = new JSONObject(sb.toString()).optString("audio_base64", "");
-            if (b64.isEmpty()) return null;
-            byte[] wav = Base64.decode(b64, Base64.DEFAULT);
-            if (wav.length <= 44) return null;
-            byte[] pcm = new byte[wav.length - 44];
-            System.arraycopy(wav, 44, pcm, 0, pcm.length);
-            return pcm;
+            float[] samples = engine.synthesize(text, voice, 0.82);
+            byte[] pcm = FatimanNativeEngine.toPcm16(samples, 1f, pitch * rate);
+            callback.start(engine.sampleRate(), AudioFormat.ENCODING_PCM_16BIT, 1);
+            int max = callback.getMaxBufferSize();
+            for (int off = 0; off < pcm.length; off += max)
+                callback.audioAvailable(pcm, off, Math.min(max, pcm.length - off));
+            callback.done();
         } catch (Exception e) {
-            return null;
-        } finally {
-            if (conn != null) conn.disconnect();
+            Log.e(FatimanNativeEngine.TAG, "system TTS native synthesis FAILED voice=" + voice + ": " + e, e);
+            callback.error();
         }
     }
 }

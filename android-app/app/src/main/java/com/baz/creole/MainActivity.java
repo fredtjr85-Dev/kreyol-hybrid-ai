@@ -16,6 +16,19 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.speech.tts.TextToSpeech;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import java.util.ArrayList;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -44,6 +57,13 @@ import org.json.JSONObject;
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final String BAZ_URL = "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/studio";
     private static final int REQ_RECORD_AUDIO = 1001;
+    private static final int REQ_LOCATION = 1002;
+    private FatimanNativeEngine fatiman;
+    private SpeechRecognizer wakeRecognizer;
+    private boolean wakeEnabled = false;
+    private boolean wakeListening = false;
+    private AudioFocusRequest wakeFocusRequest;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WebView webView;
     private PermissionRequest pendingWebPermission;
     private TextToSpeech nativeTts;
@@ -56,6 +76,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         super.onCreate(savedInstanceState);
 
         nativeTts = new TextToSpeech(this, this);
+        fatiman = FatimanNativeEngine.get(this);
+        if (fatiman.hasEmbeddedModel()) fatiman.preloadAsync();
+        requestLocationUpdate();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#071826"));
@@ -107,6 +130,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 } catch (Exception ignored) {
                 }
                 return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pushPersistedLocationToWeb();
             }
 
             @Override
@@ -194,9 +224,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         @JavascriptInterface
         public void stop() {
-            if (nativeTts != null) {
-                nativeTts.stop();
-            }
+            if (fatiman != null) fatiman.stop();
+            if (nativeTts != null) nativeTts.stop();
         }
 
         @JavascriptInterface
@@ -222,6 +251,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         @JavascriptInterface
         public String getVoiceInfo() {
+            if (fatiman != null && fatiman.hasEmbeddedModel())
+                return "ht-HT native Fatiman " + FatimanNativeEngine.DEFAULT_VOICE
+                    + " loaded=" + fatiman.isLoaded();
             return activeVoiceInfo;
         }
 
@@ -250,6 +282,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 }
             }
             return activeVoiceInfo;
+        }
+
+        /** Phase 2: native Fatiman speak(text, voiceId, rate, pitch).
+         *  Events dispatched to window.__bazNativeTtsEvent({id,type,voiceId,error}). */
+        @JavascriptInterface
+        public String speakNative(String text, String voiceId, float rate, float pitch) {
+            return fatiman.speakAsync(text, voiceId, rate, pitch, new FatimanNativeEngine.Listener() {
+                public void onStarted(String id, String v) { dispatchTtsEvent(id, "started", v, ""); }
+                public void onFinished(String id, String v) { dispatchTtsEvent(id, "finished", v, ""); }
+                public void onError(String id, String v, String err) { dispatchTtsEvent(id, "error", v, err); }
+            });
+        }
+        @JavascriptInterface public boolean isNativeLoaded() { return fatiman.isLoaded(); }
+        @JavascriptInterface public boolean hasNativeModel() { return fatiman.hasEmbeddedModel(); }
+        @JavascriptInterface public String getNativeDiag() { return fatiman.diag(); }
+        @JavascriptInterface public void preloadNative() { fatiman.preloadAsync(); }
+        @JavascriptInterface public String getNativeVoices() {
+            StringBuilder sb = new StringBuilder();
+            for (String v : FatimanNativeEngine.VOICE_IDS) { if (sb.length() > 0) sb.append(","); sb.append(v); }
+            return sb.toString();
         }
 
         @JavascriptInterface
@@ -381,14 +433,33 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 if (loc == null) {
                     loc = lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER);
                 }
-                if (loc == null) return "";
+                if (loc == null) {
+                    android.content.SharedPreferences lp = getSharedPreferences("baz_location", Context.MODE_PRIVATE);
+                    String saved = lp.getString("coords_json", "");
+                    return saved != null ? saved : "";
+                }
+                persistLocation(loc);
                 JSONObject obj = new JSONObject();
                 obj.put("lat", loc.getLatitude());
                 obj.put("lon", loc.getLongitude());
                 return obj.toString();
             } catch (Exception e) {
-                return "";
+                android.content.SharedPreferences lp = getSharedPreferences("baz_location", Context.MODE_PRIVATE);
+                String saved = lp.getString("coords_json", "");
+                return saved != null ? saved : "";
             }
+        }
+
+        @JavascriptInterface public void requestLocation() { runOnUiThread(() -> requestLocationUpdate()); }
+        @JavascriptInterface public void setWakeWordEnabled(boolean enabled) {
+            runOnUiThread(() -> setNativeWakeEnabled(enabled));
+        }
+        @JavascriptInterface public boolean isWakeWordAvailable() {
+            return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+        }
+        @JavascriptInterface public void pauseWakeWord() { runOnUiThread(() -> stopWakeListening()); }
+        @JavascriptInterface public void resumeWakeWord() {
+            runOnUiThread(() -> { if (wakeEnabled) startWakeListening(); });
         }
 
         @JavascriptInterface
@@ -464,6 +535,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_LOCATION && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) requestLocationUpdate();
+        if (requestCode == REQ_RECORD_AUDIO && wakeEnabled) startWakeListening();
         if (requestCode == REQ_RECORD_AUDIO && pendingWebPermission != null) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 pendingWebPermission.grant(pendingWebPermission.getResources());
@@ -496,8 +570,190 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
     }
 
+    private void dispatchTtsEvent(String id, String type, String voiceId, String error) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("id", id); o.put("type", type); o.put("voiceId", voiceId); o.put("error", error);
+            String js = "window.__bazNativeTtsEvent && window.__bazNativeTtsEvent(" + o.toString() + ");";
+            runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+        } catch (Exception e) { Log.w(FatimanNativeEngine.TAG, "dispatchTtsEvent: " + e); }
+    }
+
+    // ---- Bug 2: native location, persisted, pushed to localStorage ----
+    private void persistLocation(Location loc) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("lat", loc.getLatitude()); o.put("lon", loc.getLongitude());
+            o.put("at", System.currentTimeMillis());
+            getSharedPreferences("baz_location", Context.MODE_PRIVATE).edit()
+                .putString("coords_json", o.toString()).apply();
+            pushPersistedLocationToWeb();
+        } catch (Exception e) { Log.w("BAZ_LOC", "persist: " + e); }
+    }
+    private void pushPersistedLocationToWeb() {
+        String saved = getSharedPreferences("baz_location", Context.MODE_PRIVATE)
+            .getString("coords_json", "");
+        if (saved == null || saved.isEmpty() || webView == null) return;
+        String js = "try{localStorage.setItem('baz_last_coords'," + JSONObject.quote(saved) + ");}catch(e){}";
+        runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+    }
+    private void requestLocationUpdate() {
+        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            return;
+        }
+        try {
+            LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) return;
+            Location last = null;
+            for (String prov : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                try { Location l = lm.getLastKnownLocation(prov);
+                    if (l != null && (last == null || l.getTime() > last.getTime())) last = l;
+                } catch (Exception ignored) {}
+            }
+            if (last != null) persistLocation(last);
+            LocationListener once = new LocationListener() {
+                public void onLocationChanged(Location loc) {
+                    persistLocation(loc);
+                    try { lm.removeUpdates(this); } catch (Exception ignored) {}
+                }
+                public void onProviderDisabled(String p) {}
+                public void onProviderEnabled(String p) {}
+                public void onStatusChanged(String p, int st, Bundle ex) {}
+            };
+            String prov = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+            lm.requestLocationUpdates(prov, 0, 0, once, Looper.getMainLooper());
+            mainHandler.postDelayed(() -> { try { lm.removeUpdates(once); } catch (Exception ignored) {} }, 15000);
+        } catch (Exception e) { Log.w("BAZ_LOC", "requestLocationUpdate: " + e); }
+    }
+
+    // ---- Bug 4: native "Hey Baz" wake word (SpeechRecognizer + AudioFocus) ----
+    private void setNativeWakeEnabled(boolean enabled) {
+        wakeEnabled = enabled;
+        Log.i("BAZ_WAKE", "setWakeWordEnabled=" + enabled
+            + " recognizerAvailable=" + SpeechRecognizer.isRecognitionAvailable(this));
+        if (enabled) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                return;
+            }
+            startWakeListening();
+        } else stopWakeListening();
+    }
+    private boolean requestWakeAudioFocus() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            wakeFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener(focus -> {
+                    if (focus == AudioManager.AUDIOFOCUS_LOSS) stopWakeListening();
+                }).build();
+            return am.requestAudioFocus(wakeFocusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        }
+        return am.requestAudioFocus(null, AudioManager.STREAM_MUSIC,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+    private void abandonWakeAudioFocus() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && wakeFocusRequest != null)
+            am.abandonAudioFocusRequest(wakeFocusRequest);
+        else am.abandonAudioFocus(null);
+    }
+    private void startWakeListening() {
+        if (!wakeEnabled || wakeListening) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Log.e("BAZ_WAKE", "SpeechRecognizer unavailable on device");
+            dispatchWakeEvent("error", "SpeechRecognizer pa disponib sou aparèy sa a");
+            return;
+        }
+        if (!requestWakeAudioFocus()) Log.w("BAZ_WAKE", "audio focus not granted, listening anyway");
+        if (wakeRecognizer == null) {
+            wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            wakeRecognizer.setRecognitionListener(new RecognitionListener() {
+                public void onResults(Bundle b) { handleWakeResults(b); restartWakeSoon(400); }
+                public void onPartialResults(Bundle b) { handleWakeResults(b); }
+                public void onError(int error) {
+                    wakeListening = false;
+                    Log.w("BAZ_WAKE", "recognizer error=" + error);
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        dispatchWakeEvent("error", "Pèmisyon mikwo bloke");
+                        return;
+                    }
+                    restartWakeSoon(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1200 : 600);
+                }
+                public void onReadyForSpeech(Bundle b) { Log.i("BAZ_WAKE", "listening for Hey Baz"); }
+                public void onBeginningOfSpeech() {}
+                public void onRmsChanged(float rms) {}
+                public void onBufferReceived(byte[] buf) {}
+                public void onEndOfSpeech() {}
+                public void onEvent(int t, Bundle b) {}
+            });
+        }
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ht-HT");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ht-HT");
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        try {
+            wakeRecognizer.startListening(intent);
+            wakeListening = true;
+        } catch (Exception e) {
+            Log.e("BAZ_WAKE", "startListening failed: " + e);
+            restartWakeSoon(1200);
+        }
+    }
+    private void restartWakeSoon(long delayMs) {
+        wakeListening = false;
+        if (!wakeEnabled) return;
+        mainHandler.postDelayed(() -> { if (wakeEnabled) startWakeListening(); }, delayMs);
+    }
+    private void stopWakeListening() {
+        wakeListening = false;
+        if (wakeRecognizer != null) try { wakeRecognizer.stopListening(); wakeRecognizer.cancel(); } catch (Exception ignored) {}
+        abandonWakeAudioFocus();
+    }
+    private long lastWakeAt = 0;
+    private void handleWakeResults(Bundle b) {
+        if (b == null) return;
+        ArrayList<String> texts = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (texts == null) return;
+        for (String t : texts) {
+            if (t == null) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?i)\\b(hey\\s+baz|ok\\s+baz|bonjou\\s+baz|hey\\s+boss)\\b[,!?.:\\s]*(.*)").matcher(t.trim());
+            if (!m.find()) continue;
+            long now = System.currentTimeMillis();
+            if (now - lastWakeAt < 2200) return;
+            lastWakeAt = now;
+            String trailing = m.group(2) != null ? m.group(2).trim() : "";
+            Log.i("BAZ_WAKE", "wake heard: \"" + t + "\" trailing=\"" + trailing + "\"");
+            stopWakeListening(); // hand mic + audio focus to the active turn
+            dispatchWakeEvent("wake", trailing);
+            return;
+        }
+    }
+    private void dispatchWakeEvent(String type, String trailing) {
+        String js = "window.__bazWakeWord && window.__bazWakeWord("
+            + JSONObject.quote(type) + "," + JSONObject.quote(trailing) + ");";
+        runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+    }
+
     @Override
     protected void onDestroy() {
+        wakeEnabled = false;
+        stopWakeListening();
+        if (wakeRecognizer != null) { wakeRecognizer.destroy(); wakeRecognizer = null; }
+        if (fatiman != null) fatiman.stop();
         if (nativeTts != null) {
             nativeTts.stop();
             nativeTts.shutdown();

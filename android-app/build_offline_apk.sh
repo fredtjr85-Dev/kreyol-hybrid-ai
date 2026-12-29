@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds the full offline BAZ Android APK with Fatiman-TTS-v2-onnx (9 voices)
-# and ONNX Runtime Web WASM assets embedded directly inside assets/fatiman-onnx/.
+# Builds the full offline BAZ Android APK: Fatiman-TTS-v2-onnx (9 voices)
+# in assets/fatiman-onnx/ + NATIVE onnxruntime-android (Phase 2).
+# No WebView WASM: ort/ web assets are excluded from the APK.
+# Zero-cost: ORT AAR from Maven Central, cached under android-app/.ort-cache/.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,55 +10,86 @@ REPO_ROOT="$(cd "$DIR/.." && pwd)"
 SDK="${ANDROID_HOME:-/opt/android-sdk}"
 BT="$SDK/build-tools/35.0.0"
 PLATFORM="$SDK/platforms/android-35/android.jar"
+ORT_VERSION="1.20.0"
+ORT_CACHE="$DIR/.ort-cache"
+ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
+ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
+VERSION_CODE=160
+VERSION_NAME="1.6.0-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
   echo "ERROR: $MODEL_DIR/bundle.json not found. Download jsbeaudry/Fatiman-TTS-v2-onnx first."
   exit 1
 fi
+for f in text_conditioner_int8.onnx flow_lm_flow_int8.onnx mimi_decoder_int8.onnx \
+         flow_lm_main_kv_q4.onnx tokenizer.json bos_before_voice.f32 \
+         voices/female2.f32 voices/man1.f32; do
+  [ -f "$MODEL_DIR/$f" ] || { echo "ERROR: missing $MODEL_DIR/$f"; exit 1; }
+done
 
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v1.5.0-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v1.6.0-offline.apk"
 
+echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
+mkdir -p "$ORT_CACHE"
+if [ ! -f "$ORT_AAR" ]; then
+  curl -fL "$ORT_URL" -o "$ORT_AAR.tmp" && mv "$ORT_AAR.tmp" "$ORT_AAR"
+fi
 rm -rf "$BUILD"
-mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$BUILD/res_zip" "$ASSETS_TMP/fatiman-onnx" "$REPO_ROOT/dist"
+mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$BUILD/res_zip" "$ASSETS_TMP/fatiman-onnx" \
+         "$BUILD/ort" "$REPO_ROOT/dist"
+(cd "$BUILD/ort" && unzip -qo "$ORT_AAR")
+[ -f "$BUILD/ort/classes.jar" ] || { echo "ERROR: classes.jar missing in ORT AAR"; exit 1; }
+ls "$BUILD/ort/jni"
 
-echo "==> 1/7 Staging Fatiman-TTS-v2-onnx + ORT Web assets..."
+echo "==> 1/8 Staging Fatiman-TTS-v2-onnx assets (excluding WebView ort/ WASM)..."
 cp -r "$MODEL_DIR"/* "$ASSETS_TMP/fatiman-onnx/"
+rm -rf "$ASSETS_TMP/fatiman-onnx/ort"
+find "$ASSETS_TMP" -name "*.wasm" -delete
 
-echo "==> 2/7 Compiling resources (aapt2 compile)..."
+echo "==> 2/8 Compiling resources (aapt2 compile)..."
 "$BT/aapt2" compile --dir "$SRC/res" -o "$BUILD/res_zip/res.zip"
 
-echo "==> 3/7 Linking resources & embedding ONNX assets uncompressed (aapt2 link)..."
+echo "==> 3/8 Linking resources & embedding ONNX assets uncompressed (aapt2 link)..."
 "$BT/aapt2" link \
   -I "$PLATFORM" \
   --manifest "$SRC/AndroidManifest.xml" \
   --java "$BUILD/gen" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 150 \
-  --version-name "1.5.0-offline" \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION_NAME" \
   -A "$ASSETS_TMP" \
-  -0 onnx -0 f32 -0 wasm \
+  -0 onnx -0 f32 \
   -o "$BUILD/unaligned.apk" \
   "$BUILD/res_zip/res.zip"
 
-echo "==> 4/7 Compiling Java sources (javac)..."
+echo "==> 4/8 Compiling Java sources against android.jar + ORT classes.jar..."
 find "$SRC/java" "$BUILD/gen" -name "*.java" > "$BUILD/sources.txt"
-javac --release 11 -cp "$PLATFORM" -d "$BUILD/obj" @"$BUILD/sources.txt"
+javac --release 11 -cp "$PLATFORM:$BUILD/ort/classes.jar" -d "$BUILD/obj" @"$BUILD/sources.txt"
 
-echo "==> 5/7 Converting bytecode to DEX (d8)..."
+echo "==> 5/8 Converting bytecode to DEX (d8, incl. ORT classes.jar)..."
 find "$BUILD/obj" -name "*.class" > "$BUILD/classes.txt"
-"$BT/d8" --lib "$PLATFORM" --min-api 24 --output "$BUILD/dex" @"$BUILD/classes.txt"
+"$BT/d8" --lib "$PLATFORM" --min-api 24 --output "$BUILD/dex" @"$BUILD/classes.txt" "$BUILD/ort/classes.jar"
 
-echo "==> 6/7 Packaging classes.dex & aligning APK (zipalign)..."
+echo "==> 6/8 Packaging classes*.dex + ORT native libs, aligning..."
 cp "$BUILD/unaligned.apk" "$BUILD/with_dex.apk"
-(cd "$BUILD/dex" && zip -q "$BUILD/with_dex.apk" classes.dex)
+(cd "$BUILD/dex" && zip -q "$BUILD/with_dex.apk" classes*.dex)
+# Native libs stored uncompressed so the loader can mmap/extract them.
+mkdir -p "$BUILD/lib"
+for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+  if [ -d "$BUILD/ort/jni/$abi" ]; then
+    mkdir -p "$BUILD/lib/$abi"
+    cp "$BUILD/ort/jni/$abi"/*.so "$BUILD/lib/$abi/"
+  fi
+done
+(cd "$BUILD" && zip -q -0 -r "$BUILD/with_dex.apk" lib)
 "$BT/zipalign" -f -p 4 "$BUILD/with_dex.apk" "$BUILD/aligned.apk"
 
-echo "==> 7/7 Signing APK (apksigner)..."
+echo "==> 7/8 Signing APK v2+v3 (apksigner)..."
 KEYSTORE="$BUILD/baz-debug.jks"
 keytool -genkeypair -v \
   -keystore "$KEYSTORE" \
@@ -64,16 +97,17 @@ keytool -genkeypair -v \
   -keyalg RSA -keysize 2048 -validity 10000 \
   -storepass android -keypass android \
   -dname "CN=BAZ,OU=Mobile,O=BAZ,L=Port-au-Prince,S=Ouest,C=HT" >/dev/null 2>&1
-
 "$BT/apksigner" sign \
-  --ks "$KEYSTORE" \
-  --ks-pass pass:android \
-  --ks-key-alias bazdebug \
-  --key-pass pass:android \
-  --out "$OUT_APK" \
-  "$BUILD/aligned.apk"
+  --ks "$KEYSTORE" --ks-pass pass:android \
+  --ks-key-alias bazdebug --key-pass pass:android \
+  --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+  --out "$OUT_APK" "$BUILD/aligned.apk"
 
-echo "==> Verifying signature & embedded model..."
-"$BT/apksigner" verify --verbose "$OUT_APK" | head -n 6
-unzip -l "$OUT_APK" | grep "assets/fatiman-onnx/" | head -n 25
+echo "==> 8/8 Verifying signature, native libs & embedded model..."
+"$BT/apksigner" verify --verbose "$OUT_APK" | head -n 8
+unzip -l "$OUT_APK" | grep -E "lib/.*\.so|assets/fatiman-onnx/(bundle|flow_lm_main)" | head -n 25
 ls -lh "$OUT_APK"
+sha256sum "$OUT_APK"
+echo "Install + device test:"
+echo "  adb install -r $OUT_APK"
+echo "  adb logcat -s BAZ_TTS BAZ_WAKE BAZ_LOC"

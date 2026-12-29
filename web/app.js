@@ -753,6 +753,7 @@
             mode: modeSelect.value,
             language: getUserLanguage(),
             user_location: getApproxLocationHint(),
+            location_coords: liveLoc.coords,
             user_memory: buildUserMemorySummary(),
             expand_search: expandSearch,
             timezone: liveLoc.timeZone,
@@ -868,6 +869,9 @@
       form.append("device_clock", getDeviceClockString());
       form.append("language", getUserLanguage());
       form.append("user_location", getApproxLocationHint());
+      const liveLocAudio = await getLiveLocationContext();
+      if (liveLocAudio.coords) form.append("location_coords", JSON.stringify(liveLocAudio.coords));
+      if (liveLocAudio.timeZone) form.append("timezone", liveLocAudio.timeZone);
       const res = await fetch(`${state.apiUrl}/api/chat/audio`, {
         method: "POST",
         body: form,
@@ -889,10 +893,14 @@
       });
       renderChat();
       updateInspector(data);
+      // Bug 3: voice reply must speak even when audio_url is null.
+      try { if (state.audioCtx && state.audioCtx.state === "suspended") await state.audioCtx.resume(); } catch (_) {}
       if (fullAudioUrl && autoplayToggle.checked) {
         const audios = chatStream.querySelectorAll("audio");
         const lastAudio = audios[audios.length - 1];
         if (lastAudio) lastAudio.play().catch(() => {});
+      } else if (data.tts_text && autoplayToggle.checked) {
+        speakBazText(data.tts_text);
       }
     } catch (err) {
       state.messages.push({
@@ -1146,6 +1154,7 @@
         fd.append("history_json", JSON.stringify(history));
         fd.append("language", getUserLanguage());
         fd.append("user_location", getApproxLocationHint());
+        if (liveLoc.coords) fd.append("location_coords", JSON.stringify(liveLoc.coords));
         fd.append("user_memory", buildUserMemorySummary());
         fd.append("device_clock", getDeviceClockString());
         fd.append("research_mode", String(researchOn || true));
@@ -1161,6 +1170,7 @@
             history,
             language: getUserLanguage(),
             user_location: getApproxLocationHint(),
+            location_coords: liveLoc.coords,
             user_memory: buildUserMemorySummary(),
             device_clock: getDeviceClockString(),
             research_mode: researchOn || true,
@@ -1314,7 +1324,7 @@
     try { return (localStorage.getItem(FATIMAN_URL_KEY) || "").trim().replace(/\/+$/, ""); } catch (_) { return ""; }
   }
   function getFatimanVoice() {
-    try { return localStorage.getItem(FATIMAN_VOICE_KEY) || "female1"; } catch (_) { return "female1"; }
+    try { return localStorage.getItem(FATIMAN_VOICE_KEY) || "female2"; } catch (_) { return "female2"; }
   }
   function getSpeechRate() {
     try {
@@ -1324,8 +1334,8 @@
   }
   function getSpeechPitch() {
     try {
-      const p = parseFloat(localStorage.getItem(SPEECH_PITCH_KEY) || "1.0");
-      return Number.isFinite(p) ? Math.max(0.8, Math.min(1.2, p)) : 1.0;
+      const p = parseFloat(localStorage.getItem(SPEECH_PITCH_KEY) || "0.90");
+      return Number.isFinite(p) ? Math.max(0.8, Math.min(1.2, p)) : 0.90;
     } catch (_) { return 1.0; }
   }
   function getPersonality() {
@@ -1429,6 +1439,58 @@
 
     let fallbackReason = "";
 
+    // Phase 2 Tier 0: native Fatiman (onnxruntime-android) inside the APK.
+    // WebView WASM is never attempted when the native bridge + embedded
+    // model are present; native errors surface visibly, never silently.
+    const tryNativeFatiman = async () => {
+      if (!(window.AndroidTTS && typeof window.AndroidTTS.speakNative === "function"
+          && typeof window.AndroidTTS.hasNativeModel === "function"
+          && window.AndroidTTS.hasNativeModel())) return false;
+      const spoken = window.BazFatimanOnnx && typeof window.BazFatimanOnnx.normalizeText === "function"
+        ? window.BazFatimanOnnx.normalizeText(ttsText) : ttsText;
+      if (voiceStatus) voiceStatus.textContent = `Ap jenere vwa Kreyòl natif sou aparèy la (${voiceId})...`;
+      return await new Promise((resolve) => {
+        let settled = false;
+        const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+        const timer = setTimeout(() => {
+          fallbackReason = "Fatiman natif: tan fini (180s)";
+          done(false);
+        }, 180000);
+        window.__bazNativeTtsEvent = (ev) => {
+          if (!ev) return;
+          if (ev.type === "started") {
+            if (voiceStatus && !isStale()) voiceStatus.textContent = `Vwa: Fatiman Natif Offline (${ev.voiceId || voiceId})`;
+            voiceController.markSpeakingUi(true);
+            if (window.__setBazState) window.__setBazState("speaking", "");
+            callbacks.onStart && callbacks.onStart("Fatiman Natif");
+          } else if (ev.type === "finished") {
+            clearTimeout(timer);
+            if (!isStale()) {
+              voiceController.markSpeakingUi(false);
+              if (window.__setBazState) window.__setBazState("idle", "");
+              if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK (natif)";
+              callbacks.onEnd && callbacks.onEnd();
+            }
+            done(true);
+          } else if (ev.type === "error") {
+            clearTimeout(timer);
+            fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
+            if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
+            const diagEl = $("onnx-diag");
+            if (diagEl && window.AndroidTTS.getNativeDiag) diagEl.textContent += ` | ${window.AndroidTTS.getNativeDiag()}`;
+            done(false);
+          }
+        };
+        try {
+          window.AndroidTTS.speakNative(spoken, voiceId, rate, pitch);
+        } catch (err) {
+          clearTimeout(timer);
+          fallbackReason = `Fatiman natif erè: ${String(err?.message || err).slice(0, 120)}`;
+          done(false);
+        }
+      });
+    };
+
     const tryOnDeviceFatiman = async () => {
       if (!window.BazFatimanOnnx) { fallbackReason = "ONNX pa chaje"; return false; }
       try {
@@ -1506,6 +1568,8 @@
       if (savedPref === "false") preferOnDevice = false;
     } catch (_) {}
 
+    if (await tryNativeFatiman()) return;
+    if (isStale()) return;
     if (preferOnDevice) {
       if (await tryOnDeviceFatiman()) return;
       if (isStale()) return;
@@ -1802,20 +1866,24 @@
       if (diagEl) {
         const hasBridge = Boolean(window.AndroidModel && typeof window.AndroidModel.hasEmbeddedModel === "function");
         const isEmb = Boolean(st.embedded);
-        diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | app=1.5.15`;
+        const nativeDiag = window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function"
+          ? window.AndroidTTS.getNativeDiag() : "native=false";
+        diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | ${nativeDiag} | app=1.6.0`;
       }
       if (!st.supported) {
         onnxStatus.textContent = "Aparèy sa a pa sipòte WebAssembly pou modèl offline.";
         if (onnxDownloadBtn) onnxDownloadBtn.disabled = true;
       } else if (st.embedded) {
-        onnxStatus.textContent = "Entegre nan APK a! (9 vwa Kreyòl prè offline — pa bezwen telechaje)";
+        onnxStatus.textContent = "Entegre nan APK a! (9 vwa Kreyòl natif offline — pa bezwen telechaje)";
         if (onnxDownloadBtn) {
           onnxDownloadBtn.hidden = true;
           onnxDownloadBtn.disabled = true;
         }
         if (onnxClearBtn) onnxClearBtn.hidden = true;
         if (onnxProgressWrap) onnxProgressWrap.hidden = true;
-        if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
+        const hasNative = Boolean(window.AndroidTTS && window.AndroidTTS.hasNativeModel && window.AndroidTTS.hasNativeModel());
+        if (hasNative && window.AndroidTTS.preloadNative) window.AndroidTTS.preloadNative();
+        else if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
           setTimeout(() => {
             window.BazFatimanOnnx.preload(getFatimanVoice()).catch(() => {});
           }, 800);
@@ -1828,7 +1896,9 @@
           onnxDownloadBtn.textContent = "Telechaje vwa ankò";
         }
         if (onnxClearBtn) onnxClearBtn.hidden = false;
-        if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
+        const hasNative = Boolean(window.AndroidTTS && window.AndroidTTS.hasNativeModel && window.AndroidTTS.hasNativeModel());
+        if (hasNative && window.AndroidTTS.preloadNative) window.AndroidTTS.preloadNative();
+        else if (typeof window.BazFatimanOnnx.preload === "function" && !st.loaded) {
           setTimeout(() => {
             window.BazFatimanOnnx.preload(getFatimanVoice()).catch(() => {});
           }, 800);
@@ -2276,8 +2346,31 @@ console.log(data.backend, data.response, data.audio_url);`;
     if (wakeWordStatus && statusText) wakeWordStatus.textContent = statusText;
   }
 
+  const hasNativeWake = () => Boolean(window.AndroidSystem
+    && typeof window.AndroidSystem.setWakeWordEnabled === "function");
+  window.__bazWakeWord = (type, trailing) => {
+    if (type === "error") { updateWakeUI(String(trailing || "Wake word natif pa disponib")); return; }
+    if (state.recording || state.busy) return;
+    voiceController.stopAll();
+    playWakeChime();
+    if (window.__setBazState) window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
+    const cmd = String(trailing || "").trim();
+    if (cmd.length >= 4) {
+      submitText(cmd).finally(() => { if (wakeEnabled && window.AndroidSystem.resumeWakeWord) window.AndroidSystem.resumeWakeWord(); });
+    } else {
+      setTimeout(() => {
+        if (!state.recording && !state.busy) {
+          toggleMic().finally(() => { if (wakeEnabled && window.AndroidSystem.resumeWakeWord) window.AndroidSystem.resumeWakeWord(); });
+        }
+      }, 220);
+    }
+  };
+
   function pauseWakeListener() {
     wakePaused = true;
+    if (hasNativeWake() && window.AndroidSystem.pauseWakeWord) {
+      try { window.AndroidSystem.pauseWakeWord(); } catch (_) {}
+    }
     if (wakeRestartTimer) {
       clearTimeout(wakeRestartTimer);
       wakeRestartTimer = null;
@@ -2300,6 +2393,13 @@ console.log(data.backend, data.response, data.audio_url);`;
 
   function startWakeListener() {
     if (!wakeEnabled || state.recording || state.busy) return;
+    if (hasNativeWake()) {
+      // Bug 4: native SpeechRecognizer owns the mic; JS is UI toggle only.
+      wakePaused = false;
+      try { window.AndroidSystem.setWakeWordEnabled(true); } catch (_) {}
+      updateWakeUI('Ap veye "Hey Baz" (natif)...');
+      return;
+    }
     if (!SpeechRec) {
       wakeEnabled = false;
       try { localStorage.setItem(WAKE_WORD_KEY, "false"); } catch (_) {}
@@ -2399,6 +2499,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       }
     } else {
       pauseWakeListener();
+      if (hasNativeWake()) { try { window.AndroidSystem.setWakeWordEnabled(false); } catch (_) {} }
       updateWakeUI('Peze "Hey Baz" anwo a pou Baz koute w otomatikman.');
     }
   }
@@ -2838,6 +2939,13 @@ console.log(data.backend, data.response, data.audio_url);`;
       return { timeZone, coords: _cachedCoords };
     }
     let coords = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem("baz_last_coords") || "null");
+      if (saved && typeof saved.lat === "number" && typeof saved.lon === "number") coords = { lat: saved.lat, lon: saved.lon };
+    } catch (_) {}
+    if (window.AndroidSystem && typeof window.AndroidSystem.requestLocation === "function") {
+      try { window.AndroidSystem.requestLocation(); } catch (_) {}
+    }
     if (window.AndroidSystem && typeof window.AndroidSystem.getLocation === "function") {
       try {
         const parsed = JSON.parse(window.AndroidSystem.getLocation() || "null");
@@ -2862,6 +2970,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     if (coords) {
       _cachedCoords = coords;
       _cachedCoordsAt = Date.now();
+      try { localStorage.setItem("baz_last_coords", JSON.stringify({ ...coords, at: Date.now() })); } catch (_) {}
     }
     return { timeZone, coords };
   }
@@ -3158,8 +3267,8 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
 
   const ALL_VOICE_OPTIONS = [
-    { value: "female1", label: "Fanm 1 (Nòmal)" },
-    { value: "female2", label: "Fanm 2" },
+    { value: "female1", label: "Fanm 1" },
+    { value: "female2", label: "Fanm 2 (Nòmal)" },
     { value: "female3", label: "Fanm 3" },
     { value: "female4", label: "Fanm 4" },
     { value: "female5", label: "Fanm 5" },
@@ -3185,6 +3294,19 @@ console.log(data.backend, data.response, data.audio_url);`;
     } else {
       let cachedVoices = [];
       let onnxReady = false;
+      if (window.AndroidTTS && window.AndroidTTS.hasNativeModel && window.AndroidTTS.hasNativeModel()) {
+        allowed = ALL_VOICE_OPTIONS.filter((v) => v.value !== "alba");
+        if (voiceStatus) voiceStatus.textContent = "Offline · 9 vwa Kreyòl natif pare";
+        fatimanVoiceSelect.innerHTML = "";
+        for (const opt of allowed) {
+          const el = document.createElement("option");
+          el.value = opt.value; el.textContent = opt.label;
+          fatimanVoiceSelect.appendChild(el);
+        }
+        fatimanVoiceSelect.value = allowed.some((o) => o.value === preferred) ? preferred : "female2";
+        fatimanVoiceSelect.disabled = false;
+        return;
+      }
       if (window.BazFatimanOnnx) {
         try {
           const st = await window.BazFatimanOnnx.checkStatus();
@@ -3261,8 +3383,9 @@ console.log(data.backend, data.response, data.audio_url);`;
     });
   }
 
-  if (initialSettings.wakeWord && SpeechRec) {
+  if (initialSettings.wakeWord && (SpeechRec || hasNativeWake())) {
     wakeEnabled = true;
-    updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
+    if (hasNativeWake()) startWakeListener();
+    else updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
   }
 })();

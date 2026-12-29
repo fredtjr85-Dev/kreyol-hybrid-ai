@@ -57,8 +57,8 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
       ? "Lang defo ak prefere w SE Kreyòl Ayisyen natirèl, ak pèsonalite Ayisyen nèt. Reponn an Kreyòl Ayisyen sof si itilizatè a mande klèman pou English, Français, Español, oswa Português Brasileiro."
       : `LANG TANPORÈ SOU DEMANN: ${LANG_LABELS[langKey]}. Pèsonalite defo ak prefere w toujou rete Ayisyen — kenbe chalè ak ekspresyon kilti Ayisyen yo, epi retounen nan Kreyòl Ayisyen depi itilizatè a sispann mande lòt lang nan.`;
   const locLine = userLocation
-    ? `\n[KOTE ITILIZATÈ A YE KOUNYE A]: ${userLocation}. Pa janm sipoze itilizatè a nan New York. Sèvi ak kote reyèl sa a pou meteyo, nouvèl lokal, ak lè, epi adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora natirèlman.`
-    : "\n[KOTE ITILIZATÈ A YE KOUNYE A]: Pa janm sipoze itilizatè a nan New York.";
+    ? `\n[KOTE ITILIZATÈ A YE KOUNYE A]: ${userLocation}. Sèvi ak kote reyèl sa a pou meteyo, nouvèl lokal, ak lè, epi adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora natirèlman.`
+    : "\n[KOTE ITILIZATÈ A YE KOUNYE A]: Ou pa konnen kote itilizatè a ye; pa devine yon vil, mande l ki vil li ye si sa nesesè.";
   const memClean = String(userMemory || "").trim().slice(0, 800);
   const memLine = memClean
     ? `\n[MEMWA SOU ITILIZATÈ A]: ${memClean}. Aprann konnen itilizatè a natirèlman e itilize enfòmasyon sa yo ak chalè lè sa fè sans (san w pa repete yo san rezon).`
@@ -1046,6 +1046,22 @@ async function reverseGeocodeNominatim(coords) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function parseLocationCoords(raw) {
+  let c = raw;
+  if (typeof raw === "string" && raw.trim()) { try { c = JSON.parse(raw); } catch { return null; } }
+  if (c && typeof c.lat === "number" && typeof c.lon === "number"
+      && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180) return { lat: c.lat, lon: c.lon };
+  return null;
+}
+async function resolveLocationWithCoords(request, rawCoords, clientLocation, timezone = "") {
+  const coords = parseLocationCoords(rawCoords);
+  if (coords) {
+    const resolved = await reverseGeocodeNominatim(coords);
+    if (resolved) return timezone ? `${resolved} (${timezone})` : resolved;
+  }
+  return resolveCfLocation(request, clientLocation);
 }
 
 async function geocodeNominatimForward(query, limit = 5) {
@@ -2157,13 +2173,8 @@ export default {
         return json({ error: "Invalid JSON body" }, 400);
       }
       const userLang = LANG_LABELS[body?.language] ? body.language : "ht";
-      let resolvedLoc = "";
-      if (body?.coords && typeof body.coords.lat === "number" && typeof body.coords.lon === "number") {
-        resolvedLoc = await reverseGeocodeNominatim(body.coords);
-      }
-      const userLocation = resolvedLoc
-        ? `${resolvedLoc}${body?.timezone ? ` (${body.timezone})` : ""}`
-        : resolveCfLocation(request, body?.user_location);
+      const userLocation = await resolveLocationWithCoords(
+        request, body?.location_coords || body?.coords, body?.user_location, body?.timezone || "");
       const result = await runChatTurn(
         body?.message || "",
         body?.history || [],
@@ -2197,7 +2208,9 @@ export default {
         const rawLang = typeof form.get("language") === "string" ? form.get("language") : "ht";
         const userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
         const clientLoc = typeof form.get("user_location") === "string" ? form.get("user_location") : "";
-        const userLocation = resolveCfLocation(request, clientLoc);
+        const userLocation = await resolveLocationWithCoords(
+          request, form.get("location_coords"), clientLoc,
+          typeof form.get("timezone") === "string" ? form.get("timezone") : "");
         const transcript = await transcribeWithGroqWhisper(audio, env, userLang);
         if (!transcript) {
           return json({
@@ -2368,7 +2381,8 @@ export default {
           const rawLang = String(form.get("language") || "ht");
           userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
           deviceClock = typeof form.get("device_clock") === "string" ? form.get("device_clock") : null;
-          userLocation = resolveCfLocation(request, typeof form.get("user_location") === "string" ? form.get("user_location") : "");
+          userLocation = await resolveLocationWithCoords(request, form.get("location_coords"),
+            typeof form.get("user_location") === "string" ? form.get("user_location") : "");
           userMemory = String(form.get("user_memory") || "");
           isReport = String(form.get("research_mode") || "true") !== "false";
           try { history = JSON.parse(String(form.get("history_json") || "[]")); } catch {}
@@ -2398,7 +2412,7 @@ export default {
           const rawLang = String(body?.language || "ht");
           userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
           deviceClock = body?.device_clock || null;
-          userLocation = resolveCfLocation(request, body?.user_location);
+          userLocation = await resolveLocationWithCoords(request, body?.location_coords || body?.coords, body?.user_location);
           userMemory = String(body?.user_memory || "");
           history = Array.isArray(body?.history) ? body.history : [];
           isReport = body?.research_mode !== false;
