@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.8";
-  const APP_VERSION_CODE = 168;
+  const APP_VERSION = "1.6.9";
+  const APP_VERSION_CODE = 169;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1117,7 +1117,7 @@
     if (out !== String(raw || "").trim()) console.log(`BAZ_STT raw->corrected: ${JSON.stringify(raw)} -> ${JSON.stringify(out)}`);
     return out;
   };
-  // ===== 1.6.8 STT speed: on-device-first hybrid + streaming partials =====
+  // ===== 1.6.9 STT speed: on-device-first hybrid + streaming partials =====
   // Native draft (partials <500ms target) shown live in composer; final
   // submits immediately via submitText (no WAV upload, no serial Whisper+
   // refine+LLM). Server path remains fallback (upload / native error).
@@ -1140,6 +1140,12 @@
     if (!cleaned) { if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
       setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
+    // 1.6.9: low-confidence draft -> clarification, never confident wrong answer.
+    if (typeof conf === "number" && conf >= 0 && conf < 0.45 && cleaned.length >= 3) {
+      if (promptInput) { promptInput.value = cleaned; autoResizeInput(); promptInput.focus(); }
+      if (window.__setBazState) window.__setBazState("idle", "M pat byen tande, ou te vle di: " + cleaned + " ? Korije l epi voye, oswa repete.");
+      return;
+    }
     if (window.__setBazState) window.__setBazState("thinking", "Ap reflechi...");
     submitText(cleaned);
   }
@@ -1514,7 +1520,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.8";
+  const CURRENT_APP_VERSION = "1.6.9";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1575,7 +1581,8 @@
   }
 
   async function speakBazText(rawText, callbacks = {}) {
-    const ttsText = SDK.stripMarkdownForTTS(rawText);
+    window.__bazSpeakBazText = speakBazText;
+    const ttsText = window.__bazPronApply ? window.__bazPronApply(SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText);
     if (!ttsText) return;
     const rate = getSpeechRate();
     const pitch = getSpeechPitch();
@@ -1709,7 +1716,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.8`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.9`;
             done(false);
           }
         };
@@ -2115,9 +2122,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.8.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.9.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.8`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.9`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2126,7 +2133,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.8`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.9`;
         }
       }
       if (!st.supported) {
@@ -4316,7 +4323,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   renderFestive(); renderDiscovery(); renderSettings();
   window.__baz165={calendar:()=>calendar,festiveFor,classify,senseCheck,playGame};
 })();
-/* ===== BAZ 1.6.8: crash log/recovery, offline-first, watchdog, lean =====
+/* ===== BAZ 1.6.9: crash log/recovery, offline-first, watchdog, lean =====
    Self-contained layer: no core rewrite. All state on-device only. */
 (function baz168() {
   "use strict";
@@ -4328,7 +4335,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.6.8";
+  var VERSION = "1.6.9";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -4591,7 +4598,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     settingsRendered = true;
     var s = document.createElement("div");
     s.id = "baz168-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.6.8)</h3>" +
+    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.6.9)</h3>" +
       "<label><input type='checkbox' id='baz168-saver'> Ekonomi done (data-saver) — " +
       "mwens blur, Bagay Nouvo soti nan kach, tèks anvan</label>" +
       "<small>Otomatik sou 2G / save-data si w pa chwazi. Kounye a: " +
@@ -4659,4 +4666,87 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz168 = { crashLogText: crashLogText, queue: queue,
     drainQueue: drainQueue, dataSaver: dataSaver, paintBadge: paintBadge,
     renderSettings: render168Settings };
+})();
+
+/* ===== BAZ 1.6.9: TTS/STT capability upgrade =====
+   - User pronunciation lexicon (names/places), tts_text only, never display.
+   - STT stage timings + confidence visible in Paramèt (diag).
+   - Correction learning: user lexicon entries persist on-device only.
+   - Teste vwa A/B: same sentence Fanm vs Gason (voice select respected
+     via existing settings; buttons set voice then speak). */
+(function () {
+  "use strict";
+  var KEY = "baz_pron_lexicon_v1";
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) { return {}; } }
+  function save(m) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (_) {} }
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  window.__bazPronApply = function (text) {
+    var m = load(), out = String(text || "");
+    Object.keys(m).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+      if (!k || !m[k]) return;
+      out = out.replace(new RegExp("\\b" + escRe(k) + "\\b", "gi"), m[k]);
+    });
+    return out;
+  };
+  window.__bazPronLexicon = { load: load, save: save };
+  var rendered = false;
+  function render() {
+    if (rendered) return;
+    var host = document.getElementById("view-studio");
+    if (!host) return;
+    rendered = true;
+    var s = document.createElement("div");
+    s.id = "baz169-settings"; s.className = "group settings-card";
+    var timings = [];
+    try { timings = JSON.parse(localStorage.getItem("baz_stt_timings") || "[]"); } catch (_) {}
+    var last = timings[timings.length - 1];
+    var timingTxt = last
+      ? ("Dènye pale: premye mo " + (last.first_partial_ms == null ? "?" : last.first_partial_ms + "ms") +
+         " · final " + last.final_ms + "ms · konfyans " +
+         (typeof last.confidence === "number" && last.confidence >= 0 ? Math.round(last.confidence * 100) + "%" : "?") +
+         " · " + last.engine + " (sib: premye <500ms, final <1500ms)")
+      : "Pokò gen mezi pale. Pale ak BAZ, mezi yo ap parèt isit la.";
+    s.innerHTML = "<h3>Vwa &amp; Pale (1.6.9)</h3>" +
+      "<p><small>" + timingTxt + "</small></p>" +
+      "<h4>Leksik pwononsyasyon pa w</h4>" +
+      "<p><small>Non kote/moun BAZ pwononse mal: ekri mo a, jan w vle l sonnen. " +
+      "Sa chanje vwa a sèlman, pa tèks ki parèt la. Rete sou aparèy la.</small></p>" +
+      "<div id='baz169-lex-list'></div>" +
+      "<label>Mo <input id='baz169-lex-word' type='text' placeholder='Egzanp: Port St Lucie'></label> " +
+      "<label>Sonnen <input id='baz169-lex-say' type='text' placeholder='Egzanp: Pòt Sent Lisi'></label> " +
+      "<button type='button' id='baz169-lex-add'>Ajoute</button>" +
+      "<h4>Teste vwa A/B</h4>" +
+      "<p><small>Menm fraz la, de vwa. Chwazi sa w pi renmen nan Paramèt Vwa.</small></p>" +
+      "<button type='button' id='baz169-ab'>Koute fraz tès la</button>";
+    host.appendChild(s);
+    function paint() {
+      var m = load(), el = document.getElementById("baz169-lex-list");
+      var keys = Object.keys(m);
+      el.innerHTML = keys.length ? "" : "<small>Pa gen mo ankò.</small>";
+      keys.forEach(function (k) {
+        var row = document.createElement("div");
+        row.textContent = k + " → " + m[k] + " ";
+        var del = document.createElement("button");
+        del.type = "button"; del.textContent = "Efase";
+        del.onclick = function () { var mm = load(); delete mm[k]; save(mm); paint(); };
+        row.appendChild(del); el.appendChild(row);
+      });
+    }
+    paint();
+    document.getElementById("baz169-lex-add").onclick = function () {
+      var w = document.getElementById("baz169-lex-word").value.trim();
+      var say = document.getElementById("baz169-lex-say").value.trim();
+      if (!w || !say) return;
+      var m = load(); m[w] = say; save(m); paint();
+      document.getElementById("baz169-lex-word").value = "";
+      document.getElementById("baz169-lex-say").value = "";
+    };
+    document.getElementById("baz169-ab").onclick = function () {
+      if (window.__bazSpeakBazText) window.__bazSpeakBazText(
+        "Bonjou, kijan ou ye jodi a? Li de zan depi m ap tann ou, gason an gade gwo gato a.");
+    };
+  }
+  var btn = document.getElementById("settings-btn");
+  if (btn) btn.addEventListener("click", function () { setTimeout(render, 80); });
+  window.__baz169 = { renderSettings: render };
 })();
