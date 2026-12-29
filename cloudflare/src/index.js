@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.5.0";
-const CURRENT_APP_VERSION_CODE = 150;
+const CURRENT_APP_VERSION = "1.6.0";
+const CURRENT_APP_VERSION_CODE = 160;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -1954,7 +1954,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/downloads/baz-v1.5.0.apk";
+      "https://drive.google.com/file/d/1690sY1-sOSaZRx44xSVtgtdHzWjU_V7E/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -1986,9 +1986,9 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "Real-time GPS/Nominatim location (no hardcoded New York), live web/news search with clickable source links, Duck.ai zero-cost fallback, left sidebar with search history & pinned chats, and AI fact-check disclaimer.",
-        notes_ht: "BAZ v1.5.0: lokalizasyon reyèl GPS/Nominatim, rechèch nouvèl/tandans ak lyen klike, fallback Duck.ai gratis, panèl agòch ak rechèch istwa & mesaj epengle, ak avi verifikasyon AI.",
-        updated_at: "2026-12-27",
+        notes: "BAZ v1.6.0-offline: Native Android Fatiman-TTS-v2-onnx (onnxruntime-android 1.20.0, 9 voices, no WebView WASM), native GPS location, voice reply playback, and native Hey Baz wake word.",
+        notes_ht: "BAZ v1.6.0-offline: Vwa Kreyòl natif Fatiman-TTS-v2-onnx (9 vwa, san WASM/fr-HT), GPS reyèl, repons vwa sou prompt odyo, ak Hey Baz natif.",
+        updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
         status: 200,
