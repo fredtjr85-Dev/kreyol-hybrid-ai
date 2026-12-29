@@ -1991,6 +1991,74 @@ async function fetchHackerNewsPublic(query, signal) {
   } catch { return []; }
 }
 
+
+// ---- BAZ 1.9.1: Haitian source tiers (Faces of Haiti priority) ----
+// Honest access rule: direct RSS only where a public feed was already in
+// use (AlterPresse SPIP backend, HaitiLibre flash, VOA Kreyol API).
+// facesofhaiti.online: no verified public RSS/sitemap path found
+// 2026-12-29 (site is Astro; search + about page show no feed link), so it
+// is a PRIORITY labeled search source (site: query via Google/Bing News
+// RSS) -- never scraped, no paywall bypass. Same search-source mode for
+// every other outlet without a verified feed. Social/broadcast-social
+// items carry a rumor label; single-source breaking is never stated as
+// fact (see searchContext instruction in runChatTurn).
+const HAITIAN_SOURCES = [
+  { name: "Faces of Haiti", domain: "facesofhaiti.online", tier: 1, mode: "search", topics: "nouvel espò kilti dyaspora" },
+  { name: "AlterPresse", domain: "alterpresse.org", tier: 1, mode: "rss", feed: "https://www.alterpresse.org/spip.php?page=backend", topics: "nouvel" },
+  { name: "HaitiLibre", domain: "haitilibre.com", tier: 1, mode: "rss", feed: "https://www.haitilibre.com/rss/flash.xml", topics: "nouvel espò" },
+  { name: "Le Nouvelliste", domain: "lenouvelliste.com", tier: 1, mode: "search", topics: "nouvel kilti" },
+  { name: "Le National", domain: "lenational.org", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "AyiboPost", domain: "ayibopost.com", tier: 1, mode: "search", topics: "nouvel kilti" },
+  { name: "Juno7", domain: "juno7.ht", tier: 1, mode: "search", topics: "nouvel espò" },
+  { name: "Haiti24", domain: "haiti24.net", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "Gazette Haiti", domain: "gazettehaiti.com", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "Rezo Nodwes", domain: "rezonodwes.com", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "Balistrad", domain: "balistrad.com", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "VOA Kreyol", domain: "voanouvel.com", tier: 1, mode: "rss", feed: "https://www.voanouvel.com/api/z-$qre$e_q", topics: "nouvel" },
+  { name: "Haitian Times", domain: "haitiantimes.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
+  { name: "Haiti Liberte", domain: "haitiliberte.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
+  { name: "Loop Haiti", domain: "haiti.loopnews.com", tier: 2, mode: "search", topics: "nouvel espò kilti" },
+  { name: "Miami Herald Haiti", domain: "miamiherald.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
+  { name: "South Florida Caribbean News", domain: "sflcn.com", tier: 2, mode: "search", topics: "dyaspora" },
+  { name: "Radio Kiskeya", domain: "radiokiskeya.com", tier: 3, mode: "search", topics: "nouvel" },
+  { name: "Signal FM", domain: "signalfmhaiti.com", tier: 3, mode: "search", topics: "nouvel" },
+  { name: "Radio Metropole", domain: "metropolehaiti.com", tier: 3, mode: "search", topics: "nouvel" },
+  { name: "TeleCaribes", domain: "telecaraibes.com", tier: 3, mode: "search", topics: "nouvel" },
+  { name: "RTVC", domain: "rtvc.radiotelevisioncaraibes.com", tier: 3, mode: "search", topics: "nouvel" },
+  { name: "FHF Grenadiers", domain: "fhf.ht", tier: 4, mode: "search", topics: "espò" },
+  { name: "Ticket Magazine", domain: "ticketmaghaiti.com", tier: 4, mode: "search", topics: "kilti mizik" },
+  { name: "Haiti en Folie", domain: "haitienfolie.com", tier: 4, mode: "search", topics: "kilti" },
+  { name: "PAPJAZZ", domain: "papjazzhaiti.org", tier: 4, mode: "search", topics: "kilti mizik" },
+  { name: "Eventbrite Haiti", domain: "eventbrite.com", tier: 4, mode: "search", topics: "kilti legliz" },
+];
+const REGION_QUERIES = {
+  ayiti: "Ayiti OR Haiti", dyaspora: "Haitian diaspora OR dyaspora ayisyen",
+  amerik: "Haiti OR Haitian USA Florida New York Boston", karayib: "Haiti OR Haitian Caribbean Karayib",
+  kanada: "Haiti OR Haitian Canada Montreal Kanada", "frans-ewop": "Haïti OR Haitian France Europe Frans",
+  mondyal: "Haiti OR Haitian world",
+};
+const TOPIC_QUERIES = {
+  nouvel: "Ayiti nouvèl", "espò": "Grenadiers OR Grenadye OR Haiti football", "mizik/konpa": "konpa OR Haitian music",
+  kilti: "Haitian culture kilti Ayiti", legliz: "legliz ayisyen Haitian church", biznis: "Haiti business biznis Ayiti",
+  teknoloji: "Haiti teknoloji technology", edikasyon: "Haiti edikasyon education", sante: "Haiti sante health", meteyo: "Haiti meteyo weather",
+};
+function _sourceMeta(url, source) {
+  const hay = (String(url || "") + " " + String(source || "")).toLowerCase();
+  const hit = HAITIAN_SOURCES.find(x => hay.includes(x.domain) || hay.includes(x.name.toLowerCase()));
+  if (hit) return { source_label: hit.name, source_tier: hit.tier, source_mode: hit.mode };
+  if (/reddit\.com|bsky\.app|x\.com|facebook\.com|instagram\.com|tiktok\.com|youtube\.com/.test(hay))
+    return { source_label: String(source || "Sosyal"), source_tier: 3, source_mode: "social" };
+  return { source_label: String(source || ""), source_tier: 0, source_mode: "" };
+}
+function _rumorLabel(meta, type) {
+  return (meta.source_mode === "social" || type === "social")
+    ? "Rimè/sosyal — poko konfime" : "";
+}
+function _siteSearchRss(domain, extra, signal) {
+  const q = `site:${domain} ${extra || ""} when:2d`.trim();
+  return _fetchRss(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=fr&gl=HT&ceid=HT:fr`, "local", signal);
+}
+
 // ---- Bagay Nouvo v2 (1.6.6): live/trending/personal, 0 Wikipedia ----
 // Hard gates: dated + <=48h, exact Haiti/dyaspora relevance (no fuzzy
 // Ayiti~Ayite name matches), dedupe/cluster same story, mix quotas,
@@ -2027,10 +2095,33 @@ async function buildDiscovery(body) {
   const dismissedTopics = cleanList(body?.dismissed_topics, 20).map(_discNorm);
   const dismissedSources = new Set(cleanList(body?.dismissed_sources, 20).map(_discNorm));
   const location = String(body?.location || "").trim().slice(0, 60);
+  // 1.9.1 Paramèt Enterè/Rejyon (default Haiti, never force US content)
+  const region = REGION_QUERIES[body?.region] ? body.region : "ayiti";
+  const city = String(body?.city || "").trim().slice(0, 60);
+  const mix = (body?.mix && typeof body.mix === "object") ? body.mix : { haiti: 70, local: 20, world: 10 };
+  const topicsOn = cleanList(body?.topics, 10).filter(t => TOPIC_QUERIES[t]);
+  const followedTags = cleanList(body?.hashtags_followed, 8);
+  const mutedTags = cleanList(body?.hashtags_muted, 20).map(t => _discNorm(t.replace(/^#/, "")));
   const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 6500);
   const enc = encodeURIComponent, jobs = [];
   const add = (kind, why, topic, promise) => jobs.push(promise.then(list => ({ kind, why, topic, list: list || [] })).catch(() => ({ kind, why, topic, list: [] })));
   // 40% current news: Haiti/dyaspora/lokal, last 48h gate below
+  // 1.9.1 priority: Faces of Haiti first (labeled search source, no scrape)
+  add("news", "Faces of Haiti — sous priyorite Ayiti/dyaspora", "", _siteSearchRss("facesofhaiti.online", "", ac.signal));
+  add("news", "Faces of Haiti — Grenadiers/kilti", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("site:facesofhaiti.online")}&format=rss`, "local", ac.signal));
+  // Rotating tier-1/2 search sources (3/day keeps job count bounded)
+  const dayIdx = Math.floor(now / 86400000);
+  const rot = HAITIAN_SOURCES.filter(x => x.mode === "search" && x.tier <= 2 && x.domain !== "facesofhaiti.online");
+  for (let i = 0; i < 3; i++) { const src = rot[(dayIdx + i) % rot.length];
+    add("news", `Sous ayisyen: ${src.name}`, "", _siteSearchRss(src.domain, "", ac.signal)); }
+  if (region !== "ayiti") add("news", `Rejyon ou chwazi: ${region}`, "",
+    _fetchRss(`https://news.google.com/rss/search?q=${enc(REGION_QUERIES[region] + " when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "regional", ac.signal));
+  if (city) add("news", `Vil ou: ${city}`, city,
+    _fetchRss(`https://news.google.com/rss/search?q=${enc(city + " Haiti OR Ayisyen when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
+  for (const t of topicsOn.slice(0, 2)) add("pouou", `Sijè ou chwazi: ${t}`, t,
+    _fetchRss(`https://news.google.com/rss/search?q=${enc(TOPIC_QUERIES[t] + " when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "personal", ac.signal));
+  for (const tag of followedTags.slice(0, 2)) add("pouou", `Hashtag ou swiv: ${tag}`, tag.replace(/^#/, ""),
+    _fetchRss(`https://news.google.com/rss/search?q=${enc(tag.replace(/^#/, "") + " Haiti OR Ayiti when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "personal", ac.signal));
   add("news", "Nouvèl sou Ayiti ak dyaspora jodi a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Ayiti OR Haiti when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
   add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
   add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
@@ -2076,19 +2167,27 @@ async function buildDiscovery(body) {
         || (g.kind === "pouou" && topicHit)
         || (location && g.topic === location && _discNorm(text).includes(_discNorm(location).split(" ")[0]));
       if (!relevant) { counts.irrelevant_dropped++; continue; }
+      if (mutedTags.some(t => t && _discNorm(text).includes(t))) { counts.dismissed_dropped++; continue; }
       if (dismissedTitles.has(_discNorm(s.title)) || dismissedSources.has(_discNorm(s.source))
           || dismissedTopics.some(t => t && _discNorm(text).includes(t))) { counts.dismissed_dropped++; continue; }
       const ageH = Math.max(0, ageMs / 3600000);
       const velocity = Math.min(20, Math.log10(Number(s.engagement || 0) + 1) * 8);
       const score = 40 * Math.exp(-ageH / 24)
         + (g.kind === "news" ? 10 : g.kind === "trending" ? 8 + velocity : 18 + (topicHit ? 8 : 0))
-        + (HAITI_RE.test(text) ? 10 : 0) + (TRUSTED_HAITI_RE.test(text + " " + s.url) ? 5 : 0);
+        + (HAITI_RE.test(text) ? 10 : 0) + (TRUSTED_HAITI_RE.test(text + " " + s.url) ? 5 : 0)
+        + (_sourceMeta(s.url, s.source).source_label === "Faces of Haiti" ? 12
+          : _sourceMeta(s.url, s.source).source_tier === 1 ? 8
+          : _sourceMeta(s.url, s.source).source_tier === 2 ? 5 : 0)
+        + (Number(mix.haiti) >= 50 && HAITI_RE.test(text) ? 4 : 0);
       items.push({ title: String(s.title || s.url).slice(0, 160),
         summary: String(s.snippet || "").replace(/\s+/g, " ").slice(0, 180),
         source: String(s.source || new URL(s.url).hostname.replace(/^www\./, "")).slice(0, 60),
         published_at: date.toISOString(), url: s.url, image: s.image || "",
         kind: g.kind, badge: g.kind === "news" ? "Nouvo kounye a" : g.kind === "trending" ? "Tandans" : "Pou ou",
         why: g.why, topic: g.topic || "", score: Math.round(score * 10) / 10,
+        source_label: _sourceMeta(s.url, s.source).source_label || String(s.source || ""),
+        source_tier: _sourceMeta(s.url, s.source).source_tier,
+        rumor_label: _rumorLabel(_sourceMeta(s.url, s.source), s.type),
         cluster_sources: [], _tokens: _discTokens(s.title) });
     }
   }
@@ -2125,12 +2224,13 @@ async function buildDiscovery(body) {
   const cards = ordered.map(({ _tokens, ...c }) => c);
   counts.returned = cards.length;
   cards.forEach(c => counts.by_kind[c.kind]++);
-  return { cards, counts, wikipedia: 0, freshness_hours: 48,
+  return { cards, counts, wikipedia: 0, freshness_hours: 48, region,
+    sources_priority: ["Faces of Haiti (rechèch etikete, pa scrape)", "AlterPresse", "HaitiLibre", "VOA Kreyol"],
     generated_at: new Date(now).toISOString(),
     note: cards.length ? "Sous reyèl, dat sou chak kat. Wikipedia: 0." : "Pa gen nouvo ki vo lapenn kounye a." };
 }
 
-async function gatherConnectedSources(query, mode, userLocation = "") {
+async function gatherConnectedSources(query, mode, userLocation = "", opts = {}) {
   const q = String(query || "").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi, "").trim() || String(query || "");
   const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 9500);
   const enc = encodeURIComponent;
@@ -2141,7 +2241,14 @@ async function gatherConnectedSources(query, mode, userLocation = "") {
       const cat = Object.keys(NEWS_CATEGORIES).find((k) => q.toLowerCase().includes(k));
       const nq = cat ? NEWS_CATEGORIES[cat] : q;
       const eq = expandQueryHT(nq);
-      // Local & Haiti news
+      // Local & Haiti news — 1.9.1 Faces of Haiti priority (search source)
+      jobs.push(_siteSearchRss("facesofhaiti.online", nq, ac.signal));
+      const _rot = HAITIAN_SOURCES.filter(x => x.mode === "search" && x.tier === 1 && x.domain !== "facesofhaiti.online");
+      const _src = _rot[Math.floor(Date.now() / 86400000) % _rot.length];
+      jobs.push(_siteSearchRss(_src.domain, nq, ac.signal));
+      if (opts.region && REGION_QUERIES[opts.region] && opts.region !== "ayiti")
+        jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq + " " + REGION_QUERIES[opts.region])}&hl=fr&gl=HT&ceid=HT:fr`, "regional", ac.signal));
+      if (opts.city) jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq + " " + String(opts.city).slice(0, 60))}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
       jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq)}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
       jobs.push(_fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
       jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
@@ -2189,7 +2296,7 @@ async function gatherConnectedSources(query, mode, userLocation = "") {
     }
     const lists = await Promise.all(jobs);
     gatherConnectedSources.lastDiag = lists.map((l) => l.length).join(",");
-    const seen = new Set(), out = []; let wikiCount = 0;
+    const seen = new Set(), seenTitles = new Set(), out = []; let wikiCount = 0;
     // Interleave sources across feeds for better diversity (local + regional + social + web/seo)
     const maxLen = Math.max(0, ...lists.map((l) => l.length));
     for (let i = 0; i < maxLen && out.length < 22; i++) {
@@ -2197,15 +2304,19 @@ async function gatherConnectedSources(query, mode, userLocation = "") {
         const s = l[i];
         if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
         const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue;
+        const tk = _discNorm(s.title).slice(0, 80); if (tk && seenTitles.has(tk)) continue; // dedupe same story
         const isWiki = /wikipedia\.org|wikimedia\.org/i.test(s.url + " " + (s.source || ""));
         if (isWiki && (mode === "news" || mode === "social" || wikiCount >= 1)) continue;
-        seen.add(k); if (isWiki) wikiCount++;
+        seen.add(k); if (tk) seenTitles.add(tk); if (isWiki) wikiCount++;
         out.push({
           title: String(s.title || q).slice(0, 140), url: s.url, snippet: String(s.snippet || "").slice(0, 500),
           published_at: s.published_at || "",
           source: isWiki ? "Kontèks — Wikipedia" : (s.source || ""),
           type: isWiki ? "context" : (s.type || "web"), image: s.image || "",
           engagement: Number(s.engagement || 0),
+          source_label: _sourceMeta(s.url, s.source).source_label || s.source || "",
+          source_tier: _sourceMeta(s.url, s.source).source_tier,
+          rumor_label: _rumorLabel(_sourceMeta(s.url, s.source), s.type),
         });
         if (out.length >= 22) break;
       }
@@ -2718,7 +2829,8 @@ export default {
       if (!query) return json({ error: "query required" }, 400);
       const mode = tab === "nouvel" ? "news" : tab === "tandans" ? "social" : "deep";
       const [connected, ddg] = await Promise.all([
-        gatherConnectedSources(query, mode, body.user_location || "").catch(() => []),
+        gatherConnectedSources(query, mode, body.user_location || "",
+          { region: body.region, city: body.city, topics: body.topics }).catch(() => []),
         searchWebZeroCost(query, false).catch(() => []),
       ]);
       const seen = new Set(), all = [];
@@ -2727,7 +2839,9 @@ export default {
         const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue; seen.add(k);
         all.push({ title: String(s.title || query).slice(0, 140), url: s.url,
           snippet: String(s.snippet || "").slice(0, 320), source: s.source || "",
-          type: s.type || "web", image: s.image || "", published_at: s.published_at || "" });
+          type: s.type || "web", image: s.image || "", published_at: s.published_at || "",
+          source_label: s.source_label || s.source || "", source_tier: s.source_tier || 0,
+          rumor_label: s.rumor_label || "" });
       }
       const byTab = {
         tout: all,
@@ -2738,7 +2852,7 @@ export default {
         tandans: all.filter((s) => s.type === "social"),
       };
       return json({ query, tab, results: (byTab[tab] || all).slice(0, 24),
-        providers: ["DuckDuckGo Instant Answers", "Google/Bing News RSS", "GDELT", "AlterPresse/HaitiLibre/VOA", "Wikimedia Commons", "Reddit/Bluesky/HN"],
+        providers: ["Faces of Haiti (sous priyorite, rechèch etikete)", "AlterPresse/HaitiLibre/VOA Kreyol (RSS)", "Le Nouvelliste/AyiboPost/Juno7 + dyaspora (rechèch etikete)", "Google/Bing News RSS", "GDELT", "DuckDuckGo Instant Answers", "Wikimedia Commons", "Reddit/Bluesky/HN (rimè/sosyal etikete)"],
         sponsor: { enabled: false, note: "Sponsor slot reserved, disabled; no pay-to-rank." },
         generated_at: new Date().toISOString() });
     }

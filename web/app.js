@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.9.0";
-  const APP_VERSION_CODE = 190;
+  const APP_VERSION = "1.9.1";
+  const APP_VERSION_CODE = 191;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1601,7 +1601,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.9.0";
+  const CURRENT_APP_VERSION = "1.9.1";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1797,7 +1797,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.9.0`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.9.1`;
             done(false);
           }
         };
@@ -2203,9 +2203,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.9.0.
+          // Gate diag: "native loaded=true" (not wasm), app=1.9.1.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.9.0`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.9.1`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2214,7 +2214,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.9.0`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.9.1`;
         }
       }
       if (!st.supported) {
@@ -4421,7 +4421,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.9.0";
+  var VERSION = "1.9.1";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -4684,7 +4684,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     settingsRendered = true;
     var s = document.createElement("div");
     s.id = "baz168-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.9.0)</h3>" +
+    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.9.1)</h3>" +
       "<label><input type='checkbox' id='baz168-saver'> Ekonomi done (data-saver) — " +
       "mwens blur, Bagay Nèf soti nan kach, tèks anvan</label>" +
       "<small>Otomatik sou 2G / save-data si w pa chwazi. Kounye a: " +
@@ -4792,7 +4792,7 @@ console.log(data.backend, data.response, data.audio_url);`;
          (typeof last.confidence === "number" && last.confidence >= 0 ? Math.round(last.confidence * 100) + "%" : "?") +
          " · " + last.engine + " (sib: premye <500ms, final <1500ms)")
       : "Pokò gen mezi pale. Pale ak BAZ, mezi yo ap parèt isit la.";
-    s.innerHTML = "<h3>Vwa &amp; Pale (1.9.0)</h3>" +
+    s.innerHTML = "<h3>Vwa &amp; Pale (1.9.1)</h3>" +
       "<p><small>" + timingTxt + "</small></p>" +
       "<h4>Leksik pwononsyasyon pa w</h4>" +
       "<p><small>Non kote/moun BAZ pwononse mal: ekri mo a, jan w vle l sonnen. " +
@@ -5027,7 +5027,7 @@ console.log(data.backend, data.response, data.audio_url);`;
           review = localStorage.getItem("baz_voice_review") === "1"; } catch (_) {}
     var s = document.createElement("div");
     s.id = "baz180-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.9.0)</h3>" +
+    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.9.1)</h3>" +
       "<label><input type='checkbox' id='baz181-bagay'> Bagay Nèf (sou etajè — aktive sèlman si w vle)</label><br>" +
       "<p><small>Dyagnostik mikwo: motè=" + esc(d.engine || "?") + " lang=" + esc(d.lang || "ht-HT") +
       " nivo max=" + esc(d.rmsPeak == null ? "?" : d.rmsPeak) + " papòt=" + esc(d.threshold == null ? "?" : d.threshold) +
@@ -5237,7 +5237,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     try { mood = localStorage.getItem("baz_mood") || mood; } catch (_) {}
     var s = document.createElement("div");
     s.className = "group settings-card";
-    s.innerHTML = "<h3>Delivrans Vwa (1.9.0)</h3>" +
+    s.innerHTML = "<h3>Delivrans Vwa (1.9.1)</h3>" +
       "<label>Ambyans <select id='baz180-mood'>" +
       Object.keys(MOODS).map(function (m) {
         return "<option value='" + m + "'" + (m === mood ? " selected" : "") + ">" + m + "</option>";
@@ -5620,3 +5620,333 @@ console.log(data.backend, data.response, data.audio_url);`;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tweaks); else tweaks();
 })();
 
+
+/* ================================================================
+   BAZ 1.9.1 — Faces of Haiti priority labels, hashtag
+   recommendations, dynamic chat cards (max 1/answer), Paramèt
+   Enterè/Rejyon (default Ayiti), Golden Nugget ti trezo istwa.
+   ================================================================ */
+(function () {
+  "use strict";
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; }
+
+  /* ---- 4. Default Haiti + Paramèt Enterè/Rejyon ---- */
+  var REGIONS = [["ayiti", "Ayiti (defo)"], ["dyaspora", "Dyaspora"], ["amerik", "Amerik / USA"],
+    ["karayib", "Karayib"], ["kanada", "Kanada"], ["frans-ewop", "Frans / Ewòp"], ["mondyal", "Mondyal"]];
+  var TOPICS = ["nouvel", "espò", "mizik/konpa", "kilti", "legliz", "biznis", "teknoloji", "edikasyon", "sante", "meteyo"];
+  function regionPrefs() {
+    var p = lsGet("baz_region_prefs", null) || {};
+    return { region: REGIONS.some(function (r) { return r[0] === p.region; }) ? p.region : "ayiti",
+      topics: Array.isArray(p.topics) ? p.topics.filter(function (t) { return TOPICS.indexOf(t) >= 0; }) : ["nouvel", "espò", "kilti"],
+      city: String(p.city || "").slice(0, 60),
+      mix: { haiti: Number(p.mix && p.mix.haiti) || 70, local: Number(p.mix && p.mix.local) || 20, world: Number(p.mix && p.mix.world) || 10 } };
+  }
+  window.__bazRegionPrefs = regionPrefs;
+  function renderRegionSettings() {
+    var host = document.getElementById("view-studio");
+    if (!host || document.getElementById("baz191-region")) return;
+    var p = regionPrefs();
+    var box = el("div", "group settings-card"); box.id = "baz191-region";
+    box.innerHTML = "<h3>Enterè / Rejyon</h3>" +
+      "<p><small>Defo se Ayiti. BAZ pa janm fòse kontni ameriken sou ou.</small></p>" +
+      "<label>Rejyon <select id='baz191-region-sel'>" +
+      REGIONS.map(function (r) { return "<option value='" + r[0] + "'" + (r[0] === p.region ? " selected" : "") + ">" + r[1] + "</option>"; }).join("") +
+      "</select></label>" +
+      "<label>Vil ou (opsyonèl, ekri l ou menm) <input type='text' id='baz191-city' maxlength='60' placeholder='Egzanp: Okap, Miami, Montreal'></label>" +
+      "<h4>Sijè</h4><div id='baz191-topics'>" +
+      TOPICS.map(function (t) { return "<label><input type='checkbox' value='" + t + "'" + (p.topics.indexOf(t) >= 0 ? " checked" : "") + "> " + t + "</label> "; }).join("") +
+      "</div>" +
+      "<label>Melanj Ayiti <input type='range' id='baz191-mix-haiti' min='0' max='100'></label>" +
+      "<label>Melanj lokal <input type='range' id='baz191-mix-local' min='0' max='100'></label>" +
+      "<label>Melanj mondyal <input type='range' id='baz191-mix-world' min='0' max='100'></label>" +
+      "<button type='button' id='baz191-region-save'>Sove Enterè/Rejyon</button> <small id='baz191-region-status'></small>";
+    host.appendChild(box);
+    document.getElementById("baz191-city").value = p.city;
+    document.getElementById("baz191-mix-haiti").value = p.mix.haiti;
+    document.getElementById("baz191-mix-local").value = p.mix.local;
+    document.getElementById("baz191-mix-world").value = p.mix.world;
+    document.getElementById("baz191-region-save").addEventListener("click", function () {
+      var topics = Array.prototype.map.call(box.querySelectorAll("#baz191-topics input:checked"), function (i) { return i.value; });
+      lsSet("baz_region_prefs", { region: document.getElementById("baz191-region-sel").value,
+        city: document.getElementById("baz191-city").value.trim(), topics: topics,
+        mix: { haiti: +document.getElementById("baz191-mix-haiti").value,
+          local: +document.getElementById("baz191-mix-local").value,
+          world: +document.getElementById("baz191-mix-world").value } });
+      document.getElementById("baz191-region-status").textContent = "Sove ✓ — Bagay Nèf/Rechèch ap swiv chwa w.";
+    });
+  }
+
+  /* ---- 2. Hashtag recommendations ---- */
+  var HASHTAG_SEED = "#Ayiti #Haiti #Haitian #Kreyol #KreyolAyisyen #Grenadiers #Grenadye #AyitiCheri #HaitianDiaspora #Dyaspora #Konpa #Kompa #HaitianMusic #HaitiNews #NouvelAyiti #PortAuPrince #Potoprens #CapHaitien #Okai #Jacmel #HaitianCulture #HaitianFood #SoupJoumou #HaitianFlag #DapoAyiti #HaitianExcellence #FacesOfHaiti #HaitiEnFolie #Kanaval #Rara #Twoubadou #HaitianChurch #LeglizAyisyen".split(" ");
+  function seasonalTags(d) {
+    var m = d.getMonth() + 1, out = [];
+    if (m === 1) out.push(["#SoupJoumou", "Sezon Soup Joumou (1ye janvye, endepandans)"]);
+    if (m === 5) out.push(["#HaitianFlag", "Me se mwa Drapo (18 me)"], ["#DapoAyiti", "Me se mwa Drapo (18 me)"]);
+    if (m === 2 || m === 3) out.push(["#Kanaval", "Sezon Kanaval"]);
+    if (m === 11) out.push(["#Ayiti", "18 novanm — Batay Vètyè"]);
+    if (m === 8) out.push(["#BwaKayiman", "14 out — seremoni Bwa Kayiman (tradisyon)"]);
+    return out;
+  }
+  function hashtagRecs() {
+    var followed = lsGet("baz_hashtag_follow", []), muted = lsGet("baz_hashtag_mute", []);
+    var seasonal = seasonalTags(new Date());
+    var why = {};
+    seasonal.forEach(function (s) { why[s[0]] = s[1]; });
+    followed.forEach(function (t) { why[t] = "Ou swiv li"; });
+    var prefs = regionPrefs();
+    if (prefs.topics.indexOf("espò") >= 0) { why["#Grenadiers"] = why["#Grenadiers"] || "Ou chwazi sijè espò"; why["#Grenadye"] = why["#Grenadye"] || "Ou chwazi sijè espò"; }
+    if (prefs.topics.indexOf("mizik/konpa") >= 0) why["#Konpa"] = why["#Konpa"] || "Ou chwazi sijè mizik/konpa";
+    if (prefs.topics.indexOf("legliz") >= 0) why["#LeglizAyisyen"] = why["#LeglizAyisyen"] || "Ou chwazi sijè legliz";
+    if (prefs.region === "dyaspora" || prefs.region === "amerik") why["#HaitianDiaspora"] = why["#HaitianDiaspora"] || "Rejyon ou: dyaspora";
+    var all = seasonal.map(function (s) { return s[0]; }).concat(followed, HASHTAG_SEED);
+    var seen = {}, out = [];
+    all.forEach(function (t) {
+      if (seen[t] || muted.indexOf(t) >= 0) return; seen[t] = 1;
+      out.push({ tag: t, why: why[t] || "Popilè nan kominote ayisyen an", followed: followed.indexOf(t) >= 0 });
+    });
+    return out.slice(0, 14);
+  }
+  window.__bazHashtags = hashtagRecs;
+  function openHashtagSearch(tag) {
+    var q = tag.replace(/^#/, "") + " Ayiti Haiti";
+    if (window.__baz190 && window.__baz190.toggleMode) {
+      window.__baz190.toggleMode("rechech");
+      var input = document.getElementById("baz190-q"); if (input) input.value = q;
+      window.__baz190.doSearch(q);
+    }
+  }
+  function renderHashtags(host, id) {
+    if (!host || document.getElementById(id)) return;
+    var box = el("div", "baz191-tags"); box.id = id;
+    box.appendChild(el("h4", "", "Hashtag pou ou"));
+    hashtagRecs().forEach(function (r) {
+      var row = el("span", "baz191-tag");
+      var b = el("button", "action-chip", r.tag); b.type = "button";
+      b.title = "Poukisa: " + r.why;
+      b.addEventListener("click", function () { openHashtagSearch(r.tag); });
+      var f = el("button", "baz191-mini", r.followed ? "Swiv ✓" : "Swiv"); f.type = "button";
+      f.addEventListener("click", function () {
+        var list = lsGet("baz_hashtag_follow", []);
+        if (list.indexOf(r.tag) < 0) list.push(r.tag); else list = list.filter(function (x) { return x !== r.tag; });
+        lsSet("baz_hashtag_follow", list.slice(-30)); box.remove(); renderHashtags(host, id);
+      });
+      var m = el("button", "baz191-mini", "Mute"); m.type = "button";
+      m.addEventListener("click", function () {
+        var list = lsGet("baz_hashtag_mute", []); if (list.indexOf(r.tag) < 0) list.push(r.tag);
+        lsSet("baz_hashtag_mute", list.slice(-30)); box.remove(); renderHashtags(host, id);
+      });
+      row.appendChild(b); row.appendChild(f); row.appendChild(m);
+      row.appendChild(el("small", "", r.why));
+      box.appendChild(row);
+    });
+    host.appendChild(box);
+  }
+
+  /* ---- 5. Golden Nugget: ti trezo istwa Ayiti ---- */
+  var NUGGETS = [
+    { t: "1ye janvye 1804, Ayiti vin premye repiblik nwa endepandan nan mond lan, apre sèl revòlt esklav ki reyisi nan listwa.", s: "Encyclopaedia Britannica — Haiti independence", d: "01-01" },
+    { t: "Soup joumou, senbòl libète 1ye janvye, antre nan lis patrimwàn kiltirèl UNESCO an 2021.", s: "UNESCO — Soup Joumou", d: "01-01" },
+    { t: "18 me 1803, nan Akayè, Catherine Flon koud drapo ble-wouj la — se konsa drapo Ayiti fèt.", s: "Tradisyon / istwa Ayiti — Kongrè Akayè", d: "05-18", tradisyon: true },
+    { t: "18 novanm 1803, Batay Vètyè: lame endijèn nan bat lame franse a, dènye gwo batay anvan endepandans.", s: "Encyclopaedia Britannica — Battle of Vertières", d: "11-18" },
+    { t: "14 out 1791, seremoni Bwa Kayiman make kòmansman revòlt esklav Sen Domeng lan dapre tradisyon an.", s: "Tradisyon oral ayisyen / istoryen", d: "08-14", tradisyon: true },
+    { t: "An 1779, volontè ayisyen (Chasseurs-Volontaires de Saint-Domingue) goumen bò kote ameriken nan Syèj Savannah.", s: "National Park Service — Siege of Savannah" },
+    { t: "Ayiti te bay Simon Bolivar refij ak sipò an 1816, ak kondisyon pou l libere esklav yo — sa ede endepandans Amerik Latin.", s: "Encyclopaedia Britannica — Pétion & Bolívar" },
+    { t: "Polonè ki te refize goumen kont ayisyen yo rete viv ann Ayiti; desandan yo, Cazale, toujou la jodi a.", s: "Istwa Ayiti — Polish Haitians, Cazale" },
+    { t: "Toussaint Louverture, ansyen esklav, vin jeneral epi gouvènè Sen Domeng, epi li aboli esklavaj nan konstitisyon 1801 an.", s: "Encyclopaedia Britannica — Toussaint Louverture" },
+    { t: "Jean-Jacques Dessalines pwoklame endepandans Ayiti epi li chwazi non 'Ayiti' — non orijinal tayino a, 'tè mòn yo'.", s: "Istwa Ayiti — Dessalines" },
+    { t: "Citadelle Laferrière, pi gwo fò nan Amerik yo, konstwi sou lòd Henri Christophe apre endepandans; UNESCO klase l patrimwàn mondyal.", s: "UNESCO — Citadelle Laferrière" },
+    { t: "Konpa, mizik Nemours Jean-Baptiste kreye an 1955, vin son dyaspora ayisyen an nan tout mond lan.", s: "Istwa mizik ayisyen — Nemours Jean-Baptiste" },
+    { t: "Wyclef Jean, fèt ann Ayiti, pote kilti ayisyen nan mizik mondyal ak Fugees epi an solo.", s: "Biografi Wyclef Jean" },
+    { t: "Melchie Dumornay, foutbolèz ayisyèn, briye nan pi gwo klèb Ewòp yo epi li mennen Grenadye yo nan Koup di Mond 2023.", s: "FIFA — Haiti women's football" },
+    { t: "Grenadiers yo kalifye pou Koup di Mond 1974 an Almay — premye patisipasyon Ayiti nan Mondyal gason.", s: "FIFA — Haiti 1974" },
+    { t: "Jacques Roumain, otè 'Gouverneurs de la rosée' (1944), se youn nan pi gwo ekriven kreyòl/franse Karayib la.", s: "Literati ayisyen — Jacques Roumain" },
+    { t: "Edwidge Danticat, ekriven ayisyen-ameriken, pote istwa Ayiti ak dyaspora a nan literati mondyal.", s: "Biografi Edwidge Danticat" },
+    { t: "Pentire ayisyen (atizay nayif) rekonèt nan tout mond lan; Hector Hyppolite se youn nan pi gwo non yo.", s: "Atizay ayisyen — Hector Hyppolite" },
+    { t: "An 1825, Lafrans fòse Ayiti peye yon 'dèt endepandans' — Ayiti peye l pandan plis pase yon syèk.", s: "New York Times / istoryen — Haiti independence debt" },
+    { t: "Ayiti se dezyèm peyi endepandan nan Amerik yo, apre Etazini.", s: "Encyclopaedia Britannica — Haiti" },
+    { t: "Kreyòl ayisyen vin lang ofisyèl Ayiti an 1987, bò kote franse.", s: "Konstitisyon Ayiti 1987" },
+    { t: "Michaëlle Jean, fèt Pòtoprens, vin Gouvènè Jeneral Kanada (2005-2010).", s: "Biografi Michaëlle Jean" },
+    { t: "Jean Baptiste Point du Sable, komèsan ki gen rasin ayisyen, konsidere kòm fondatè Chicago.", s: "Encyclopaedia Britannica — Jean Baptiste Point du Sable" },
+    { t: "Rara ak twoubadou se mizik tradisyonèl ki pote istwa, relijyon ak rezistans pèp ayisyen an.", s: "Kilti ayisyen — Rara/Twoubadou" }
+  ];
+  function nuggetForToday() {
+    var now = new Date();
+    var mmdd = String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+    var today = now.toISOString().slice(0, 10);
+    var state = lsGet("baz_nugget_state", { seen: [], date: "", idx: -1 });
+    if (state.date === today && state.idx >= 0) return NUGGETS[state.idx];
+    var festive = NUGGETS.findIndex(function (n) { return n.d === mmdd; });
+    var idx;
+    if (festive >= 0) idx = festive;
+    else {
+      var seen = Array.isArray(state.seen) ? state.seen : [];
+      if (seen.length >= NUGGETS.length) seen = []; /* no-repeat until cycle ends */
+      do { idx = Math.floor(Math.random() * NUGGETS.length); } while (seen.indexOf(idx) >= 0);
+      seen.push(idx); state.seen = seen;
+    }
+    state.date = today; state.idx = idx; lsSet("baz_nugget_state", state);
+    return NUGGETS[idx];
+  }
+  window.__bazNugget = nuggetForToday;
+  function renderNugget() {
+    var home = document.getElementById("baz190-home");
+    if (!home || document.getElementById("baz191-nugget")) return;
+    var n = nuggetForToday();
+    var card = el("section", "baz191-nugget baz191-glass"); card.id = "baz191-nugget";
+    card.innerHTML = "<h3>✨ Ti trezo istwa Ayiti</h3><p></p><small></small>" +
+      "<div class='baz191-row'><button type='button' data-a='expand'>Plis</button>" +
+      "<button type='button' data-a='voice'>🔊 Koute</button>" +
+      "<button type='button' data-a='save'>Sove</button>" +
+      "<button type='button' data-a='share'>Pataje</button></div>" +
+      "<div class='baz191-nugget-more' hidden></div>";
+    card.querySelector("p").textContent = n.t;
+    card.querySelector("small").textContent = "Sous: " + n.s + (n.tradisyon ? " · Etikèt: tradisyon" : "");
+    card.querySelectorAll("button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.dataset.a === "expand") {
+          var more = card.querySelector(".baz191-nugget-more");
+          more.hidden = !more.hidden;
+          more.textContent = "Mande BAZ: 'Eksplike m istwa sa a an detay' pou w aprann plis. Sous: " + n.s;
+        }
+        if (b.dataset.a === "voice" && window.__bazReadOriginal) window.__bazReadOriginal(n.t);
+        if (b.dataset.a === "save") {
+          var saved = lsGet("baz_nugget_saved", []);
+          if (!saved.some(function (x) { return x.t === n.t; })) saved.push(n);
+          lsSet("baz_nugget_saved", saved.slice(-50)); b.textContent = "Sove ✓";
+        }
+        if (b.dataset.a === "share") {
+          var txt = "✨ Ti trezo istwa Ayiti: " + n.t + " (Sous: " + n.s + ")";
+          if (navigator.share) navigator.share({ text: txt }).catch(function () {});
+          else if (navigator.clipboard) { navigator.clipboard.writeText(txt); b.textContent = "Kopye ✓"; }
+        }
+      });
+    });
+    home.appendChild(card);
+  }
+
+  /* ---- 3. Dynamic chat cards: max 1 per answer, only when useful ---- */
+  var CARD_TYPES = [
+    ["meteyo", "🌦 Meteyo", /(meteyo|tanperati|lapli|solèy|weather|degre|°)/i],
+    ["nouvel", "📰 Nouvèl", /(nouvèl|nouvel|aktyalite|dènye tit|news)/i],
+    ["evenman", "🎉 Evènman", /(evènman|evenman|kanaval|fèt|konsè|festival|match|grenadiers|grenadye)/i],
+    ["lajan", "💵 Lajan", /(dola|goud|konvèti|konveti|to echanj|\$|HTG|USD)/i],
+    ["bib", "📖 Bib", /(bib|vèsè|vese|psòm|psom| Bondye|Jezi|Levanjil)/i],
+    ["quiz", "🧩 Quiz/Devwa", /(quiz|devwa|devinèt|devinet|kesyon pou ou)/i]
+  ];
+  function detectCardType(text) {
+    var t = String(text || "");
+    if (t.length < 60) return null; /* don't clutter short answers */
+    for (var i = 0; i < CARD_TYPES.length; i++) if (CARD_TYPES[i][2].test(t)) return CARD_TYPES[i];
+    return null;
+  }
+  window.__bazCardType = detectCardType;
+  function decorateAnswer(msg) {
+    if (!msg || msg.dataset.baz191card) return;
+    var text = (msg.innerText || "").trim();
+    var type = detectCardType(text);
+    msg.dataset.baz191card = type ? type[0] : "none";
+    if (!type) return;
+    var card = el("section", "baz191-card baz191-glass baz191-skeleton baz191-card-" + type[0]);
+    card.setAttribute("aria-label", "Kat " + type[1]);
+    card.innerHTML = "<button type='button' class='baz191-card-head' aria-expanded='true'></button>" +
+      "<div class='baz191-card-body'><p></p><small></small>" +
+      "<div class='baz191-row'><button type='button' data-a='save'>Sove</button>" +
+      "<button type='button' data-a='share'>Pataje</button>" +
+      "<button type='button' data-a='read'>🔊 Li tout</button></div></div>";
+    var head = card.querySelector(".baz191-card-head");
+    head.textContent = type[1] + " ▾";
+    var summary = text.replace(/\s+/g, " ").slice(0, 180);
+    card.querySelector("p").textContent = summary + (text.length > 180 ? "…" : "");
+    var srcMatch = text.match(/(Faces of Haiti|AlterPresse|HaitiLibre|VOA Kreyol|Le Nouvelliste|AyiboPost)/);
+    card.querySelector("small").textContent = srcMatch ? "Sous: " + srcMatch[1] : "Rezime repons BAZ la";
+    head.addEventListener("click", function () {
+      var body = card.querySelector(".baz191-card-body");
+      body.hidden = !body.hidden;
+      head.textContent = type[1] + (body.hidden ? " ▸" : " ▾");
+      head.setAttribute("aria-expanded", String(!body.hidden));
+    });
+    card.querySelectorAll("[data-a]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.dataset.a === "save") {
+          var saved = lsGet("baz_cards_saved", []);
+          saved.push({ type: type[0], summary: summary, at: new Date().toISOString() });
+          lsSet("baz_cards_saved", saved.slice(-50)); b.textContent = "Sove ✓";
+        }
+        if (b.dataset.a === "share") {
+          if (navigator.share) navigator.share({ text: summary }).catch(function () {});
+          else if (navigator.clipboard) { navigator.clipboard.writeText(summary); b.textContent = "Kopye ✓"; }
+        }
+        if (b.dataset.a === "read" && window.__bazReadOriginal) window.__bazReadOriginal(text);
+      });
+    });
+    msg.appendChild(card);
+    requestAnimationFrame(function () { card.classList.remove("baz191-skeleton"); });
+  }
+
+  /* Pass region/topics/city/mix/hashtags to discovery + search */
+  var prevFetch = window.fetch;
+  if (prevFetch && !window.__baz191Fetch) {
+    window.__baz191Fetch = true;
+    window.fetch = function (input, init) {
+      try {
+        var url = String((input && input.url) || input || "");
+        if ((url.indexOf("/api/discovery") >= 0 || url.indexOf("/api/search") >= 0) && init && init.body) {
+          var body = JSON.parse(init.body);
+          var p = regionPrefs();
+          body.region = p.region; body.topics = p.topics; body.city = p.city; body.mix = p.mix;
+          body.hashtags_followed = lsGet("baz_hashtag_follow", []);
+          body.hashtags_muted = lsGet("baz_hashtag_mute", []);
+          init = Object.assign({}, init, { body: JSON.stringify(body) });
+        }
+      } catch (_) {}
+      return prevFetch.apply(this, [input, init]);
+    };
+  }
+
+  var style = el("style");
+  style.textContent =
+    ".baz191-glass{border:1px solid rgba(127,127,127,.35);border-radius:16px;padding:12px;margin:10px auto;max-width:560px;backdrop-filter:blur(10px);background:rgba(127,127,127,.08);text-align:left}" +
+    ".baz191-card{margin:10px 0;max-width:none}.baz191-card-head{background:none;border:0;color:inherit;font-weight:700;cursor:pointer;padding:0}" +
+    ".baz191-skeleton{opacity:.55}.baz191-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}" +
+    ".baz191-tags{margin:12px 0}.baz191-tag{display:inline-flex;gap:4px;align-items:center;margin:3px;flex-wrap:wrap}" +
+    ".baz191-mini{font-size:.78em;padding:3px 7px;border-radius:999px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;cursor:pointer}" +
+    /* 1.9.1 subtle Haiti-accent tints: low-alpha bg + accent edge only;
+       text always inherits theme fg (AA on dark/light), never tint-on-tint */
+    ".baz191-nugget{background:linear-gradient(135deg,rgba(245,158,11,.14),rgba(210,16,52,.07));border-left:4px solid #d4a017}" +
+    ".baz191-card-meteyo{background:rgba(56,150,220,.12);border-left:4px solid #2b7bbb}" +
+    ".baz191-card-nouvel{background:rgba(0,47,167,.12);border-left:4px solid #2456c8}" +
+    ".baz191-card-evenman{background:rgba(210,16,52,.10);border-left:4px solid #c2183f}" +
+    ".baz191-card-lajan{background:rgba(27,122,67,.12);border-left:4px solid #1b7a43}" +
+    ".baz191-card-bib{background:rgba(138,109,59,.14);border-left:4px solid #8a6d3b}" +
+    ".baz191-card-quiz{background:rgba(124,58,237,.12);border-left:4px solid #7c3aed}" +
+    ".baz191-tag .action-chip{background:rgba(0,47,167,.10);border:1px solid rgba(36,86,200,.45)}" +
+    ".baz191-tag:nth-child(3n) .action-chip{background:rgba(210,16,52,.09);border-color:rgba(194,24,63,.45)}" +
+    ".baz191-tag:nth-child(3n+1) .action-chip{background:rgba(245,158,11,.12);border-color:rgba(180,120,10,.5)}" +
+    ".baz166-card,.baz190-card{background:linear-gradient(135deg,rgba(0,47,167,.07),rgba(210,16,52,.05));border-left:3px solid var(--accent,#2456c8)}" +
+    ".baz190-nef-item{border-left:3px solid rgba(212,160,23,.65);padding-left:10px}" +
+    "@media (prefers-color-scheme:light){.baz191-nugget{background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(210,16,52,.08))}}";
+  document.head.appendChild(style);
+
+  function boot() {
+    renderRegionSettings(); renderNugget();
+    var discBody = document.getElementById("baz-discovery-body");
+    if (discBody) renderHashtags(discBody, "baz191-tags-disc");
+    var searchPanel = document.getElementById("baz190-search");
+    if (searchPanel) renderHashtags(searchPanel, "baz191-tags-search");
+    document.querySelectorAll(".msg-assistant").forEach(decorateAnswer);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+  var settingsBtn = document.getElementById("settings-btn");
+  if (settingsBtn) settingsBtn.addEventListener("click", function () { setTimeout(renderRegionSettings, 120); });
+  new MutationObserver(function () {
+    renderNugget();
+    var discBody = document.getElementById("baz-discovery-body");
+    if (discBody) renderHashtags(discBody, "baz191-tags-disc");
+    var searchPanel = document.getElementById("baz190-search");
+    if (searchPanel) renderHashtags(searchPanel, "baz191-tags-search");
+    document.querySelectorAll(".msg-assistant:not([data-baz191card])").forEach(decorateAnswer);
+  }).observe(document.body, { childList: true, subtree: true });
+  window.__baz191 = { regionPrefs: regionPrefs, hashtagRecs: hashtagRecs, nugget: nuggetForToday, cardType: detectCardType };
+})();
