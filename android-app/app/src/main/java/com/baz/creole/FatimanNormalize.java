@@ -237,6 +237,12 @@ public final class FatimanNormalize {
         out = sub(out, "\\b(\\d[\\d,]*)\\s+(moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè)\\b",
             m -> { long v = Long.parseLong(m.group(1).replace(",", ""));
                    return (v == 1 ? "yon" : elide(intWords(v))) + " " + m.group(2).toLowerCase(Locale.ROOT); });
+        // US phone 3-3-4 digit-by-digit (parity JS/Python)
+        out = sub(out, "(?<!\\d)(\\d{3})[-. ](\\d{3})[-. ](\\d{4})(?!\\d)",
+            m -> digitsWord(m.group(1)) + ", " + digitsWord(m.group(2)) + ", " + digitsWord(m.group(3)));
+        // Standalone decimal 21.5 -> venteyen pwen senk
+        out = sub(out, "\\b(\\d+)\\.(\\d+)\\b",
+            m -> intWords(Long.parseLong(m.group(1))) + " pwen " + digitsWord(m.group(2)));
         // Remaining integers
         Matcher num = Pattern.compile("\\b\\d[\\d,]*\\b").matcher(out);
         sb = new StringBuffer();
@@ -245,7 +251,7 @@ public final class FatimanNormalize {
         num.appendTail(sb); out = sb.toString();
         // Hard g before front vowels: ge/gi/gè... -> gue/gui/guè (TTS only)
         out = out.replaceAll("([gG])(?=[eèéêiyEÈÉÊIY])", "$1u");
-        out = fuseHyphenCompounds(out); // MD fused, never hyphen-preserved
+        out = fuseHyphenCompounds(out) // MD fused, never hyphen-preserved
                  .replaceAll("([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", "$1 $2")
                  .replace("\u0001", "-")
                  .replaceAll("&", " ak ").replaceAll("\\+", " plis ").replaceAll("=", " egal ")
