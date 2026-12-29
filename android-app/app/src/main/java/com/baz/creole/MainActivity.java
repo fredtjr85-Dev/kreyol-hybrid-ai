@@ -64,6 +64,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private SpeechRecognizer wakeRecognizer;
     private boolean wakeEnabled = false;
     private boolean wakeListening = false;
+    // 1.6.3 silent wake: long-lived session, exponential backoff (never
+    // 800ms cycling), on-device recognizer preferred (no system beep),
+    // beep suppression otherwise, side-button ignored unless opted in.
+    private boolean sideButtonEnabled = false;
+    private long wakeCooldownUntil = 0;
+    private long wakeSessionStartedAt = 0;
     // MIC STATE MACHINE (single owner, 1.6.2): IDLE, WAKE_ARMED, LISTENING,
     // THINKING, SPEAKING, HANDSFREE_LISTENING. One recognizer alive at a
     // time (destroy/release before next), generation counter so stale
@@ -82,6 +88,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
         Log.i("BAZ_MIC", micState + "->" + to + " reason=" + reason + " gen=" + (++micGeneration));
         micState = to; micLastTransitionAt = now; return true;
+    }
+    private boolean micTransition(String to, String reason, String trigger) {
+        Log.i("BAZ_MIC", "trigger=" + trigger + " reason=" + reason);
+        return micTransition(to, reason + " trigger=" + trigger);
     }
     private AudioFocusRequest wakeFocusRequest;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -542,6 +552,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @JavascriptInterface public boolean isWakeWordAvailable() {
             return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
         }
+        @JavascriptInterface public void setSideButtonEnabled(boolean e) {
+            sideButtonEnabled = e;
+            getSharedPreferences("baz_mic", Context.MODE_PRIVATE).edit().putBoolean("side_button", e).apply();
+            Log.i("BAZ_MIC", "sidebutton enabled=" + e + " trigger=paramet");
+        }
+        @JavascriptInterface public void notifyTtsFinished() {
+            wakeCooldownUntil = System.currentTimeMillis() + 2000; // ignore own voice echo
+        }
         @JavascriptInterface public void pauseWakeWord() { runOnUiThread(() -> stopWakeListening()); }
         @JavascriptInterface public void resumeWakeWord() {
             runOnUiThread(() -> { if (wakeEnabled) startWakeListening(); });
@@ -718,6 +736,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     // ---- Bug 4: native "Hey Baz" wake word (SpeechRecognizer + AudioFocus) ----
     private void setNativeWakeEnabled(boolean enabled) {
+        sideButtonEnabled = getSharedPreferences("baz_mic", Context.MODE_PRIVATE).getBoolean("side_button", false);
         wakeEnabled = enabled;
         Log.i("BAZ_WAKE", "setWakeWordEnabled=" + enabled
             + " recognizerAvailable=" + SpeechRecognizer.isRecognitionAvailable(this));
@@ -763,16 +782,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             dispatchWakeEvent("error", "SpeechRecognizer pa disponib sou aparèy sa a");
             return;
         }
-        if (!requestWakeAudioFocus()) Log.w("BAZ_WAKE", "audio focus not granted, listening anyway");
-        if (wakeRecognizer != null) { // destroy/release before creating next
-            try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
-            wakeRecognizer = null;
-        }
-        {
+        // No transient audio-focus grab per cycle (that ducked/chimed).
+        if (wakeRecognizer == null) {
             final int gen = micGeneration;
-            wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            wakeRecognizer = (Build.VERSION.SDK_INT >= 31
+                && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+                ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                : SpeechRecognizer.createSpeechRecognizer(this);
             wakeRecognizer.setRecognitionListener(new RecognitionListener() {
-                public void onResults(Bundle b) { if (gen != micGeneration) return; micRetries = 0; handleWakeResults(b); restartWakeSoon(800); }
+                public void onResults(Bundle b) { if (gen != micGeneration) return; handleWakeResults(b); if (wakeEnabled && !wakeListening) restartWakeSoon(0); }
                 public void onPartialResults(Bundle b) { if (gen != micGeneration) return; handleWakeResults(b); }
                 public void onError(int error) {
                     if (gen != micGeneration) return;
@@ -782,9 +800,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                         dispatchWakeEvent("error", "Pèmisyon mikwo bloke");
                         return;
                     }
-                    restartWakeSoon(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1200 : 800);
+                    restartWakeSoon(error);
                 }
-                public void onReadyForSpeech(Bundle b) { micRetries = 0; Log.i("BAZ_WAKE", "listening for Hey Baz"); }
+                public void onReadyForSpeech(Bundle b) { Log.i("BAZ_WAKE", "silent WAKE_ARMED (no chime)"); }
                 public void onBeginningOfSpeech() {}
                 public void onRmsChanged(float rms) {}
                 public void onBufferReceived(byte[] buf) {}
@@ -799,26 +817,32 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 15000);
+        suppressRecognizerBeep();
         try {
             wakeRecognizer.startListening(intent);
             wakeListening = true;
+            wakeSessionStartedAt = System.currentTimeMillis();
         } catch (Exception e) {
             Log.e("BAZ_WAKE", "startListening failed: " + e);
-            restartWakeSoon(1200);
+            restartWakeSoon(-1);
         }
     }
-    private void restartWakeSoon(long delayMs) {
+    private void restartWakeSoon(int errorCode) {
         wakeListening = false;
-        if (!wakeEnabled) { micTransition("IDLE", "wake-off"); return; }
-        if (++micRetries > 5) {
-            micRetries = 0; wakeEnabled = false;
-            micTransition("IDLE", "max-retries");
-            dispatchWakeEvent("error", "Mikwo a kanpe apre plizyè esè. Tape B a pou w pale.");
-            return;
-        }
+        if (!wakeEnabled) { micTransition("IDLE", "wake-off", "system"); return; }
+        // Exponential backoff: 3s,6s,12s,24s,30s cap. Retries reset ONLY on
+        // a true wake or a session that lived >60s - never onReady (that
+        // reset made the old 800ms loop infinite + audible).
+        if (System.currentTimeMillis() - wakeSessionStartedAt > 60000) micRetries = 0;
+        long delay = Math.min(30000L, 3000L << Math.min(micRetries, 4));
+        micRetries++;
+        Log.i("BAZ_MIC", "WAKE_ARMED silent-restart delayMs=" + delay
+            + " error=" + errorCode + " retries=" + micRetries + " trigger=system");
         final int gen = micGeneration;
-        mainHandler.postDelayed(() -> { if (wakeEnabled && gen == micGeneration) startWakeListening(); },
-            Math.max(delayMs, 800));
+        mainHandler.postDelayed(() -> { if (wakeEnabled && gen == micGeneration && !wakeListening) startWakeListening(); }, delay);
     }
     private void stopWakeListening() {
         wakeListening = false;
@@ -831,6 +855,42 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         abandonWakeAudioFocus();
         if (!wakeEnabled) micTransition("IDLE", "wake-stop");
     }
+    private void suppressRecognizerBeep() {
+        // Mute notification/system streams only around startListening so the
+        // recognizer beep is inaudible; restore right after. On-device
+        // recognizer (preferred above) does not beep at all.
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0);
+            am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_MUTE, 0);
+            mainHandler.postDelayed(() -> {
+                try {
+                    am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0);
+                    am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0);
+                } catch (Exception ignored) {}
+            }, 700);
+        } catch (Exception ignored) {}
+    }
+    @Override public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_HEADSETHOOK
+            || keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            || keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
+            Log.i("BAZ_MIC", "sidebutton key=" + keyCode + " enabled=" + sideButtonEnabled + " trigger=sidebutton");
+            if (!sideButtonEnabled) return true; // ignore accidental press
+            dispatchWakeEvent("wake", "");
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String a = intent != null ? intent.getAction() : "";
+        if (Intent.ACTION_ASSIST.equals(a) || "android.intent.action.VOICE_COMMAND".equals(a)) {
+            Log.i("BAZ_MIC", "assist intent=" + a + " enabled=" + sideButtonEnabled + " trigger=sidebutton");
+            if (sideButtonEnabled) dispatchWakeEvent("wake", "");
+        }
+    }
     private long lastWakeAt = 0;
     private void handleWakeResults(Bundle b) {
         if (b == null) return;
@@ -842,7 +902,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 "(?i)\\b(hey\\s+baz|ok\\s+baz|bonjou\\s+baz|hey\\s+boss)\\b[,!?.:\\s]*(.*)").matcher(t.trim());
             if (!m.find()) continue;
             long now = System.currentTimeMillis();
+            if (now < wakeCooldownUntil) { Log.i("BAZ_WAKE", "ignored during TTS echo cooldown"); return; }
             if (now - lastWakeAt < 2200) return;
+            micRetries = 0;
             lastWakeAt = now;
             String trailing = m.group(2) != null ? m.group(2).trim() : "";
             Log.i("BAZ_WAKE", "wake heard: \"" + t + "\" trailing=\"" + trailing + "\"");

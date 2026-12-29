@@ -1821,7 +1821,87 @@ function extractSuggestions(rawText, userLanguage = "ht") {
   return { text: cleaned, suggestions };
 }
 
-async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "", expandSearch = false) {
+
+// ---- Connected BAZ 1.6.3: zero-cost live search/news/social/research ----
+// Sources: Google News RSS + Bing News RSS (public feeds), DuckDuckGo
+// instant answers, Wikipedia ht/en, Wikimedia Commons images. No paid API,
+// no login scraping. Video/audio cards are labeled SEARCH links (YouTube /
+// SoundCloud) - never invented video IDs.
+function _xmlDecode(s){return String(s||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
+  .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'")
+  .replace(/&amp;/g,"&").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
+function _parseRss(xml,type){
+  const out=[]; const items=String(xml||"").match(/<item>[\s\S]*?<\/item>/g)||[];
+  for(const it of items.slice(0,12)){
+    const g=(tag)=>{const m=it.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">"));return m?_xmlDecode(m[1]):"";};
+    const url=g("link"); if(!/^https?:\/\//i.test(url)) continue;
+    const srcM=it.match(/<source[^>]*>([\s\S]*?)<\/source>/);
+    out.push({title:g("title").slice(0,140),url,snippet:g("description").slice(0,420),
+      published_at:g("pubDate"),source:srcM?_xmlDecode(srcM[1]):"",type});
+  } return out;
+}
+async function _fetchRss(url,type,signal){
+  try{const r=await fetch(url,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
+    if(!r.ok) return []; return _parseRss(await r.text(),type);}catch{return [];}
+}
+const NEWS_CATEGORIES={ayiti:"Ayiti OR Haiti",florida:"Haiti diaspora Florida OR Ayisyen Florida",
+  monn:"world news",espo:"sports OR espò",biznis:"business economy",teknoloji:"technology",legliz:"church legliz kretyen"};
+function detectConnectedIntent(text){
+  const q=String(text||"").toLowerCase();
+  if(/(rechèch pwofon|rechech pwofon|deep research|fè rechèch|fe rechech|rechèch elaji)/.test(q)) return "deep";
+  if(/(nouvèl|nouvel|news|aktyalite|ki sa k ap pase|tit jodi)/.test(q)) return "news";
+  if(/(sosyal|social|twitter|facebook|instagram|tiktok|tandans|trending|sa moun ap di)/.test(q)) return "social";
+  if(/(imaj|foto|image|picture|videyo|video|youtube)/.test(q)) return "media";
+  return "";
+}
+async function gatherConnectedSources(query,mode){
+  const q=String(query||"").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi,"").trim()||String(query||"");
+  const ac=new AbortController(); const timer=setTimeout(()=>ac.abort(),9000);
+  const enc=encodeURIComponent;
+  try{
+    const jobs=[];
+    if(mode==="news"||mode==="deep"){
+      const cat=Object.keys(NEWS_CATEGORIES).find(k=>q.toLowerCase().includes(k));
+      const nq=cat?NEWS_CATEGORIES[cat]:q;
+      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq)}&hl=fr&gl=HT&ceid=HT:fr`,"news",ac.signal));
+      jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(nq)}&format=rss`,"news",ac.signal));
+    }
+    if(mode==="social"||mode==="deep"){
+      jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(q+" (site:x.com OR site:facebook.com OR site:instagram.com OR site:tiktok.com)")}&format=rss`,"social",ac.signal));
+    }
+    if(mode==="deep"||mode==="media"||mode==="news"){
+      jobs.push(searchWebZeroCost(q,true));
+    }
+    if(mode==="media"||mode==="deep"){
+      jobs.push((async()=>{try{
+        const u=`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc(q)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=400&format=json`;
+        const r=await fetch(u,{signal:ac.signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
+        if(!r.ok) return []; const d=await r.json(); const pages=Object.values(d?.query?.pages||{});
+        return pages.map(p=>{const ii=(p.imageinfo||[])[0]||{};return{title:String(p.title||"").replace(/^File:/,""),
+          url:ii.descriptionurl||"",image:ii.thumburl||ii.url||"",snippet:"Wikimedia Commons",
+          source:"Wikimedia Commons",type:"image",published_at:""};}).filter(s=>s.url&&s.image);
+      }catch{return[];}})());
+    }
+    const lists=await Promise.all(jobs);
+    const seen=new Set(),out=[];
+    for(const s of lists.flat()){
+      if(!s||!/^https?:\/\//i.test(s.url||"")) continue;
+      const k=s.url.split("#")[0].toLowerCase(); if(seen.has(k)) continue; seen.add(k);
+      out.push({title:String(s.title||q).slice(0,140),url:s.url,snippet:String(s.snippet||"").slice(0,500),
+        published_at:s.published_at||"",source:s.source||"",type:s.type||"web",image:s.image||""});
+      if(out.length>=18) break;
+    }
+    if(mode==="media"||mode==="deep"){
+      out.push({title:`Videyo: ${q}`,url:`https://www.youtube.com/results?search_query=${enc(q)}`,
+        snippet:"Rezilta rechèch YouTube (lyen rechèch, pa yon videyo chwazi)",source:"YouTube",type:"video",published_at:"",image:""});
+      out.push({title:`Odyo: ${q}`,url:`https://soundcloud.com/search?q=${enc(q)}`,
+        snippet:"Rezilta rechèch SoundCloud",source:"SoundCloud",type:"audio",published_at:"",image:""});
+    }
+    return out;
+  }finally{clearTimeout(timer);}
+}
+
+async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "", expandSearch = false, connected = {}) {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
   if (!cleaned) {
@@ -1844,11 +1924,28 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     };
   }
 
-  const isReport = Boolean(expandSearch) || isLongFormRequest(cleaned);
+  const connectedMode = (connected && connected.internet === false) ? "" : detectConnectedIntent(cleaned);
+  const deepMode = connectedMode === "deep" || Boolean(expandSearch);
+  const isReport = deepMode || isLongFormRequest(cleaned);
   let sources = [];
   let searchContext = "";
   let searchQuery = "";
-  if (expandSearch || isReport || shouldSearchWeb(cleaned)) {
+  if (connectedMode && !(connectedMode==="news"&&connected.news===false)
+      && !(connectedMode==="social"&&connected.social===false)
+      && !(connectedMode==="deep"&&connected.deep===false)) {
+    searchQuery = buildContextualSearchQuery(cleaned, history, userLocation);
+    sources = await gatherConnectedSources(searchQuery, connectedMode);
+    if (sources.length) {
+      searchContext = "SOUS KONEKTE (site [n] apre chak enfòmasyon, dat eksplisit, separe fè/opinyon/rezaksyon sosyal, "
+        + "pa envante lyen; si sous yo fèb di 'm pa jwenn sous serye'):\n"
+        + sources.map((s,i)=>`[${i+1}] (${s.type}${s.source?", "+s.source:""}${s.published_at?", "+s.published_at:""}) ${s.title}: ${s.snippet} (${s.url})`).join("\n");
+      if (deepMode) searchContext += "\nEKRI yon atik konplè 800+ mo: tit, rezime, seksyon, konklizyon, sitasyon [1][2].";
+      if (connectedMode==="news") searchContext += "\nBay tit nouvèl yo ak dat/è, sous, rezime kout an Kreyòl natirèl, epi pwopoze swivi.";
+      if (connectedMode==="social") searchContext += "\nEtikete platfòm/dat, distenge pòs/kòmantè/rimè, verifye ak 2 sous anvan w afime.";
+    } else {
+      searchContext = "REMAK: rechèch konekte pa jwenn sous serye. Di 'm pa jwenn sous serye' an Kreyòl, pa envante nouvèl ni lyen.";
+    }
+  } else if (expandSearch || isReport || shouldSearchWeb(cleaned)) {
     searchQuery = buildContextualSearchQuery(cleaned, history, userLocation);
     sources = await searchWebZeroCost(searchQuery, Boolean(expandSearch));
     if (sources.length) {
@@ -1916,7 +2013,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
           route_reason: "degraded_error",
           fallback_triggered: true,
           is_report: false,
-          sources: sources.map(({ title, url }) => ({ title, url })),
+          sources: sources.map((s) => ({ title:s.title, url:s.url, source:s.source||"", type:s.type||"web", published_at:s.published_at||"", image:s.image||"" })),
           suggestions: [],
           audio_url: null,
           audio_base64: null,
@@ -1934,11 +2031,13 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     displayText = `${displayText}\n\n[[PAGE_BREAK]]\n\n## Sous & Referans\n${footerLines}`;
   }
   const pageCount = displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim()).length;
-  const cleanSources = sources.map(({ title, url }) => ({ title, url }));
+  const cleanSources = sources.map((s) => ({ title:s.title, url:s.url, source:s.source||"", type:s.type||"web", published_at:s.published_at||"", image:s.image||"", snippet:s.snippet||"" }));
   const ttsCandidate = isReport
     ? displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]|\n---\n|\n##\s*(?:Sous|Sources|Referans)/i)[0].slice(0, 500)
     : displayText;
-  const ttsClean = stripMarkdownForTTS(ttsCandidate);
+  let ttsClean = stripMarkdownForTTS(ttsCandidate);
+  if ((deepMode || connectedMode === "news") && displayText.length > 600)
+    ttsClean = ttsClean.slice(0, 420) + " Ou vle m li tout atik la?";
   return {
     user_text: cleaned,
     response: displayText,
@@ -2265,6 +2364,29 @@ export default {
       });
     }
 
+
+    if (pathname === "/api/research" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const query = String(body.query || body.message || "").trim();
+      const mode = ["news","social","deep","media","web"].includes(body.mode) ? body.mode : (detectConnectedIntent(query) || "deep");
+      if (!query) return new Response(JSON.stringify({ error: "query required" }),
+        { status: 400, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
+      const startedR = Date.now();
+      const sources = await gatherConnectedSources(query, mode === "web" ? "deep" : mode);
+      const progress = ["Ap chèche...", "Ap li sous...", "Ap ekri..."];
+      if (!sources.length) return new Response(JSON.stringify({
+        query, mode, sources: [], progress, latency_ms: Date.now()-startedR,
+        response: "M pa jwenn sous serye pou rechèch sa a kounye a. Eseye ankò pita.",
+        tts_text: "M pa jwenn sous serye pou rechèch sa a kounye a." }),
+        { headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS } });
+      const turn = await runChatTurn(
+        mode === "deep" ? `Fè rechèch pwofon sou ${query}` : query,
+        [], env, body.device_clock || "", body.language || "ht", body.user_location || "", "", mode === "deep",
+        body.connected || {});
+      return new Response(JSON.stringify({ query, mode, progress, ...turn,
+        sources: turn.sources && turn.sources.length ? turn.sources : sources }),
+        { headers: { "Content-Type": "application/json; charset=utf-8", ...CORS_HEADERS } });
+    }
     if (pathname === "/api/chat" && request.method === "POST") {
       let body;
       try {
@@ -2283,7 +2405,8 @@ export default {
         userLang,
         userLocation,
         body?.user_memory || "",
-        Boolean(body?.expand_search || body?.research_mode)
+        Boolean(body?.expand_search || body?.research_mode),
+        body?.connected || {}
       );
       result.language = userLang;
       if (userLocation) result.location = userLocation;

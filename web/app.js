@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.2";
-  const APP_VERSION_CODE = 162;
+  const APP_VERSION = "1.6.3";
+  const APP_VERSION_CODE = 163;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -333,16 +333,20 @@
 
       if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length > 0) {
         const pills = document.createElement("div");
-        pills.className = "source-pills";
-        const maxPills = msg.expandedSearch ? 15 : 6;
+        pills.className = "baz-source-cards";
+        const maxPills = msg.expandedSearch ? 15 : 8;
         msg.sources.slice(0, maxPills).forEach((src) => {
           if (!src || !src.url || !/^https?:\/\//i.test(src.url)) return;
           const a = document.createElement("a");
-          a.className = "source-pill";
-          a.href = src.url;
-          a.target = "_blank";
-          a.rel = "noopener noreferrer";
-          a.textContent = `🔗 ${String(src.title || src.url).slice(0, 48)}`;
+          a.className = "baz-source-card";
+          a.href = src.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+          const when = src.published_at ? new Date(src.published_at).toLocaleString() : "";
+          const meta = [src.source, when].filter(Boolean).join(" · ");
+          a.innerHTML = `${src.image ? `<img src="${src.image}" alt="" loading="lazy">` : ""}
+            <span><span class="baz-card-type">${src.type || "web"}</span>
+            <strong></strong><small></small></span>`;
+          a.querySelector("strong").textContent = String(src.title || src.url).slice(0, 110);
+          a.querySelector("small").textContent = meta || String(src.snippet || "").slice(0, 110);
           pills.appendChild(a);
         });
         if (pills.children.length) el.appendChild(pills);
@@ -717,7 +721,9 @@
 
     setSendBusy(true);
     if (typeof window.__setBazState === "function") {
-      window.__setBazState("thinking", expandSearch ? "Baz ap fè rechèch elaji..." : "Baz ap reflechi...");
+      window.__setBazState("thinking", /nouvèl|nouvel|news/i.test(cleaned) ? "Ap chèche nouvèl..."
+              : expandSearch || /rechèch pwofon/i.test(cleaned) ? "Ap chèche... Ap li sous... Ap ekri..."
+              : "Baz ap reflechi...");
     }
 
     const history = state.messages
@@ -758,6 +764,7 @@
             location_coords: liveLoc.coords,
             user_memory: buildUserMemorySummary(),
             expand_search: expandSearch,
+            connected: window.__bazConnectedSettings ? window.__bazConnectedSettings() : {},
             timezone: liveLoc.timeZone,
             coords: liveLoc.coords,
             generate_audio: ttsToggle.checked,
@@ -1343,7 +1350,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.2";
+  const CURRENT_APP_VERSION = "1.6.3";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1538,7 +1545,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.2`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.3`;
             done(false);
           }
         };
@@ -1944,9 +1951,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.2.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.3.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.2`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.3`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -1955,7 +1962,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.2`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.3`;
         }
       }
       if (!st.supported) {
@@ -2390,7 +2397,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   // HANDS-FREE WAKE WORD ENGINE ("Hey Baz" / "Baz")
   // ================================================================
   const WAKE_WORD_KEY = "baz_wake_word_enabled";
-  const WAKE_WORD_REGEX = /\b(hey\s+baz|ok\s+baz|bonjou\s+baz|hey\s+boss|baz|báz|bas|boss)\b[,!?.:\s]*(.*)/i;
+  const WAKE_WORD_REGEX = /\b(hey\s+baz|ok\s+baz|bonjou\s+baz)\b[,!?.:\s]*(.*)/i; // strict phrase, no bare baz/bas
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   const wakeWordBtn = $("wake-word-btn");
   const wakeWordToggle = $("wake-word-toggle");
@@ -2469,7 +2476,8 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
   }
 
-  function scheduleWakeRestart(delayMs = 450) {
+  let wakeBackoffMs = 3000;
+  function scheduleWakeRestart(delayMs) { delayMs = delayMs || wakeBackoffMs; wakeBackoffMs = Math.min(30000, wakeBackoffMs * 2); console.log(`BAZ_MIC: WAKE_ARMED silent-restart delayMs=${delayMs} trigger=system`);
     if (!wakeEnabled || wakePaused || state.recording || state.busy) return;
     if (wakeRestartTimer) clearTimeout(wakeRestartTimer);
     wakeRestartTimer = setTimeout(() => {
@@ -2536,7 +2544,7 @@ console.log(data.backend, data.response, data.audio_url);`;
               if (!state.recording && !state.busy) {
                 toggleMic().finally(() => {
                   wakePaused = false;
-                  scheduleWakeRestart(1200);
+                  scheduleWakeRestart();
                 });
               }
             }, 220);
@@ -2560,14 +2568,14 @@ console.log(data.backend, data.response, data.audio_url);`;
 
       rec.onend = () => {
         if (wakeEnabled && !wakePaused && !state.recording && !state.busy) {
-          scheduleWakeRestart(400);
+          scheduleWakeRestart();
         }
       };
 
       wakeRecognition = rec;
       rec.start();
     } catch (_) {
-      scheduleWakeRestart(1200);
+      scheduleWakeRestart();
     }
   }
 
@@ -2575,8 +2583,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     wakeEnabled = Boolean(enabled);
     try { localStorage.setItem(WAKE_WORD_KEY, String(wakeEnabled)); } catch (_) {}
     if (wakeEnabled) {
-      _unlockMobileAudio();
-      playWakeChime();
+      _unlockMobileAudio(); // silent arm: NO chime until true wake/tap
       updateWakeUI('Ap veye "Hey Baz"...');
       startWakeListener();
       if (window.__setBazState) {
@@ -3477,7 +3484,25 @@ console.log(data.backend, data.response, data.audio_url);`;
     else updateWakeUI('Di "Hey Baz" pou Baz koute w.');
   }
 
-  // Hold-B (1.6.2): NO main-screen Konvèsasyon/Hands-free chips, NO top
+
+  // 1.6.3 connected + side-button settings (Paramèt only, persisted)
+  window.__bazConnectedSettings = () => {
+    const g = (id, dflt) => { const el = $(id); return el ? Boolean(el.checked) : dflt; };
+    return { internet: g("connected-internet-toggle", true), news: g("connected-news-toggle", true),
+             social: g("connected-social-toggle", true), deep: g("connected-deep-toggle", true) };
+  };
+  ["connected-internet-toggle","connected-news-toggle","connected-social-toggle","connected-deep-toggle","side-button-toggle"]
+    .forEach((id) => { const el = $(id); if (!el) return;
+      try { const v = localStorage.getItem("baz_" + id); if (v !== null) el.checked = v === "true"; } catch (_) {}
+      el.addEventListener("change", () => { try { localStorage.setItem("baz_" + id, String(el.checked)); } catch (_) {}
+        if (id === "side-button-toggle" && window.AndroidSystem && window.AndroidSystem.setSideButtonEnabled)
+          window.AndroidSystem.setSideButtonEnabled(Boolean(el.checked)); });
+    });
+  // Offline queue for connected queries
+  window.addEventListener("online", () => { try {
+    const q = JSON.parse(localStorage.getItem("baz_offline_queue") || "[]");
+    if (q.length) { localStorage.removeItem("baz_offline_queue"); submitText(q[0]); } } catch (_) {} });
+  // Hold-B (1.6.3): NO main-screen Konvèsasyon/Hands-free chips, NO top
   // Hey Baz pill. Paramèt toggles only (separate keys, defaults unchanged:
   // Konvèsasyon ON, Hands-free OFF). Tap B = one turn; hold B 600ms =
   // toggle Hands-free (haptic + chime, long-press never fires tap).
