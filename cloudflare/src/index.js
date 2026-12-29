@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.9.2"; // Antigravity bumps to 2.0.0 after APK upload
-const CURRENT_APP_VERSION_CODE = 192;
+const CURRENT_APP_VERSION = "2.0.0";
+const CURRENT_APP_VERSION_CODE = 200;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2601,7 +2601,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/16od6xpIfQ2c68OlBHBp3DN_rIVZF_9X-/view";
+      "https://drive.google.com/file/d/1EkjSLDW4cQ9Xusxxo_Z8g87b0sKMlYxK/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2633,8 +2633,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.9.2: Decluttered UI — top bar hamburger | BAZ | ... with animated thinking waveform icon, smaller subtle composer B, removed permanent pills/footer hint/transcribing button, minimal plain icons.",
-        notes_ht: "BAZ v1.9.2: UI pi pwòp — ba anlè hamburger | BAZ | ... ak ikòn anime lè m ap reflechi, ti bouton B pi diskrè anba, retire pilil/tèks pèmanan yo ak bouton transkripsyon an.",
+        notes: "BAZ v2.0.0: Consent-gated device assistant (open app, flashlight, volume, alarm/timer, calendar, maps, dial/SMS compose, settings, battery, assistant role), /api/integrations registry, structured STT with learned corrections, thumbs up/down learning, on-device dev log.",
+        notes_ht: "BAZ v2.0.0: Asistan aparèy ak konsantman (louvri app, flach, volim, alam, kalandriye, kat, rele/mesaj, paramèt, batri, asistan defo), rejis entegrasyon, STT estriktire ak aprantisaj koreksyon, pous anlè/anba, jounal dev.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
