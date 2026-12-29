@@ -1836,8 +1836,10 @@ function _parseRss(xml,type){
     const g=(tag)=>{const m=it.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">"));return m?_xmlDecode(m[1]):"";};
     const url=g("link"); if(!/^https?:\/\//i.test(url)) continue;
     const srcM=it.match(/<source[^>]*>([\s\S]*?)<\/source>/);
+    const imgM=it.match(/<media:(?:content|thumbnail)[^>]+url=["']([^"']+)["']/)||it.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]*type=["']image/);
     out.push({title:g("title").slice(0,140),url,snippet:g("description").slice(0,420),
-      published_at:g("pubDate"),source:srcM?_xmlDecode(srcM[1]):"",type});
+      published_at:g("pubDate")||g("dc:date"),source:srcM?_xmlDecode(srcM[1]):"",type,
+      image:imgM&&/^https?:\/\//i.test(imgM[1])?imgM[1]:""});
   } return out;
 }
 async function _fetchRss(url,type,signal){
@@ -1862,7 +1864,7 @@ function expandQueryHT(q){ return String(q||"")
 async function fetchGdelt(query,signal){
   try{ const u="https://api.gdeltproject.org/api/v2/doc/doc?query="+
     encodeURIComponent(query+" (sourcecountry:HT OR Haiti)")+
-    "&mode=ArtList&maxrecords=12&format=json&sort=DateDesc&timespan=3d";
+    "&mode=ArtList&maxrecords=12&format=json&sort=DateDesc&timespan=2d";
     const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
     if(!r.ok) return []; const d=await r.json();
     return (d.articles||[]).map(a=>({title:String(a.title||"").slice(0,140),url:a.url||"",
@@ -1870,9 +1872,10 @@ async function fetchGdelt(query,signal){
       .filter(s=>/^https?:\/\//i.test(s.url));
   }catch{return[];}
 }
-async function fetchRedditPublic(query, signal) {
+async function fetchRedditPublic(query, signal, opts = {}) {
   try {
-    const u = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&sort=relevance&t=month&limit=5`;
+    const sort = opts.sort || "relevance", win = opts.t || "month";
+    const u = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&sort=${sort}&t=${win}&limit=8`;
     const r = await fetch(u, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
     if (!r.ok) return [];
     const d = await r.json();
@@ -1883,7 +1886,8 @@ async function fetchRedditPublic(query, signal) {
       published_at: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : "",
       source: `Reddit r/${p.subreddit || "all"}`,
       type: "social",
-      image: "",
+      engagement: Number(p.score || 0) + Number(p.num_comments || 0),
+      image: /^https?:\/\//i.test(p.thumbnail || "") ? p.thumbnail : "",
     }));
   } catch { return []; }
 }
@@ -1905,6 +1909,7 @@ async function fetchBlueskyPublic(query, signal) {
         published_at: p?.record?.createdAt || "",
         source: `Bluesky @${handle}`,
         type: "social",
+        engagement: Number(p?.likeCount || 0) + Number(p?.repostCount || 0) + Number(p?.replyCount || 0),
         image: "",
       };
     }).filter(Boolean);
@@ -1923,10 +1928,151 @@ async function fetchHackerNewsPublic(query, signal) {
       published_at: h.created_at || "",
       source: "Hacker News",
       type: "social",
+      engagement: Number(h.points || 0) + Number(h.num_comments || 0),
       image: "",
     }));
   } catch { return []; }
 }
+
+// ---- Bagay Nouvo v2 (1.6.6): live/trending/personal, 0 Wikipedia ----
+// Hard gates: dated + <=48h, exact Haiti/dyaspora relevance (no fuzzy
+// Ayiti~Ayite name matches), dedupe/cluster same story, mix quotas,
+// every card carries source + date + Poukisa (why shown).
+const DISC_FRESH_MS = 48 * 3600 * 1000;
+const HAITI_RE = /\b(ayiti|haiti|haïti|haitian|ayisyen|ayisyèn|pòtoprens|port-au-prince|okap|cap-haïtien|jakmèl|jacmel|gonayiv|gonaïves|les cayes|jérémie|jeremi|hinche|mirebalais|mibalè|saint-marc|senmak|petit-goâve|grand-goâve|dyaspora|diaspora|little haiti)\b/i;
+const TRUSTED_HAITI_RE = /alterpresse|haitilibre|voanouvel|voa\s*krey/i;
+function _discDate(v) {
+  if (!v) return null;
+  const d = new Date(v); if (!isNaN(d)) return d;
+  const m = String(v).match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null;
+}
+function _discNorm(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
+}
+const DISC_STOP = new Set("the a an and or of to in on for with de la le les du des en au aux et sur par pou ak nan sou ki se yo yon pa li nou mwen ou li yo ap te pral Haiti Ayiti news nouvel".split(" ").map(_discNorm));
+function _discTokens(t) {
+  return new Set(_discNorm(t).split(" ").filter(w => w.length > 2 && !DISC_STOP.has(w)));
+}
+function _isWikiSrc(s) {
+  return /wikipedia\.org|wikimedia\.org/i.test(String(s.url || "") + " " + String(s.source || ""))
+    || /wikipedia/i.test(String(s.source || ""));
+}
+async function buildDiscovery(body) {
+  const now = Date.now();
+  const cleanList = (v, n) => (Array.isArray(v) ? v : []).map(x => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, n);
+  const personal = body?.personalization !== false;
+  const generic = new Set(["ayiti", "haiti", "dyaspora", "diaspora", "nouvel", "nouvèl", "news"]);
+  const interests = personal ? cleanList(body?.interests, 6).filter(i => !generic.has(_discNorm(i))) : [];
+  const recent = personal ? cleanList(body?.recent_topics, 4).filter(i => !generic.has(_discNorm(i))) : [];
+  const dismissedTitles = new Set(cleanList(body?.dismissed_titles, 40).map(_discNorm));
+  const dismissedTopics = cleanList(body?.dismissed_topics, 20).map(_discNorm);
+  const dismissedSources = new Set(cleanList(body?.dismissed_sources, 20).map(_discNorm));
+  const location = String(body?.location || "").trim().slice(0, 60);
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 6500);
+  const enc = encodeURIComponent, jobs = [];
+  const add = (kind, why, topic, promise) => jobs.push(promise.then(list => ({ kind, why, topic, list: list || [] })).catch(() => ({ kind, why, topic, list: [] })));
+  // 40% current news: Haiti/dyaspora/lokal, last 48h gate below
+  add("news", "Nouvèl Ayiti/dyaspora jodi a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Ayiti OR Haiti when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
+  add("news", "Nouvèl Ayiti jodi a", "", _fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
+  add("news", "Nouvèl Ayiti jodi a", "", _fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
+  add("news", "Nouvèl Ayiti jodi a", "", _fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
+  add("news", "Nouvèl Ayiti/dyaspora jodi a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Ayiti OR Haiti")}&format=rss`, "regional", ac.signal));
+  add("news", "Nouvèl Ayiti jodi a", "", fetchGdelt("Haiti", ac.signal));
+  if (location) add("news", `Nouvèl lokal ${location}`, location,
+    _fetchRss(`https://news.google.com/rss/search?q=${enc(location + " news when:2d")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
+  // 25% trending/social live (velocity + recency decay in score)
+  add("trending", "Ap tandans Ayiti/dyaspora", "", fetchRedditPublic("Haiti OR Ayiti", ac.signal, { sort: "new", t: "day" }));
+  add("trending", "Ap tandans Ayiti/dyaspora", "", fetchBlueskyPublic("Haiti Ayiti", ac.signal));
+  add("trending", "Ap tandans Ayiti/dyaspora", "", fetchHackerNewsPublic("Haiti", ac.signal));
+  add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Haiti OR Haitian diaspora when:1d")}&hl=en&gl=US&ceid=US:en`, "social", ac.signal));
+  add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Haiti diaspora Ayisyen")}&format=rss`, "social", ac.signal));
+  // 35% Pou ou: contextual recent-chat topics first, then interests.
+  // Client derives short topic keywords on-device; raw chats never sent.
+  const pouOu = [
+    ...recent.slice(0, 2).map(t => ({ t, why: `Paske ou te pale de ${t} resaman` })),
+    ...interests.slice(0, 2).map(t => ({ t, why: `Paske w enterese nan ${t}` })),
+  ].filter((x, i, a) => a.findIndex(y => _discNorm(y.t) === _discNorm(x.t)) === i).slice(0, 3);
+  for (const { t, why } of pouOu) {
+    add("pouou", why, t, _fetchRss(`https://news.google.com/rss/search?q=${enc(t + " when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "personal", ac.signal));
+    add("pouou", why, t, _fetchRss(`https://www.bing.com/news/search?q=${enc(t)}&format=rss`, "personal", ac.signal));
+  }
+  let groups = [];
+  try { groups = await Promise.all(jobs); } finally { clearTimeout(timer); }
+  const counts = { news_raw: 0, trending_raw: 0, pouou_raw: 0, wiki_dropped: 0,
+    stale_or_undated_dropped: 0, irrelevant_dropped: 0, dismissed_dropped: 0,
+    clustered: 0, returned: 0, by_kind: { news: 0, trending: 0, pouou: 0 } };
+  const items = [];
+  for (const g of groups) {
+    counts[g.kind + "_raw"] += g.list.length;
+    for (const s of g.list) {
+      if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
+      if (_isWikiSrc(s)) { counts.wiki_dropped++; continue; }
+      const date = _discDate(s.published_at);
+      const ageMs = date ? now - date.getTime() : Infinity;
+      if (!date || ageMs > DISC_FRESH_MS || ageMs < -6 * 3600 * 1000) { counts.stale_or_undated_dropped++; continue; }
+      const text = `${s.title || ""} ${s.snippet || ""} ${s.source || ""}`;
+      const topicTokens = g.topic ? [..._discTokens(g.topic)] : [];
+      const topicHit = topicTokens.length && topicTokens.some(t => _discNorm(text).includes(t));
+      const relevant = HAITI_RE.test(text) || TRUSTED_HAITI_RE.test(text + " " + s.url)
+        || (g.kind === "pouou" && topicHit)
+        || (location && g.topic === location && _discNorm(text).includes(_discNorm(location).split(" ")[0]));
+      if (!relevant) { counts.irrelevant_dropped++; continue; }
+      if (dismissedTitles.has(_discNorm(s.title)) || dismissedSources.has(_discNorm(s.source))
+          || dismissedTopics.some(t => t && _discNorm(text).includes(t))) { counts.dismissed_dropped++; continue; }
+      const ageH = Math.max(0, ageMs / 3600000);
+      const velocity = Math.min(20, Math.log10(Number(s.engagement || 0) + 1) * 8);
+      const score = 40 * Math.exp(-ageH / 24)
+        + (g.kind === "news" ? 10 : g.kind === "trending" ? 8 + velocity : 18 + (topicHit ? 8 : 0))
+        + (HAITI_RE.test(text) ? 10 : 0) + (TRUSTED_HAITI_RE.test(text + " " + s.url) ? 5 : 0);
+      items.push({ title: String(s.title || s.url).slice(0, 160),
+        summary: String(s.snippet || "").replace(/\s+/g, " ").slice(0, 180),
+        source: String(s.source || new URL(s.url).hostname.replace(/^www\./, "")).slice(0, 60),
+        published_at: date.toISOString(), url: s.url, image: s.image || "",
+        kind: g.kind, badge: g.kind === "news" ? "Nouvo kounye a" : g.kind === "trending" ? "Tandans" : "Pou ou",
+        why: g.why, topic: g.topic || "", score: Math.round(score * 10) / 10,
+        cluster_sources: [], _tokens: _discTokens(s.title) });
+    }
+  }
+  // Dedupe/cluster same story across sources (title-token Jaccard)
+  items.sort((a, b) => b.score - a.score);
+  const clusters = [];
+  for (const it of items) {
+    const hit = clusters.find(c => {
+      if (c.url.split("#")[0].toLowerCase() === it.url.split("#")[0].toLowerCase()) return true;
+      const inter = [...it._tokens].filter(t => c._tokens.has(t)).length;
+      const union = new Set([...it._tokens, ...c._tokens]).size;
+      return union > 0 && (inter / union >= 0.3 || inter / Math.min(it._tokens.size, c._tokens.size) >= 0.6);
+    });
+    if (hit) {
+      counts.clustered++;
+      if (it.source && it.source !== hit.source && !hit.cluster_sources.includes(it.source))
+        hit.cluster_sources.push(it.source);
+      if (!hit.image && it.image) hit.image = it.image;
+    } else clusters.push(it);
+  }
+  // Mix quotas for 9 (news 4 / trending 2 / pouou 3), fill by score, no filler
+  const quota = { news: 4, trending: 2, pouou: 3 }, picked = [], pickedSet = new Set();
+  for (const kind of ["pouou", "news", "trending"])
+    for (const c of clusters.filter(x => x.kind === kind).slice(0, quota[kind])) { picked.push(c); pickedSet.add(c); }
+  const cap = { news: 5, trending: 3, pouou: 4 };
+  for (const c of clusters) { if (picked.length >= 9) break;
+    if (!pickedSet.has(c) && picked.filter(x => x.kind === c.kind).length < cap[c.kind]) { picked.push(c); pickedSet.add(c); } }
+  // Display order round-robin so the first 3 shown mix Pou ou/Nouvo/Tandans
+  const byKind = { pouou: [], news: [], trending: [] };
+  picked.sort((a, b) => b.score - a.score).forEach(c => byKind[c.kind].push(c));
+  const ordered = [];
+  while (ordered.length < picked.length)
+    for (const kind of ["pouou", "news", "trending"]) if (byKind[kind].length) ordered.push(byKind[kind].shift());
+  const cards = ordered.map(({ _tokens, ...c }) => c);
+  counts.returned = cards.length;
+  cards.forEach(c => counts.by_kind[c.kind]++);
+  return { cards, counts, wikipedia: 0, freshness_hours: 48,
+    generated_at: new Date(now).toISOString(),
+    note: cards.length ? "Sous reyèl, dat sou chak kat. Wikipedia: 0." : "Pa gen nouvo ki vo lapenn kounye a." };
+}
+
 async function gatherConnectedSources(query, mode, userLocation = "") {
   const q = String(query || "").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi, "").trim() || String(query || "");
   const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 9500);
@@ -1959,7 +2105,8 @@ async function gatherConnectedSources(query, mode, userLocation = "") {
         jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(q + " (site:x.com OR site:facebook.com OR site:instagram.com OR site:tiktok.com)")}&format=rss`, "social", ac.signal));
       }
     }
-    if (mode === "deep" || mode === "media" || mode === "news" || mode === "seo") {
+    if (mode === "deep" || mode === "media" || mode === "seo") {
+      // Bagay Nouvo v2: Wikipedia is NOT news/trending — web/wiki only in deep research.
       jobs.push(searchWebZeroCost(q, true));
     }
     if (mode === "seo") {
@@ -1985,17 +2132,23 @@ async function gatherConnectedSources(query, mode, userLocation = "") {
     }
     const lists = await Promise.all(jobs);
     gatherConnectedSources.lastDiag = lists.map((l) => l.length).join(",");
-    const seen = new Set(), out = [];
+    const seen = new Set(), out = []; let wikiCount = 0;
     // Interleave sources across feeds for better diversity (local + regional + social + web/seo)
     const maxLen = Math.max(0, ...lists.map((l) => l.length));
     for (let i = 0; i < maxLen && out.length < 22; i++) {
       for (const l of lists) {
         const s = l[i];
         if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
-        const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+        const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue;
+        const isWiki = /wikipedia\.org|wikimedia\.org/i.test(s.url + " " + (s.source || ""));
+        if (isWiki && (mode === "news" || mode === "social" || wikiCount >= 1)) continue;
+        seen.add(k); if (isWiki) wikiCount++;
         out.push({
           title: String(s.title || q).slice(0, 140), url: s.url, snippet: String(s.snippet || "").slice(0, 500),
-          published_at: s.published_at || "", source: s.source || "", type: s.type || "web", image: s.image || "",
+          published_at: s.published_at || "",
+          source: isWiki ? "Kontèks — Wikipedia" : (s.source || ""),
+          type: isWiki ? "context" : (s.type || "web"), image: s.image || "",
+          engagement: Number(s.engagement || 0),
         });
         if (out.length >= 22) break;
       }
@@ -2495,26 +2648,9 @@ export default {
 
     if (pathname === "/api/discovery" && (request.method === "POST" || request.method === "GET")) {
       let body = {}; try { body = await request.json(); } catch {}
-      const interests = Array.isArray(body.interests) ? body.interests.slice(0, 6).map(String) : ["Ayiti", "dyaspora"];
-      const queries = ["Ki nouvèl jodi a Ayiti?", ...interests.slice(0, 2).map(i => `nouvèl ${i}`)];
-      const seen = new Set(); const cards = [];
-      for (const q of queries) {
-        try {
-          const sources = await gatherConnectedSources(q, "news");
-          for (const s of sources || []) {
-            const url = String(s.url || ""); if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
-            seen.add(url);
-            cards.push({ title: String(s.title || url).slice(0, 180),
-              summary: String(s.summary || s.snippet || "").slice(0, 280),
-              source: String(s.source || ""), published_at: s.published_at || s.date || "",
-              url, reason: q.includes("Ayiti") ? "Nouvèl Ayiti jodi a" : `Paske w enterese nan ${q.replace("nouvèl ","")}` });
-            if (cards.length >= 8) break;
-          }
-        } catch (e) { /* fallback chain: next query, never fake cards */ }
-        if (cards.length >= 8) break;
-      }
-      return json({ cards, interests, generated_at: new Date().toISOString(),
-        note: cards.length ? "Sous reyèl, dat sou chak kat." : "M pa jwenn sous serye kounye a." });
+      try { return json(await buildDiscovery(body || {})); }
+      catch { return json({ cards: [], counts: { returned: 0 }, wikipedia: 0,
+        generated_at: new Date().toISOString(), note: "Pa gen nouvo ki vo lapenn kounye a." }); }
     }
 
     if (pathname === "/api/research" && request.method === "POST") {
