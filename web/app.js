@@ -969,7 +969,7 @@
 
     state.busy = true;
     sendBtn.disabled = true;
-    sendBtn.textContent = "M ap transkri...";
+    if (window.__setBazState) window.__setBazState("thinking", ""); // no transcribing button: top-bar animated icon only
     try {
       const form = new FormData();
       form.append("file", fileOrBlob, filename || "recording.wav");
@@ -5999,6 +5999,11 @@ console.log(data.backend, data.response, data.audio_url);`;
     "#chat-main[data-baz-state='listening'] #mic-btn .baz-bar,#chat-main[data-baz-state='wake'] #mic-btn .baz-bar," +
     "body.baz192-handsfree #mic-btn .baz-bar{animation:bazWave .9s ease-in-out infinite;transform-origin:center}" +
     ".composer-box{border-radius:26px}.composer-input{font-size:15.5px;line-height:1.45}" +
+    /* minimal plain icons (Antigravity/Muse): icon-only send/attach, no emoji/labels */
+    ".btn-send span{display:none}.btn-send{width:38px;height:38px;min-width:38px;border-radius:50%;padding:0;" +
+    "display:inline-flex;align-items:center;justify-content:center}" +
+    ".btn-send:disabled{opacity:.45}" +
+    "#attach-btn{width:38px;height:38px;border-radius:50%;background:transparent;border:0;box-shadow:none}" +
     "@media (prefers-reduced-motion:reduce){.baz-top-wave i,#mic-btn .baz-bar{animation:none!important}.baz-overflow-menu{animation:none}}";
   var st=document.createElement("style"); st.id="baz192-style"; st.textContent=css; document.head.appendChild(st);
 
