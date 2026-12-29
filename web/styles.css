@@ -2458,3 +2458,22 @@ body[data-baz-content="translation"] .chat-stream{max-width:920px}
 .baz166-chips::-webkit-scrollbar{display:none}
 .baz166-chips button{flex:0 0 auto}
 .baz166-actions{flex-wrap:wrap;gap:6px}
+/* BAZ 1.6.7 lean/perf + offline badge + Paramet diag */
+.baz167-badge{margin:0 auto 8px;padding:6px 14px;border-radius:999px;width:fit-content;max-width:92%;
+ font-size:13px;font-weight:600;text-align:center;color:var(--baz-text,#FFF8EE);
+ background:rgba(245,158,11,.18);border:1px solid rgba(245,158,11,.55)}
+.baz167-card{margin:10px auto;padding:12px 16px;border-radius:16px;max-width:92%;font-size:14px;
+ background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5)}
+.baz167-pre{white-space:pre-wrap;word-break:break-word;font-size:11px;max-height:220px;overflow:auto;
+ padding:10px;border-radius:12px;background:rgba(0,0,0,.25)}
+.baz167-perms{margin:6px 0;padding-left:18px;font-size:13px;line-height:1.5}
+/* Blur is the #1 WebView jank source on 2-3GB phones: cap it on small
+   screens, remove it entirely in data-saver / low-perf mode. */
+@media (max-width:768px){
+ .glass-panel,.drawer,.baz165-discovery,.baz166-card{backdrop-filter:blur(8px)!important;
+  -webkit-backdrop-filter:blur(8px)!important}
+}
+body.baz-lowperf *,body.baz-data-saver *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.baz-lowperf .baz165-discovery,body.baz-data-saver .baz165-discovery{background:rgba(10,30,45,.92)}
+body.baz-data-saver img{image-rendering:auto}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

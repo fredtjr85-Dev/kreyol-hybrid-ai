@@ -41,6 +41,11 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.RenderProcessGoneDetail;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import android.widget.FrameLayout;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -107,10 +112,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        installCrashHandler();
         nativeTts = new TextToSpeech(this, this);
         fatiman = FatimanNativeEngine.get(this);
-        if (fatiman.hasEmbeddedModel()) fatiman.preloadAsync();
-        requestLocationUpdate();
+        // 1.6.7 lean cold start: Fatiman preload (232MB model) and location
+        // no longer compete with first paint / first open. Preload after
+        // 2.5s; location only when the web layer asks (requestLocation()).
+        if (fatiman.hasEmbeddedModel())
+            mainHandler.postDelayed(() -> fatiman.preloadAsync(), 2500);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#071826"));
@@ -184,6 +193,17 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
 
             @Override
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // 1.6.7: WebView renderer died (OOM on low-RAM). Log it and
+                // recover into the bundled offline UI instead of closing.
+                writeCrashLog("renderer-gone didCrash=" + (detail != null && detail.didCrash()), null);
+                offlineMode = true;
+                view.post(() -> view.loadUrl(BAZ_URL + "?offline=1&v=" + getInstalledVersionName()));
+                return true;
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame() && !offlineMode) {
                     // Phase 2.1 D: never dead-end on a static page. Switch to
@@ -213,9 +233,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         root.addView(webView);
         setContentView(root);
 
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
-        }
+        // 1.6.7: no mic/location permission prompt on first open. Mic is
+        // requested on demand (WebChromeClient / wake-word enable), each
+        // explained in Kreyol in Paramet > Pemisyon.
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
@@ -230,7 +250,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (!hasNetwork()) offlineMode = true;
             webView.loadUrl(BAZ_URL + (offlineMode ? "?offline=1&v=" : "?v=") + getInstalledVersionName() + "&t=" + System.currentTimeMillis());
         }
-        checkForAppUpdate(false);
+        handleIncomingIntent(getIntent());
+        // Update check deferred + skipped offline (slow-net / rural Haiti).
+        mainHandler.postDelayed(() -> { if (hasNetwork()) checkForAppUpdate(false); }, 8000);
     }
 
 
@@ -425,6 +447,74 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
     }
 
+
+    // ---- 1.6.7 crash log on-device (Paramet > Dyagnostik, shareable) ----
+    private void installCrashHandler() {
+        final Thread.UncaughtExceptionHandler prev =
+            Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
+            writeCrashLog("uncaught thread=" + thread.getName(), ex);
+            if (prev != null) prev.uncaughtException(thread, ex);
+        });
+    }
+    private void writeCrashLog(String kind, Throwable ex) {
+        try {
+            StringWriter sw = new StringWriter();
+            sw.write(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
+            sw.write(" kind=" + kind + " app=" + getInstalledVersionName()
+                + " (" + getInstalledVersionCode() + ") offline=" + offlineMode
+                + " mic=" + micState + " android=" + Build.VERSION.SDK_INT
+                + " device=" + Build.MANUFACTURER + " " + Build.MODEL + "\n");
+            if (ex != null) ex.printStackTrace(new PrintWriter(sw));
+            String text = sw.toString();
+            if (text.length() > 8000) text = text.substring(0, 8000);
+            try (FileWriter w = new FileWriter(new File(getFilesDir(), "baz_crash.log"), false)) {
+                w.write(text);
+            }
+        } catch (Exception ignored) {}
+    }
+    private String readCrashLog() {
+        try {
+            File f = new File(getFilesDir(), "baz_crash.log");
+            if (!f.exists()) return "";
+            byte[] buf = new byte[(int) Math.min(f.length(), 8000)];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                int n = in.read(buf);
+                return n > 0 ? new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8) : "";
+            }
+        } catch (Exception e) { return ""; }
+    }
+    // ---- 1.6.7 share-in (ACTION_SEND text) + app shortcuts (baz://...) ----
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null || webView == null) return;
+        try {
+            if (Intent.ACTION_SEND.equals(intent.getAction())
+                    && "text/plain".equals(intent.getType())) {
+                String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+                if (text != null && !text.trim().isEmpty()) {
+                    String js = "try{localStorage.setItem('baz_shared_text',"
+                        + JSONObject.quote(text.trim()) + ");}catch(e){}"
+                        + "window.__bazDeepLink&&window.__bazDeepLink('shared');";
+                    webView.postDelayed(() -> webView.evaluateJavascript(js, null), 1200);
+                    return;
+                }
+            }
+            Uri data = intent.getData();
+            if (data != null && "baz".equals(data.getScheme()) && data.getHost() != null) {
+                final String a = data.getHost();
+                webView.postDelayed(() -> webView.evaluateJavascript(
+                    "window.__bazDeepLink&&window.__bazDeepLink(" + JSONObject.quote(a) + ");",
+                    null), 1200);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private String getInstalledVersionName() {
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
@@ -585,6 +675,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             });
         }
 
+        @JavascriptInterface public String getCrashLog() { return readCrashLog(); }
+        @JavascriptInterface public void clearCrashLog() {
+            try { new File(getFilesDir(), "baz_crash.log").delete(); } catch (Exception ignored) {}
+        }
         @JavascriptInterface
         public void checkForUpdates() {
             checkForAppUpdate(true);
