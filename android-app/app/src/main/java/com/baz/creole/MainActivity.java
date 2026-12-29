@@ -22,11 +22,13 @@ import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -34,7 +36,9 @@ import java.text.SimpleDateFormat;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
@@ -78,8 +82,33 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         // Native on-system bridges required by Master Spec
         webView.addJavascriptInterface(new AndroidTTSBridge(), "AndroidTTS");
         webView.addJavascriptInterface(new AndroidSystemBridge(), "AndroidSystem");
+        webView.addJavascriptInterface(new AndroidModelBridge(), "AndroidModel");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                try {
+                    Uri uri = request != null ? request.getUrl() : null;
+                    if (uri != null && "baz-local-model.internal".equals(uri.getHost())) {
+                        String path = uri.getPath();
+                        if (path != null && path.startsWith("/fatiman-onnx/") && !path.contains("..")) {
+                            String assetPath = path.substring(1); // "fatiman-onnx/..."
+                            InputStream is = getAssets().open(assetPath);
+                            String mime = "application/octet-stream";
+                            if (assetPath.endsWith(".json")) mime = "application/json";
+                            else if (assetPath.endsWith(".js") || assetPath.endsWith(".mjs")) mime = "application/javascript";
+                            else if (assetPath.endsWith(".wasm")) mime = "application/wasm";
+                            Map<String, String> headers = new HashMap<>();
+                            headers.put("Access-Control-Allow-Origin", "*");
+                            headers.put("Cache-Control", "public, max-age=31536000, immutable");
+                            return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, is);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
@@ -449,6 +478,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (webView != null) webView.saveState(outState);
+    }
+
+    public class AndroidModelBridge {
+        @JavascriptInterface
+        public boolean hasEmbeddedModel() {
+            try (InputStream is = getAssets().open("fatiman-onnx/bundle.json")) {
+                return is != null;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String getBaseUrl() {
+            return "https://baz-local-model.internal/fatiman-onnx/";
+        }
     }
 
     @Override

@@ -44,8 +44,33 @@
     return ALLOWED_VOICES.includes(v) ? v : "female1";
   }
 
+  function _isEmbedded() {
+    try {
+      return Boolean(global.AndroidModel && typeof global.AndroidModel.hasEmbeddedModel === "function" && global.AndroidModel.hasEmbeddedModel());
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function _modelBase() {
+    if (_isEmbedded()) {
+      try {
+        const b = String(global.AndroidModel.getBaseUrl() || "").trim();
+        if (b) return b.endsWith("/") ? b : `${b}/`;
+      } catch (_) {}
+      return "https://baz-local-model.internal/fatiman-onnx/";
+    }
+    return HF_BASE;
+  }
+
+  function _ortBase() {
+    return _isEmbedded()
+      ? `${_modelBase()}ort/`
+      : "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
+  }
+
   function _fileUrl(name) {
-    return `${HF_BASE}${name}`;
+    return `${_modelBase()}${name}`;
   }
 
   const ORT_BASE = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/";
@@ -56,7 +81,7 @@
   ];
 
   async function _cacheOrtAssets(cache) {
-    if (!cache) return;
+    if (!cache || _isEmbedded()) return;
     for (const asset of ORT_ASSETS) {
       const url = `${ORT_BASE}${asset}`;
       try {
@@ -70,9 +95,12 @@
 
   async function _ensureOrt() {
     if (state.ortLoaded && global.ort) return global.ort;
-    const cache = await _openCache();
+    const embedded = _isEmbedded();
+    const ortBase = _ortBase();
+    const ortScriptUrl = `${ortBase}ort.min.js`;
+    const cache = embedded ? null : await _openCache();
     if (typeof global.ort === "undefined") {
-      let scriptUrl = ORT_CDN;
+      let scriptUrl = ortScriptUrl;
       let revokeLater = false;
       try {
         if (cache) {
@@ -100,14 +128,13 @@
     }
     // Avoid SharedArrayBuffer crashes in Android WebView / non-COOP/COEP contexts
     const isolated = Boolean(global.crossOriginIsolated);
-    global.ort.env.wasm.wasmPaths = ORT_BASE;
+    global.ort.env.wasm.wasmPaths = ortBase;
     global.ort.env.wasm.proxy = false;
     global.ort.env.wasm.numThreads = isolated
       ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
       : 1;
     global.ort.env.wasm.simd = true;
-    // Best-effort offline cache of ORT runtime assets for future offline sessions
-    _cacheOrtAssets(cache).catch(() => {});
+    if (!embedded) _cacheOrtAssets(cache).catch(() => {});
     state.ortLoaded = true;
     return global.ort;
   }
@@ -118,6 +145,16 @@
   }
 
   async function checkStatus() {
+    if (_isEmbedded()) {
+      return {
+        supported: typeof WebAssembly !== "undefined",
+        downloaded: true,
+        embedded: true,
+        loaded: Boolean(state.sessions),
+        cachedCount: CORE_FILES.length,
+        totalCore: CORE_FILES.length,
+      };
+    }
     try {
       const cache = await _openCache();
       if (!cache) return { supported: false, downloaded: false, loaded: false, cachedCount: 0, totalCore: CORE_FILES.length };
@@ -129,17 +166,25 @@
       return {
         supported: typeof WebAssembly !== "undefined",
         downloaded: cachedCount === CORE_FILES.length,
+        embedded: false,
         loaded: Boolean(state.sessions),
         cachedCount,
         totalCore: CORE_FILES.length,
       };
     } catch (_) {
-      return { supported: typeof WebAssembly !== "undefined", downloaded: false, loaded: false, cachedCount: 0, totalCore: CORE_FILES.length };
+      return { supported: typeof WebAssembly !== "undefined", downloaded: false, embedded: false, loaded: false, cachedCount: 0, totalCore: CORE_FILES.length };
     }
   }
 
   async function _fetchAndCache(cache, name, onChunk) {
     const url = _fileUrl(name);
+    if (_isEmbedded()) {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`APK asset HTTP ${resp.status} pou ${name}`);
+      const buf = await resp.arrayBuffer();
+      if (onChunk) onChunk(buf.byteLength, name, true);
+      return buf;
+    }
     if (cache) {
       const hit = await cache.match(url);
       if (hit) {
@@ -577,6 +622,7 @@
   }
 
   async function getCachedVoices() {
+    if (_isEmbedded()) return ALLOWED_VOICES.slice();
     try {
       const cache = await _openCache();
       if (!cache) return [];
