@@ -21,3 +21,10 @@ No model replaces proven path without size/licence/accuracy gate + Fred A/B.
 Antigravity: build permanent-signed 1.6.9/169, install over 1.6.8, verify
 diag app=1.6.9 native loaded=true, lexicon add->speak, low-conf clarify,
 timings in Paramèt, airplane Teste vwa, upload, bump /app-version.
+
+## Voice suite review (Fred upload)
+tools/kreyol_voice_suite.py reviewed statically, kept as reference, not run
+in app. Ported: STT phonetic fixes (sak pase, paske, konsa, anpil, timoun,
+granmoun, mezami, monchè, machè, enben, ayibobo, pwoblèm, jamè, kòman ou ye)
++ expressive interjections in tts_text. Rejected: single-letter accent
+restoration, m'ap display style, single-token ITN, WAV mastering.

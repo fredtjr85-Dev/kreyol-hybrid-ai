@@ -1111,7 +1111,8 @@
       [/\bkombyen\b|\bcombien\b/gi,"konbyen"],[/\bbonjour\b/gi,"bonjou"],
       [/\bbonsoir\b/gi,"bonswa"],[/\bmerci\b/gi,"mèsi"],[/\bcomment\b/gi,"kijan"],
       [/\bpourquoi\b/gi,"poukisa"],[/\bport[- ]au[- ]prince\b/gi,"Pòtoprens"],
-      [/\bdeux ans\b/gi,"de zan"],[/\bet quart\b/gi,"eka"],[/\bet demie\b/gi,"edmi"]];
+      [/\bdeux ans\b/gi,"de zan"],[/\bet quart\b/gi,"eka"],[/\bet demie\b/gi,"edmi"],
+      [/\bsa\s*k\s*pas[eé]\b/gi,"sak pase"],[/\bpas\s*ke\b/gi,"paske"],[/\bkon\s*sa\b/gi,"konsa"],[/\ban\s*pil\b/gi,"anpil"],[/\bti\s*moun\b/gi,"timoun"],[/\bgran\s*moun\b/gi,"granmoun"],[/\bme\s*zan\s*mi\b/gi,"mezami"],[/\bmon\s*ch[eè]\b/gi,"monchè"],[/\bma\s*ch[eè]\b/gi,"machè"],[/\ben\s*ben\b/gi,"enben"],[/\ba\s*yi\s*bo\s*bo\b/gi,"ayibobo"],[/\bprobl[eè]m\b/gi,"pwoblèm"],[/\bjam[eè]\b/gi,"jamè"],[/\bkom[ae]n\s+(ou|w)\s+y[eé]\b/gi,"kòman $1 ye"]];
     for (const [re, rep] of rules) out = out.replace(re, rep);
     out = out.replace(/\s+/g, " ").trim();
     if (out !== String(raw || "").trim()) console.log(`BAZ_STT raw->corrected: ${JSON.stringify(raw)} -> ${JSON.stringify(out)}`);
@@ -1582,7 +1583,7 @@
 
   async function speakBazText(rawText, callbacks = {}) {
     window.__bazSpeakBazText = speakBazText;
-    const ttsText = window.__bazPronApply ? window.__bazPronApply(SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText);
+    const ttsText = window.__bazPronApply ? window.__bazPronApply(window.__bazExpressiveText ? window.__bazExpressiveText(SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText);
     if (!ttsText) return;
     const rate = getSpeechRate();
     const pitch = getSpeechPitch();
@@ -4749,4 +4750,22 @@ console.log(data.backend, data.response, data.audio_url);`;
   var btn = document.getElementById("settings-btn");
   if (btn) btn.addEventListener("click", function () { setTimeout(render, 80); });
   window.__baz169 = { renderSettings: render };
+})();
+
+/* 1.6.9 voice-suite review: cultural interjections -> spoken emphasis.
+   tts_text only. Rejected from suite: single-letter accent restoration
+   (breaks words), m'ap display contractions (BAZ style is m ap), single-
+   token ITN (venn-senk dola fails), WAV mastering (native engine owns PCM). */
+(function () {
+  "use strict";
+  var RULES = [
+    [/\bayayay+\b/gi, "a-ya-yay!"], [/\bwouy+\b/gi, "wouuy!"],
+    [/\bmezami\b/gi, "me-za-mi!"], [/\bayibobo\b/gi, "a-yi-bo-bo!"],
+    [/\btchui+ps?\b/gi, "tchwiiiips..."], [/\bgade\s+koze\b/gi, "ga-de ko-ze!"]
+  ];
+  window.__bazExpressiveText = function (text) {
+    var out = String(text || "");
+    RULES.forEach(function (r) { out = out.replace(r[0], r[1]); });
+    return out;
+  };
 })();
