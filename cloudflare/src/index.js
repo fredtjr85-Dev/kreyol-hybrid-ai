@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.6";
-const CURRENT_APP_VERSION_CODE = 166;
+const CURRENT_APP_VERSION = "1.6.8";
+const CURRENT_APP_VERSION_CODE = 168;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2404,7 +2404,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1Z-TRZ-DWHGBoiPuFlG9Xqioq8jK5f2-P/view";
+      "https://drive.google.com/file/d/1BUi_lVo97fS3roN-8pqBt7kXMHqQQOKC/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2436,8 +2436,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.6: Bagay Nouvo v2 discovery (0 Wikipedia, 48h freshness gate, mix/cluster/Poukisa), collapsed lazy popup fix (max 3, Pou ou local topics), compact inline UI, and 3-bar wallpaper.",
-        notes_ht: "BAZ v1.6.6: Dekouvèt Bagay Nouvo v2 (0 Wikipedia, filtè 48è, melanj/gwoup/Poukisa), koreksyon popup (pa fèmen ekran, max 3, Pou ou lokal), UI pi konpak, ak aryè-plan 3 ba.",
+        notes: "BAZ v1.6.8: Faster hybrid on-device-first STT with streaming partials & latency timings, fused Kreyòl numbers (178/178 vectors across JS/Worker/Python/Java), crash recovery & Paramèt Dyagnostik, offline queue, lean arm64+armeabi-v7a APK.",
+        notes_ht: "BAZ v1.6.8: Rekonèsans vwa pi rapid sou aparèy la an premye ak tèks an dirèk, chif kreyòl kole (178/178 tès), pwoteksyon kont krach & Dyagnostik, fil offline, APK pi lejè (arm64+armeabi-v7a).",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
