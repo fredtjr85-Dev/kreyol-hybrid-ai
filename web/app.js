@@ -289,22 +289,90 @@
   // Render Chat Messages
   function renderChat() {
     if (state.messages.length === 0) {
+      const greeting = typeof window.__bazGreeting === "function"
+        ? window.__bazGreeting()
+        : "Wi, m la. Kisa w bezwen?";
       chatStream.innerHTML = `
         <div class="empty-state">
-          <img src="/brand/app-icon/baz_app_icon_navy.png" alt="BAZ" width="72" height="72" style="border-radius:18px;box-shadow:var(--shadow-sm);" />
-          <h2>Wi, m la. Kisa w bezwen?</h2>
-          <p>Pale ak Baz ou.</p>
-          <div class="starter-chips">
-            <button type="button" class="starter-chip" data-prompt="Ki lè ak ki dat li ye kounye a?">Ki lè li ye?</button>
-            <button type="button" class="starter-chip" data-prompt="Kiyès ou ye?">Kiyès ou ye?</button>
-            <button type="button" class="starter-chip" data-prompt="Di m yon ti blag kreyòl.">Di m yon blag</button>
+          <div class="empty-hero">
+            <h2 id="baz-empty-greeting"></h2>
+            <p>Pale, ekri, oswa voye yon foto an Kreyòl Ayisyen.</p>
+          </div>
+
+          <div class="baz-bento" role="group" aria-label="Aksyon rapid">
+            <button type="button" class="baz-bento-card baz-bento-primary" data-bento="talk">
+              <span class="baz-bento-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </span>
+              <span>
+                <strong>Pale ak BAZ</strong>
+                <small>Poze kesyon rapid, tradui, oswa fè rechèch an Kreyòl.</small>
+              </span>
+              <span class="baz-bento-cta">Kòmanse</span>
+            </button>
+
+            <div class="baz-bento-stack">
+              <button type="button" class="baz-bento-card" data-bento="news">
+                <span class="baz-bento-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
+                    <path d="M18 14h-8M15 18h-5M10 6h8v4h-8V6Z" />
+                  </svg>
+                </span>
+                <span>
+                  <strong>Nouvèl Jodi a</strong>
+                  <small>Ayiti, dyaspora &amp; monn nan</small>
+                </span>
+              </button>
+
+              <button type="button" class="baz-bento-card" data-bento="photo">
+                <span class="baz-bento-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                  </svg>
+                </span>
+                <span>
+                  <strong>Chèche ak Foto</strong>
+                  <small>Analize imaj, PDF, oswa son</small>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="baz-topic-section">
+            <span class="baz-section-label">Sijè rapid</span>
+            <div class="starter-chips">
+              <button type="button" class="starter-chip" data-prompt="Ki nouvèl jodi a Ayiti?">📰 Nouvèl Ayiti</button>
+              <button type="button" class="starter-chip" data-prompt="Ki lè ak ki dat li ye kounye a?">🕒 Ki lè li ye?</button>
+              <button type="button" class="starter-chip" data-prompt="Kiyès ou ye?">✨ Kiyès ou ye?</button>
+              <button type="button" class="starter-chip" data-prompt="Di m yon ti blag kreyòl.">😄 Yon ti blag</button>
+            </div>
           </div>
         </div>
       `;
+      const greetEl = $("baz-empty-greeting");
+      if (greetEl) greetEl.textContent = greeting;
       chatStream.querySelectorAll(".starter-chip").forEach((chip) => {
         chip.addEventListener("click", () => {
           const p = chip.getAttribute("data-prompt");
           if (p) submitText(p);
+        });
+      });
+      chatStream.querySelectorAll("[data-bento]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const action = btn.getAttribute("data-bento");
+          if (action === "talk" && promptInput) {
+            promptInput.focus();
+          } else if (action === "news") {
+            submitText("Ki nouvèl jodi a Ayiti?");
+          } else if (action === "photo") {
+            const fileEl = $("file-upload-input");
+            if (fileEl) fileEl.click();
+          }
         });
       });
       return;
@@ -340,13 +408,27 @@
           const a = document.createElement("a");
           a.className = "baz-source-card";
           a.href = src.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+          if (src.image && /^https?:\/\//i.test(src.image)) {
+            const img = document.createElement("img");
+            img.src = src.image;
+            img.alt = "";
+            img.loading = "lazy";
+            a.appendChild(img);
+          }
+          const span = document.createElement("span");
+          const typeEl = document.createElement("span");
+          typeEl.className = "baz-card-type";
+          typeEl.textContent = String(src.type || "web");
+          const titleEl = document.createElement("strong");
+          titleEl.textContent = String(src.title || src.url).slice(0, 110);
+          const metaEl = document.createElement("small");
           const when = src.published_at ? new Date(src.published_at).toLocaleString() : "";
           const meta = [src.source, when].filter(Boolean).join(" · ");
-          a.innerHTML = `${src.image ? `<img src="${src.image}" alt="" loading="lazy">` : ""}
-            <span><span class="baz-card-type">${src.type || "web"}</span>
-            <strong></strong><small></small></span>`;
-          a.querySelector("strong").textContent = String(src.title || src.url).slice(0, 110);
-          a.querySelector("small").textContent = meta || String(src.snippet || "").slice(0, 110);
+          metaEl.textContent = meta || String(src.snippet || "").slice(0, 110);
+          span.appendChild(typeEl);
+          span.appendChild(titleEl);
+          span.appendChild(metaEl);
+          a.appendChild(span);
           pills.appendChild(a);
         });
         if (pills.children.length) el.appendChild(pills);
@@ -697,6 +779,7 @@
     return parts.join(" | ").slice(0, 800);
   }
 
+  window.submitText = submitText;
   async function submitText(text, opts = {}) {
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(text)) return;
     const cleaned = String(text || "").trim();
@@ -2355,16 +2438,18 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
   };
 
+  const BAZ_VALID_THEMES = ["navy", "light", "nwa-vet", "lavann-kle", "ve-lannwit"];
   function applyBazTheme(theme) {
-    const val = theme === "light" ? "light" : "navy";
+    const val = BAZ_VALID_THEMES.includes(theme) ? theme : "navy";
     document.documentElement.setAttribute("data-theme", val);
     if (uiThemeSelect) uiThemeSelect.value = val;
+    document.querySelectorAll(".baz-theme-card").forEach((c) => c.setAttribute("aria-checked", String(c.dataset.t === val)));
     try { localStorage.setItem("baz_theme", val); } catch (_) {}
   }
 
   try {
     const saved = localStorage.getItem("baz_theme");
-    if (saved === "light" || saved === "navy") applyBazTheme(saved);
+    if (saved && BAZ_VALID_THEMES.includes(saved)) applyBazTheme(saved);
   } catch (_) {}
 
   if (uiThemeSelect) {
@@ -2373,7 +2458,8 @@ console.log(data.backend, data.response, data.audio_url);`;
   if (themeQuickBtn) {
     themeQuickBtn.addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme") || "navy";
-      applyBazTheme(cur === "navy" ? "light" : "navy");
+      const idx = BAZ_VALID_THEMES.indexOf(cur);
+      applyBazTheme(BAZ_VALID_THEMES[(idx + 1) % BAZ_VALID_THEMES.length]);
     });
   }
   if (bazHomeBtn) {
@@ -3638,7 +3724,6 @@ console.log(data.backend, data.response, data.audio_url);`;
       b.type="button"; b.className="baz-theme-card"; b.dataset.t=t; b.setAttribute("role","radio"); b.textContent=label;
       b.addEventListener("click",()=>apply(t)); box.appendChild(b); }); }
     const sel=document.getElementById("ui-theme-select");
-    if(sel) sel.addEventListener("change",()=>apply(sel.value));
     [["baz-glow-range","--baz-glow"],["baz-glass-range","--baz-glass"]].forEach(([id,v])=>{
       const el=document.getElementById(id); if(!el) return;
       try{ const saved=localStorage.getItem("baz_"+id); if(saved!==null) el.value=saved; }catch(_){}
@@ -3657,16 +3742,16 @@ console.log(data.backend, data.response, data.audio_url);`;
       let last=""; try{last=localStorage.getItem("baz_last_greeting")||"";}catch(_){}
       const choices=pool.filter(g=>g!==last); const g=choices[Math.floor(Math.random()*choices.length)]||pool[0];
       try{localStorage.setItem("baz_last_greeting",g);}catch(_){} return g; };
-    const conn=document.getElementById("conn-label");
-    if(conn && /Pale ak Baz/.test(conn.textContent)) conn.textContent=window.__bazGreeting();
+    const greetEl=document.getElementById("baz-empty-greeting");
+    if(greetEl) greetEl.textContent=window.__bazGreeting();
     // Desktop nav + right news panel (CSS shows >=1024px only)
     const shell=document.querySelector(".app-shell");
     if(shell && !document.querySelector(".baz-desktop-nav")){
       const nav=document.createElement("nav"); nav.className="baz-desktop-nav"; nav.setAttribute("aria-label","BAZ");
       nav.innerHTML='<strong style="font-size:20px">BAZ</strong><small>Asistan AI an Kreyòl</small>';
-      [["Akèy",()=>window.scrollTo(0,0)],["Konvèsasyon",()=>{const i=document.getElementById("chat-input"); if(i)i.focus();}],
-       ["Nouvèl",()=>{if(window.submitText)window.submitText("Ki nouvèl jodi a Ayiti?");}],
-       ["Rechèch",()=>{const i=document.getElementById("chat-input"); if(i){i.value="Fè rechèch pwofon sou "; i.focus();}}],
+      [["Akèy",()=>window.scrollTo(0,0)],["Konvèsasyon",()=>{const i=document.getElementById("prompt-input"); if(i)i.focus();}],
+       ["Nouvèl",()=>{if(typeof window.submitText==="function")window.submitText("Ki nouvèl jodi a Ayiti?");}],
+       ["Rechèch",()=>{const i=document.getElementById("prompt-input"); if(i){i.value="Fè rechèch pwofon sou "; autoResizeInput(); i.focus();}}],
        ["Paramèt",()=>{const b=document.getElementById("settings-btn"); if(b)b.click();}]]
        .forEach(([label,fn])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);nav.appendChild(b);});
       shell.insertBefore(nav,shell.firstChild);
@@ -3676,15 +3761,19 @@ console.log(data.backend, data.response, data.audio_url);`;
       if(navigator.onLine){ fetch("/api/research",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({query:"Ki nouvèl jodi a Ayiti?",mode:"news"})}).then(r=>r.json()).then(d=>{
           const el=document.getElementById("baz-right-news"); if(!el) return;
-          const src=(d.sources||[]).slice(0,6);
-          el.innerHTML=src.length?src.map(s=>'<a class="baz-right-card" target="_blank" rel="noopener" href="'+
-            String(s.url).replace(/"/g,"")+'"><strong>'+String(s.title||"").replace(/</g,"&lt;")+
-            '</strong><br><small>'+String(s.source||"")+" "+String(s.published_at||"")+"</small></a>").join("")
-            :"<small>M pa jwenn sous serye kounye a.</small>";
-        }).catch(()=>{const el=document.getElementById("baz-right-news"); if(el)el.innerHTML="<small>M pa jwenn sous serye kounye a.</small>";}); }
+          el.textContent="";
+          const src=(d.sources||[]).filter(s=>s&&s.url&&/^https?:\/\//i.test(String(s.url))).slice(0,6);
+          if(!src.length){ const sm=document.createElement("small"); sm.textContent="M pa jwenn sous serye kounye a."; el.appendChild(sm); return; }
+          src.forEach(s=>{
+            const a=document.createElement("a"); a.className="baz-right-card"; a.target="_blank"; a.rel="noopener noreferrer"; a.href=String(s.url);
+            const st=document.createElement("strong"); st.textContent=String(s.title||s.url);
+            const sm=document.createElement("small"); sm.textContent=[s.source,s.published_at].filter(Boolean).join(" · ");
+            a.appendChild(st); a.appendChild(document.createElement("br")); a.appendChild(sm); el.appendChild(a);
+          });
+        }).catch(()=>{const el=document.getElementById("baz-right-news"); if(el){el.textContent=""; const sm=document.createElement("small"); sm.textContent="M pa jwenn sous serye kounye a."; el.appendChild(sm);}}); }
     }
     document.addEventListener("keydown",(e)=>{
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();const i=document.getElementById("chat-input");if(i)i.focus();}
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();const i=document.getElementById("prompt-input");if(i)i.focus();}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="n"){e.preventDefault();const b=document.getElementById("clear-chat-btn");if(b)b.click();}
     });
   })();
