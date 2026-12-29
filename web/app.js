@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.9.1";
-  const APP_VERSION_CODE = 191;
+  const APP_VERSION = "1.9.2";
+  const APP_VERSION_CODE = 192;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1601,7 +1601,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.9.1";
+  const CURRENT_APP_VERSION = "1.9.2";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1797,7 +1797,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.9.1`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.9.2`;
             done(false);
           }
         };
@@ -2203,9 +2203,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.9.1.
+          // Gate diag: "native loaded=true" (not wasm), app=1.9.2.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.9.1`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.9.2`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2214,7 +2214,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.9.1`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.9.2`;
         }
       }
       if (!st.supported) {
@@ -4421,7 +4421,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.9.1";
+  var VERSION = "1.9.2";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -5949,4 +5949,101 @@ console.log(data.backend, data.response, data.audio_url);`;
     document.querySelectorAll(".msg-assistant:not([data-baz191card])").forEach(decorateAnswer);
   }).observe(document.body, { childList: true, subtree: true });
   window.__baz191 = { regionPrefs: regionPrefs, hashtagRecs: hashtagRecs, nugget: nuggetForToday, cardType: detectCardType };
+})();
+
+
+/* ================================================================
+   BAZ 1.9.2 — declutter + top bar + B logo (Fred screenshot 1.9.1)
+   Top bar: hamburger | BAZ small | ... only. Sun/+/gear live in
+   the ... popover (same IDs/handlers). Thinking/listening shows
+   subtle 3-bar waveform + first-person text in the top-bar
+   subtitle only while active. Bottom B smaller/subtle in composer,
+   real waveform-of-3, glow/animate only listening/hands-free.
+   Permanent stack removed: Bagay nef/mode pills/status pill/
+   Tape B footer/pause/Rechèch chip hidden; home empty-state only.
+   ================================================================ */
+(function baz192(){
+  "use strict";
+  var css =
+    ".topbar{display:flex;align-items:center;gap:10px;padding-left:14px;padding-right:14px;min-height:52px}" +
+    ".topbar .brand{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;cursor:pointer;padding:4px 2px;text-align:left}" +
+    ".brand-title{font-size:17px;font-weight:800;letter-spacing:.02em;line-height:1.1}" +
+    ".brand-text{display:flex;flex-direction:column;gap:1px}" +
+    ".status-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;opacity:.75;line-height:1.2}" +
+    ".topbar-actions{margin-left:auto;position:relative}" +
+    ".baz-overflow-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:80;min-width:210px;padding:6px;border-radius:16px;" +
+    "background:var(--card,rgba(20,32,44,.97));border:1px solid rgba(127,127,127,.3);box-shadow:0 18px 44px rgba(0,0,0,.35);" +
+    "display:flex;flex-direction:column;gap:2px;animation:baz192fade .18s ease}" +
+    ".baz-overflow-menu[hidden]{display:none!important}" +
+    ".baz-overflow-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:0;border-radius:11px;" +
+    "background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer;text-align:left}" +
+    ".baz-overflow-menu button:hover{background:rgba(245,158,11,.14)}" +
+    "@keyframes baz192fade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}" +
+    ".baz-top-wave{display:inline-flex;gap:2.5px;align-items:flex-end;height:12px}" +
+    ".baz-top-wave[hidden]{display:none!important}" +
+    ".baz-top-wave i{width:3px;border-radius:2px;background:#F59E0B;animation:bazWave .9s ease-in-out infinite}" +
+    ".baz-top-wave i:nth-child(1){height:7px;background:#D21034}" +
+    ".baz-top-wave i:nth-child(2){height:12px;animation-delay:.15s}" +
+    ".baz-top-wave i:nth-child(3){height:9px;background:#1B7A43;animation-delay:.3s}" +
+    /* declutter permanent stack */
+    "#baz-status-banner,#baz-listen-bar,#baz190-pause,#research-mode-btn,.composer-hint{display:none!important}" +
+    ".baz190-mode{display:none!important}" +
+    "body.baz192-chatting .baz190-nef,body.baz192-chatting .baz190-home,body.baz192-chatting #baz191-hashtags{display:none!important}" +
+    /* bottom B: smaller, subtle, integrated */
+    "#mic-btn{width:38px;height:38px;min-width:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;" +
+    "background:transparent;border:1px solid rgba(127,127,127,.35);box-shadow:none;transition:box-shadow .25s ease,border-color .25s ease}" +
+    "#mic-btn .mic-badge{display:none}" +
+    "#mic-btn .baz-bar-4,#mic-btn .baz-bar-5,#mic-btn .baz-bar-6,#mic-btn .baz-bar-7,#mic-btn .baz-bar-8{display:none}" +
+    "#chat-main[data-baz-state='listening'] #mic-btn,#chat-main[data-baz-state='wake'] #mic-btn," +
+    "body.baz192-handsfree #mic-btn{border-color:rgba(245,158,11,.75);box-shadow:0 0 0 4px rgba(245,158,11,.16),0 0 18px rgba(245,158,11,.4)}" +
+    "#chat-main[data-baz-state='listening'] #mic-btn .baz-bar,#chat-main[data-baz-state='wake'] #mic-btn .baz-bar," +
+    "body.baz192-handsfree #mic-btn .baz-bar{animation:bazWave .9s ease-in-out infinite;transform-origin:center}" +
+    ".composer-box{border-radius:26px}.composer-input{font-size:15.5px;line-height:1.45}" +
+    "@media (prefers-reduced-motion:reduce){.baz-top-wave i,#mic-btn .baz-bar{animation:none!important}.baz-overflow-menu{animation:none}}";
+  var st=document.createElement("style"); st.id="baz192-style"; st.textContent=css; document.head.appendChild(st);
+
+  /* ... popover: tap outside / Esc / item closes */
+  var btn=document.getElementById("baz-overflow-btn"), menu=document.getElementById("baz-overflow-menu");
+  function closeMenu(){ if(menu) menu.hidden=true; if(btn) btn.setAttribute("aria-expanded","false"); }
+  if(btn && menu){
+    btn.addEventListener("click",function(e){ e.stopPropagation();
+      var open=menu.hidden; menu.hidden=!open; btn.setAttribute("aria-expanded",String(open)); });
+    menu.addEventListener("click",function(){ closeMenu(); });
+    document.addEventListener("click",function(e){ if(!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+    document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeMenu(); });
+  }
+
+  /* Top-bar state subtitle: waveform + M ap... only while active */
+  var wave=document.getElementById("baz-top-wave"), label=document.getElementById("conn-label");
+  var idleText="Pale ak Baz ou.", restoreTimer=null;
+  var STATES={listening:"M ap koute w",thinking:"M ap reflechi",transcribing:"M ap transkri",
+              speaking:"M ap pale",wake:"M ap koute w"};
+  var prev=window.__setBazState;
+  window.__setBazState=function(mode,msg){
+    if(prev) prev(mode,msg);
+    var banner=document.getElementById("baz-status-banner"); if(banner) banner.hidden=true;
+    var bar=document.getElementById("baz-listen-bar"); if(bar) bar.classList.remove("on");
+    if(restoreTimer){ clearTimeout(restoreTimer); restoreTimer=null; }
+    if(STATES[mode]){
+      if(label) label.textContent=STATES[mode];
+      if(wave) wave.hidden=false;
+      /* failsafe: never stuck */
+      restoreTimer=setTimeout(function(){ if(wave) wave.hidden=true; if(label) label.textContent=idleText; },45000);
+    } else {
+      if(wave) wave.hidden=true;
+      if(label) label.textContent=idleText;
+    }
+    try{ document.body.classList.toggle("baz192-handsfree",
+      localStorage.getItem("baz_keep_listening")==="true"); }catch(_){}
+  };
+
+  /* Home empty-state only: hide nef/home/hashtags once chat starts */
+  var stream=document.getElementById("chat-stream");
+  function syncChatting(){
+    var chatting=!!(stream && stream.children && stream.children.length>0);
+    document.body.classList.toggle("baz192-chatting",chatting);
+  }
+  if(stream && window.MutationObserver) new MutationObserver(syncChatting).observe(stream,{childList:true});
+  syncChatting();
+  window.__baz192={closeMenu:closeMenu,syncChatting:syncChatting};
 })();
