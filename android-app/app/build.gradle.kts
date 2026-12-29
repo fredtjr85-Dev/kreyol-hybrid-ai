@@ -11,8 +11,8 @@ android {
         applicationId = "com.baz.creole"
         minSdk = 24
         targetSdk = 35
-        versionCode = 165
-        versionName = "1.6.5"
+        versionCode = 166
+        versionName = "1.6.6"
     }
 
     buildTypes {
