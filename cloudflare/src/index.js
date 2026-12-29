@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.9";
-const CURRENT_APP_VERSION_CODE = 169;
+const CURRENT_APP_VERSION = "1.7.0";
+const CURRENT_APP_VERSION_CODE = 170;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2404,7 +2404,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1K1H4krXoBpcikAffNSHflDhRC0mLIyjc/view";
+      "https://drive.google.com/file/d/1kG6sAXE7nqjlj3f5jgXY9JPfsP-ZNhqS/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2436,8 +2436,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.9: TTS+STT upgrade — pronunciation lexicon, STT phonetic fixes, expressive interjections, confidence clarification, timings, lean arm64+armeabi-v7a APK.",
-        notes_ht: "BAZ v1.6.9: Amelyorasyon TTS+STT — leksik pwononsyasyon, koreksyon fonetik STT, entèjeksyon ekspresif, klarifikasyon konfyans, tan repons, APK pi lejè (arm64+armeabi-v7a).",
+        notes: "BAZ v1.7.0: Kreyòl vent- number correction across all layers (20s prefix parity: JS/Worker/Python/Java), Teste vwa Nimewo 20-29 first, lean arm64+armeabi-v7a APK.",
+        notes_ht: "BAZ v1.7.0: Koreksyon chif kreyòl vent- nan tout sistèm nan (20-29: JS/Worker/Python/Java), Teste vwa Nimewo 20-29 an premye, APK pi lejè (arm64+armeabi-v7a).",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
