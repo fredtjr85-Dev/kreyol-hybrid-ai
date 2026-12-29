@@ -1798,6 +1798,12 @@
     if (!onnxStatus || !window.BazFatimanOnnx) return;
     try {
       const st = await window.BazFatimanOnnx.checkStatus();
+      const diagEl = $("onnx-diag");
+      if (diagEl) {
+        const hasBridge = Boolean(window.AndroidModel && typeof window.AndroidModel.hasEmbeddedModel === "function");
+        const isEmb = Boolean(st.embedded);
+        diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | app=1.5.15`;
+      }
       if (!st.supported) {
         onnxStatus.textContent = "Aparèy sa a pa sipòte WebAssembly pou modèl offline.";
         if (onnxDownloadBtn) onnxDownloadBtn.disabled = true;
