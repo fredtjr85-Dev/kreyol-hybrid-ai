@@ -17,7 +17,7 @@ let fails = 0;
 for (const [name, fn] of [["js-offline", jsFn], ["worker-tts", workerFn]]) {
   for (const v of vec) {
     const got = fn(v.input), got2 = fn(got);
-    const ok = norm(got) === norm(v.expected), idem = norm(got2) === norm(got);
+    const ok = norm(got) === norm(v.expected) && !got.includes("zzpwoteksyon") && !got2.includes("zzpwoteksyon"), idem = norm(got2) === norm(got);
     if (!ok || !idem) { fails++; console.log(`FAIL ${name} bug${v.bug} ${JSON.stringify(v.input)} -> ${JSON.stringify(got)} expected ${JSON.stringify(v.expected)} idem=${idem} (${JSON.stringify(got2)})`); }
   }
   console.log(`${name}: done`);

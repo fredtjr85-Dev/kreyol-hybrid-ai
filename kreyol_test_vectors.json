@@ -85,7 +85,7 @@
     {
       "bug": 7,
       "input": "$0.99",
-      "expected": "katreven diznèf kòb"
+      "expected": "katreven-diznèf kòb"
     },
     {
       "bug": 7,

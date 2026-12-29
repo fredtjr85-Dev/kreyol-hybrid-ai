@@ -14,16 +14,30 @@ import java.util.regex.*;
 public final class FatimanNormalize {
     private static final String[] ONES = {"zewo","en","de","twa","kat","senk","sis","sèt","uit","nèf",
         "dis","onz","douz","trèz","katòz","kenz","sèz","disèt","dizuit","diznèf"};
-    private static final String[] TENS = {"","","ven","trant","karant","senkant","swasant","swasann dis",
-        "katreven","katreven dis"};
+    private static final String[] TENS = {"","","ven","trant","karant","senkant","swasant","swasanndis",
+        "katreven","katrevendis"};
 
     public static String intWords(long n) {
         if (n < 0) return "mwens " + intWords(-n);
         if (n < 20) return ONES[(int) n];
         if (n < 100) {
             int t = (int) (n / 10), u = (int) (n % 10);
-            if (t == 7 || t == 9) return TENS[t] + (u == 0 ? "" : " " + ONES[10 + u]);
-            return TENS[t] + (u == 0 ? "" : (u == 1 && t != 8 ? " e en" : " " + ONES[u]));
+            // 70-79 / 90-99 are 60/80 + 10-19, never tens-word + teen
+            // double-count: 99 = katreven-diznèf, 71 = swasant-onz.
+            if (t == 7 || t == 9) {
+                int rem = 10 + u;
+                return t == 7
+                    ? (rem == 11 ? "swasant-onz" : "swasann-" + ONES[rem])
+                    : "katreven-" + ONES[rem];
+            }
+            if (u == 0) return TENS[t];
+            // Assimilation parity with JS/Python: 21 venteyen, 25 venn-senk,
+            // 61 swasanteyen, 68 swasant-uit (hyphen -> space in cleanup).
+            if (u == 1 && t != 8) return (t == 2 ? "vent" : TENS[t]) + "eyen";
+            String stem = TENS[t];
+            if (t == 2) stem = (u == 8 || u == 9) ? "vent" : "venn";
+            else if (t == 6) stem = (u == 8 || u == 9) ? "swasant" : "swasann";
+            return stem + "-" + ONES[u];
         }
         if (n < 1000) {
             long h = n / 100, r = n % 100;
@@ -120,7 +134,7 @@ public final class FatimanNormalize {
             String c = clockWord(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), m.group(3));
             return c != null ? c : protect.apply(m.group(0));
         });
-        out = sub(out, "(?<![\\d.])(\\d{1,2})\\s*(?:è|h)(?![a-zà-ÿ])(?:\\s*(\\d{1,2}))?(?![\\d])", m -> {
+        out = sub(out, "(?<![\\d.])(\\d{1,2})\\s*(?:è|h)(?![\\p{L}])(?:\\s*(\\d{1,2}))?(?![\\d])", m -> {
             int h = Integer.parseInt(m.group(1)); int mn = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
             if (h > 24 || mn > 59) return protect.apply(m.group(0));
             String c = clockWord(h, mn, null);
@@ -184,7 +198,9 @@ public final class FatimanNormalize {
         }
         ph.appendTail(sb); out = sb.toString();
         // Clock: 7:15 -> sètè eka ; 7:30 -> sètè edmi (JS vowel-unit fusion for è)
-        Matcher ck = Pattern.compile("\\b(\\d{1,2})\\s*(?:è|h|:)(?:\\s*(\\d{2}))?\\b").matcher(out);
+        // Unicode-letter lookahead: never eat the è of ordinal 2èm (-> dezèm
+        // via ordinal rule below); \b alone fails since è is non-\w in Java.
+        Matcher ck = Pattern.compile("\\b(\\d{1,2})\\s*(?:(?:è|h)(?![\\p{L}])|:)(?:\\s*(\\d{2}))?\\b").matcher(out);
         sb = new StringBuffer();
         while (ck.find()) {
             int hr = Integer.parseInt(ck.group(1));
@@ -237,6 +253,13 @@ public final class FatimanNormalize {
                  .replaceAll("[^a-zA-Zà-ÿÀ-Ÿ0-9.,!?\\s']", " ")
                  .replaceAll("\\s+([.,!?])", "$1").replaceAll("([.,!?]){2,}", "$1")
                  .replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+        // Restore preFix-protected spans (bugs 6/10/12: invalid clock/date,
+        // scripture ref, version) after cleanup so their literal digits
+        // survive; placeholder ids must never leak into spoken output.
+        for (java.util.Map.Entry<String, String> e : preMap.entrySet())
+            out = out.replace(e.getKey(), e.getValue().toLowerCase(Locale.ROOT));
+        if (out.contains("zzpwoteksyon"))
+            out = out.replaceAll("zzpwoteksyon[a-z]{2}", " ").replaceAll("\\s+", " ").trim();
         return out;
     }
     static String vowelUnit(int n, String unit) {
