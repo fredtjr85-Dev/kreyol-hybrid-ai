@@ -4,5 +4,6 @@ Before every push to feat/baz-native-tts-phase2, ALL gates must pass:
 2. Node vectors 356/356.
 3. Python vectors 178/178.
 4. Corpus 8/8.
-5. node --check web/app.js cloudflare/src/index.js; bash -n build_offline_apk.sh.
+5. `aapt2 compile --dir android-app/app/src/main/res` + `aapt2 link` with AndroidManifest.xml + android.jar — full resource compile/link must pass (shortcuts.xml label incident: shortcutShortLabel/shortcutLongLabel must be @string refs, never literals). NEVER push res/ changes without aapt2.
+6. node --check web/app.js cloudflare/src/index.js; bash -n build_offline_apk.sh.
 No merge main, keystore untouched.

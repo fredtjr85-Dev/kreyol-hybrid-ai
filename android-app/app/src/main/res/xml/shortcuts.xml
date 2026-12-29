@@ -5,8 +5,8 @@
         android:shortcutId="pale"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="Pale ak BAZ"
-        android:shortcutLongLabel="Pale ak Baz ou, m'ap tandew!">
+        android:shortcutShortLabel="@string/shortcut_pale_short"
+        android:shortcutLongLabel="@string/shortcut_pale_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="baz://pale"
@@ -18,8 +18,8 @@
         android:shortcutId="nouvel"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="Nouvèl Ayiti"
-        android:shortcutLongLabel="Ki nouvèl jodi a Ayiti?">
+        android:shortcutShortLabel="@string/shortcut_nouvel_short"
+        android:shortcutLongLabel="@string/shortcut_nouvel_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="baz://nouvel"
@@ -30,8 +30,8 @@
         android:shortcutId="bagay"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="Bagay Nouvo"
-        android:shortcutLongLabel="Bagay nouvo pou ou">
+        android:shortcutShortLabel="@string/shortcut_bagay_short"
+        android:shortcutLongLabel="@string/shortcut_bagay_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="baz://bagay"
