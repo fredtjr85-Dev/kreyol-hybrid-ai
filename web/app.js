@@ -2645,17 +2645,21 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
   };
 
-  const BAZ_VALID_THEMES = ["navy", "light", "nwa-vet", "lavann-kle", "ve-lannwit"];
+  const BAZ_VALID_THEMES = ["navy","light","nwa-vet","lavann-kle","ve-lannwit","ayiti-ble-wouj","soley-leve","lanme-karayib","kafe-kreyol","bwa-kayiman","kanaval","papye-ansyen","nwa-pi"];
   function applyBazTheme(theme) {
     const val = BAZ_VALID_THEMES.includes(theme) ? theme : "navy";
     document.documentElement.setAttribute("data-theme", val);
     if (uiThemeSelect) uiThemeSelect.value = val;
     document.querySelectorAll(".baz-theme-card").forEach((c) => c.setAttribute("aria-checked", String(c.dataset.t === val)));
     try { localStorage.setItem("baz_theme", val); } catch (_) {}
+    try { window.NativeBridge && window.NativeBridge.setThemePref && window.NativeBridge.setThemePref(val); } catch (_) {}
   }
 
   try {
-    const saved = localStorage.getItem("baz_theme");
+    let saved = localStorage.getItem("baz_theme") || localStorage.getItem("baz_ui_theme") || localStorage.getItem("theme");
+    if ((!saved || !BAZ_VALID_THEMES.includes(saved)) && window.NativeBridge && window.NativeBridge.getThemePref) {
+      saved = window.NativeBridge.getThemePref();
+    }
     if (saved && BAZ_VALID_THEMES.includes(saved)) applyBazTheme(saved);
   } catch (_) {}
 
@@ -3062,7 +3066,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       speechRate: typeof stored.speechRate === "number" ? stored.speechRate : parseFloat(safeGet(SPEECH_RATE_KEY, "0.95")) || 0.95,
       speechPitch: typeof stored.speechPitch === "number" ? stored.speechPitch : parseFloat(safeGet(SPEECH_PITCH_KEY, "1.0")) || 1.0,
       fatimanUrl: typeof stored.fatimanUrl === "string" ? stored.fatimanUrl : String(safeGet(FATIMAN_URL_KEY, "")).trim().replace(/\/+$/, ""),
-      theme: ["navy","light","nwa-vet","lavann-kle","ve-lannwit"].includes(stored.theme) ? stored.theme : (["navy","light","nwa-vet","lavann-kle","ve-lannwit"].includes(safeGet("baz_theme","navy")) ? safeGet("baz_theme","navy") : "navy"),
+      theme: ["navy","light","nwa-vet","lavann-kle","ve-lannwit","ayiti-ble-wouj","soley-leve","lanme-karayib","kafe-kreyol","bwa-kayiman","kanaval","papye-ansyen","nwa-pi"].includes(stored.theme) ? stored.theme : (["navy","light","nwa-vet","lavann-kle","ve-lannwit","ayiti-ble-wouj","soley-leve","lanme-karayib","kafe-kreyol","bwa-kayiman","kanaval","papye-ansyen","nwa-pi"].includes(safeGet("baz_theme","navy")) ? safeGet("baz_theme","navy") : "navy"),
       fontSize: stored.fontSize || safeGet(FONT_SIZE_KEY, "md"),
       apiUrl,
       mode: stored.mode === "local_only" ? "local_only" : "cloud_first",
@@ -3159,7 +3163,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       speechRate: speechRateRange ? (parseFloat(speechRateRange.value) || 0.95) : prev.speechRate,
       speechPitch: speechPitchRange ? (parseFloat(speechPitchRange.value) || 1.0) : prev.speechPitch,
       fatimanUrl: cleanFatiman,
-      theme: (uiThemeSelect && uiThemeSelect.value === "light") ? "light" : "navy",
+      theme: (uiThemeSelect && BAZ_VALID_THEMES.includes(uiThemeSelect.value)) ? uiThemeSelect.value : (document.documentElement.getAttribute("data-theme") || "navy"),
       fontSize: (fontSizeSelect && fontSizeSelect.value) || prev.fontSize,
       apiUrl: cleanApi,
       mode: (modeSelect && modeSelect.value === "local_only") ? "local_only" : "cloud_first",
@@ -3919,7 +3923,7 @@ console.log(data.backend, data.response, data.audio_url);`;
 
   // 1.6.4 themes/desktop/greetings
   (function baz164(){
-    const THEMES=[["navy","BAZ Navy"],["light","Off-White"],["nwa-vet","Nwa Vèt"],["lavann-kle","Lavann Klè"],["ve-lannwit","Vè Lannwit"]];
+    const THEMES=[["navy","BAZ Navy"],["light","Off-White"],["nwa-vet","Nwa Vèt"],["lavann-kle","Lavann Klè"],["ve-lannwit","Vè Lannwit"],["ayiti-ble-wouj","Ayiti Ble-Wouj"],["soley-leve","Solèy Leve"],["lanme-karayib","Lanmè Karayib"],["kafe-kreyol","Kafe Kreyòl"],["bwa-kayiman","Bwa Kayiman"],["kanaval","Kanaval"],["papye-ansyen","Papye Ansyen"],["nwa-pi","Nwa Pi OLED"]];
     const apply=(t)=>{ if(!THEMES.some(x=>x[0]===t)) t="navy";
       document.documentElement.setAttribute("data-theme",t);
       try{localStorage.setItem("baz_theme",t);}catch(_){}
@@ -5528,5 +5532,91 @@ console.log(data.backend, data.response, data.audio_url);`;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
   new MutationObserver(function () { injectMsgButtons(); }).observe(document.body, { childList: true, subtree: true });
   window.__baz190 = { detectLang: detectLang, toggleMode: toggleMode, doSearch: doSearch };
+})();
+
+/* BAZ 1.9.0 theme save fix + new themes/tweaks: CSS vars per theme,
+   opaque Paramèt drawer, live mini preview, export/import/reset. */
+(function () {
+  "use strict";
+  var VARS = {
+    "ayiti-ble-wouj": ["#0a1633", "#12245c", "#f2f5ff", "#d21034"],
+    "soley-leve": ["#2a1608", "#4a2a10", "#fff4e0", "#f59e0b"],
+    "lanme-karayib": ["#04282e", "#0a4048", "#e6fffb", "#2ec4b6"],
+    "kafe-kreyol": ["#211510", "#38251a", "#f7ead9", "#c98a4b"],
+    "bwa-kayiman": ["#071a10", "#0f2f1c", "#eafff0", "#1b7a43"],
+    "kanaval": ["#1d0a2e", "#351254", "#ffeef8", "#e84393"],
+    "papye-ansyen": ["#f3e9d2", "#eaddc0", "#3a2c18", "#8a6d3b"],
+    "nwa-pi": ["#000000", "#0a0a0a", "#f5f5f5", "#f59e0b"]
+  };
+  var css = "#settings-drawer{background:var(--baz-drawer-bg,#0b1c2c)!important;backdrop-filter:none!important}" +
+    ".drawer-body{overflow-y:auto;-webkit-overflow-scrolling:touch}";
+  Object.keys(VARS).forEach(function (k) {
+    var v = VARS[k];
+    css += 'html[data-theme="' + k + '"]{--bg:' + v[0] + ';--surface:' + v[1] + ';--card:' + v[1] +
+      ';--text:' + v[2] + ';--fg:' + v[2] + ';--accent:' + v[3] + ';--baz-drawer-bg:' + v[1] + '}' +
+      'html[data-theme="' + k + '"] body{background:' + v[0] + ';color:' + v[2] + '}';
+  });
+  css += 'html[data-theme="papye-ansyen"] #settings-drawer,html[data-theme="light"] #settings-drawer,' +
+    'html[data-theme="lavann-kle"] #settings-drawer{--baz-drawer-bg:#fff8ee}';
+  var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+  function tweaks() {
+    var host = document.getElementById("baz-theme-previews");
+    if (!host || document.getElementById("baz190-tweaks")) return;
+    var box = document.createElement("div"); box.id = "baz190-tweaks";
+    box.innerHTML =
+      "<label>Koulè aksan <input type='color' id='baz190-accent' value='#f59e0b'></label>" +
+      "<label>Animasyon <select id='baz190-anim'><option value='full'>Konplè</option><option value='reduced'>Dousman</option><option value='off'>Fèmen</option></select></label>" +
+      "<label>Otomatik <select id='baz190-auto'><option value='off'>Fèmen</option><option value='system'>Swiv aparèy la</option><option value='time'>Swiv lè a</option><option value='festive'>Fèt Ayiti</option></select></label>" +
+      "<div id='baz190-preview' style='border:1px solid rgba(127,127,127,.4);border-radius:14px;padding:10px;margin:8px 0'>" +
+      "<strong>BAZ</strong> Bonjou, kijan m ka ede w?<br><small>Apèsi tèm aktyèl la</small></div>" +
+      "<button type='button' id='baz190-theme-reset'>Remete defo</button> " +
+      "<button type='button' id='baz190-theme-export'>Ekspòte tèm</button> " +
+      "<button type='button' id='baz190-theme-import'>Enpòte tèm</button>" +
+      "<p><small>Tèm ou sove otomatikman — fèmen epi relouvri, l ap rete.</small></p>";
+    host.parentNode.appendChild(box);
+    var accent = document.getElementById("baz190-accent");
+    try { accent.value = localStorage.getItem("baz_accent") || accent.value; } catch (_) {}
+    var applyAccent = function () {
+      document.documentElement.style.setProperty("--accent", accent.value);
+      try { localStorage.setItem("baz_accent", accent.value); } catch (_) {}
+    };
+    accent.addEventListener("input", applyAccent); applyAccent();
+    var anim = document.getElementById("baz190-anim");
+    try { anim.value = localStorage.getItem("baz_anim") || "full"; } catch (_) {}
+    anim.addEventListener("change", function () {
+      document.documentElement.dataset.anim = anim.value;
+      try { localStorage.setItem("baz_anim", anim.value); } catch (_) {}
+    });
+    document.documentElement.dataset.anim = anim.value;
+    var auto = document.getElementById("baz190-auto");
+    try { auto.value = localStorage.getItem("baz_theme_auto") || "off"; } catch (_) {}
+    auto.addEventListener("change", function () {
+      try { localStorage.setItem("baz_theme_auto", auto.value); } catch (_) {}
+      if (auto.value === "system" && window.__bazApplyTheme)
+        window.__bazApplyTheme(matchMedia("(prefers-color-scheme: light)").matches ? "light" : "navy");
+      if (auto.value === "time" && window.__bazApplyTheme) {
+        var h = new Date().getHours();
+        window.__bazApplyTheme(h >= 7 && h < 19 ? "light" : "ve-lannwit");
+      }
+    });
+    document.getElementById("baz190-theme-reset").addEventListener("click", function () {
+      if (window.__bazApplyTheme) window.__bazApplyTheme("navy");
+    });
+    document.getElementById("baz190-theme-export").addEventListener("click", function () {
+      var data = JSON.stringify({ theme: document.documentElement.getAttribute("data-theme"),
+        accent: accent.value, anim: anim.value });
+      if (navigator.clipboard) navigator.clipboard.writeText(data);
+      window.prompt("Kopye tèm ou a:", data);
+    });
+    document.getElementById("baz190-theme-import").addEventListener("click", function () {
+      var raw = window.prompt("Kole tèm ou te ekspòte a:");
+      try {
+        var d = JSON.parse(raw || "{}");
+        if (d.theme && window.__bazApplyTheme) window.__bazApplyTheme(d.theme);
+        if (d.accent) { accent.value = d.accent; applyAccent(); }
+      } catch (_) {}
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tweaks); else tweaks();
 })();
 

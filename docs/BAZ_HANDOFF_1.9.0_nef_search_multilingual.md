@@ -14,3 +14,8 @@ Full Java compile, Java vectors, node, python, corpus, aapt2, syntax, diff audit
 ## Antigravity
 Build permanent-signed 1.9.0/190 over 1.8.1, verify diag app=1.9.0, home Bagay Nèf, Rechèch tabs visual, upload+send, fr/es/en/pt read-original, mute/pause, upload APK, bump /app-version 1.9.0.
 Fred acceptance: open app clean home + Bagay Nèf brief, chat uncluttered, search visual separate, foreign paragraph read native, upload+send analyzes, mute instant.
+
+## Theme save bug + more designs (MD __8__)
+Root cause: collectSettingsFromUI forced theme to light/navy on Aplike & Sove, wiping Vè Lannwit. Fixed single-source baz_theme + Android SharedPreferences backup (NativeBridge set/getThemePref), old-key migration, dropdown/cards sync.
+New themes: Ayiti Ble-Wouj, Solèy Leve, Lanmè Karayib, Kafe Kreyòl, Bwa Kayiman, Kanaval, Papye Ansyen, Nwa Pi OLED (13 total). Tweaks: accent picker, animation level, auto system/time/festive, live mini preview, reset, export/import. Paramèt drawer opaque solid, clean scroll.
+Acceptance: pick Vè Lannwit, Aplike & Sove, close, restart — still Vè Lannwit.

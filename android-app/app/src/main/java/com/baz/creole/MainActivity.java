@@ -703,6 +703,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             getSharedPreferences("baz_mic", Context.MODE_PRIVATE).edit().putBoolean("side_button", e).apply();
             Log.i("BAZ_MIC", "sidebutton enabled=" + e + " trigger=paramet");
         }
+        @JavascriptInterface public void setThemePref(String theme) {
+            if (theme == null) return;
+            getSharedPreferences("baz_ui", Context.MODE_PRIVATE).edit().putString("baz_theme", theme).apply();
+        }
+        @JavascriptInterface public String getThemePref() {
+            String v = getSharedPreferences("baz_ui", Context.MODE_PRIVATE).getString("baz_theme", "");
+            return v != null ? v : "";
+        }
         @JavascriptInterface public void notifyTtsFinished() {
             wakeCooldownUntil = System.currentTimeMillis() + 2000; // ignore own voice echo
         }
