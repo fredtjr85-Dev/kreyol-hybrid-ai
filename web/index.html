@@ -16,7 +16,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.5.8" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.5.9" />
 </head>
 <body>
   <div class="app-shell">
@@ -380,74 +380,132 @@
         </div>
       </section>
 
-      <!-- TAB 2: EMBED & INTEGRATE -->
+      <!-- TAB 3: EMBED & INTEGRATE (PERSISTENT, CHATGPT-STYLE) -->
       <section id="view-embed" class="drawer-panel" role="tabpanel" aria-labelledby="tab-embed" hidden>
-        <div class="group">
-          <h3 class="group-title">Konfigire BAZ Pou Sit Ou</h3>
+        <div class="group settings-card">
+          <h3 class="group-title">Koneksyon &amp; Lang</h3>
           <div class="field">
             <label for="emb-api-url">API Endpoint URL</label>
             <input id="emb-api-url" type="url" value="https://kreyol-hybrid-ai.fjtrealestate.workers.dev" />
           </div>
-          <div class="field">
-            <label for="emb-position">Mod Afichaj</label>
-            <select id="emb-position">
-              <option value="inline" selected>Inline</option>
-              <option value="bottom-right">Floating (Anba Adwat)</option>
-              <option value="bottom-left">Floating (Anba Agòch)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="emb-theme">Tèm</label>
-            <select id="emb-theme">
-              <option value="dark" selected>Navy (#071826)</option>
-              <option value="light">Off-White (#FFF8EE)</option>
-              <option value="auto">Auto</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="emb-mode">Mòd Routaj</label>
-            <select id="emb-mode">
-              <option value="cloud_first" selected>cloud_first</option>
-              <option value="local_first">local_first</option>
-              <option value="local_only">local_only</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="emb-title">Tit</label>
-            <input id="emb-title" type="text" value="BAZ" />
-          </div>
-          <div class="field">
-            <label for="emb-launcher">Tèks Bouton</label>
-            <input id="emb-launcher" type="text" value="Hey Baz" />
-          </div>
-          <div class="field">
-            <label>Koulè BAZ</label>
-            <div class="swatch-row" id="accent-swatches">
-              <button type="button" class="swatch" data-color="#0B4F6C" aria-pressed="true" style="background:#0B4F6C;" title="Deep Ocean"></button>
-              <button type="button" class="swatch" data-color="#071826" aria-pressed="false" style="background:#071826;" title="Navy"></button>
-              <button type="button" class="swatch" data-color="#1B7A43" aria-pressed="false" style="background:#1B7A43;" title="Palm Green"></button>
-              <button type="button" class="swatch" data-color="#F59E0B" aria-pressed="false" style="background:#F59E0B;" title="Mango"></button>
-              <button type="button" class="swatch" data-color="#D21034" aria-pressed="false" style="background:#D21034;" title="Haiti Red"></button>
+          <div class="settings-row-2">
+            <div class="field">
+              <label for="emb-mode">Mòd Routaj</label>
+              <select id="emb-mode">
+                <option value="cloud_first" selected>cloud_first (Rekòmande)</option>
+                <option value="local_first">local_first</option>
+                <option value="local_only">local_only</option>
+              </select>
             </div>
-          </div>
-          <div class="toggle-row">
-            <span>Aktive Vwa</span>
-            <input id="emb-voice" type="checkbox" checked />
-          </div>
-          <div class="toggle-row">
-            <span>Autoplay Vwa</span>
-            <input id="emb-autoplay" type="checkbox" />
+            <div class="field">
+              <label for="emb-lang">Lang Defo</label>
+              <select id="emb-lang">
+                <option value="ht" selected>🇭🇹 Kreyòl Ayisyen</option>
+                <option value="en">🇺🇸 English</option>
+                <option value="fr">🇫🇷 Français</option>
+                <option value="es">🇪🇸 Español</option>
+                <option value="pt-BR">🇧🇷 Português</option>
+                <option value="auto">🌐 Auto</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div class="group">
+        <div class="group settings-card">
+          <h3 class="group-title">Aparans &amp; Mak</h3>
+          <div class="settings-row-2">
+            <div class="field">
+              <label for="emb-position">Mod Afichaj</label>
+              <select id="emb-position">
+                <option value="inline" selected>Inline</option>
+                <option value="bottom-right">Floating (Adwat)</option>
+                <option value="bottom-left">Floating (Agòch)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="emb-theme">Tèm</label>
+              <select id="emb-theme">
+                <option value="dark" selected>Navy (#071826)</option>
+                <option value="light">Off-White (#FFF8EE)</option>
+                <option value="auto">Auto (Sistèm)</option>
+              </select>
+            </div>
+          </div>
+          <div class="settings-row-2">
+            <div class="field">
+              <label for="emb-title">Tit Asistan</label>
+              <input id="emb-title" type="text" value="BAZ" />
+            </div>
+            <div class="field">
+              <label for="emb-launcher">Tèks Bouton</label>
+              <input id="emb-launcher" type="text" value="Hey Baz" />
+            </div>
+          </div>
+          <div class="field">
+            <div class="range-header">
+              <label>Koulè BAZ</label>
+              <span id="emb-accent-hex" class="range-value">#0B4F6C</span>
+            </div>
+            <div class="swatch-row" id="accent-swatches">
+              <button type="button" class="swatch" data-color="#0B4F6C" aria-pressed="true" style="background:#0B4F6C;" title="Deep Ocean"></button>
+              <button type="button" class="swatch swatch-dark" data-color="#071826" aria-pressed="false" style="background:#071826;" title="Navy"></button>
+              <button type="button" class="swatch" data-color="#1B7A43" aria-pressed="false" style="background:#1B7A43;" title="Palm Green"></button>
+              <button type="button" class="swatch" data-color="#F59E0B" aria-pressed="false" style="background:#F59E0B;" title="Mango"></button>
+              <button type="button" class="swatch" data-color="#D21034" aria-pressed="false" style="background:#D21034;" title="Haiti Red"></button>
+              <button type="button" class="swatch" data-color="#6366F1" aria-pressed="false" style="background:#6366F1;" title="Indigo"></button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="emb-radius">Estil Kwen</label>
+            <select id="emb-radius">
+              <option value="rounded" selected>Awondi (Modèn)</option>
+              <option value="pill">Pilil (Pi dous)</option>
+              <option value="sharp">Kare (Klasik)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="group settings-card">
+          <h3 class="group-title">Konpòtman &amp; Fonksyon (tankou ChatGPT)</h3>
+          <div class="field">
+            <label for="emb-greeting">Mesaj Akèy</label>
+            <input id="emb-greeting" type="text" value="Sak pase! Kijan m ka ede w jodi a?" />
+          </div>
+          <div class="field">
+            <label for="emb-placeholder">Placeholder nan bwat tèks la</label>
+            <input id="emb-placeholder" type="text" value="Ekri yon mesaj an Kreyòl..." />
+          </div>
+          <div class="toggle-row">
+            <span class="toggle-label"><strong>Aktive Vwa</strong><small>Reponn ak vwa natirèl</small></span>
+            <input id="emb-voice" class="switch-input" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <span class="toggle-label"><strong>Autoplay Vwa</strong><small>Li repons yo otomatikman</small></span>
+            <input id="emb-autoplay" class="switch-input" type="checkbox" />
+          </div>
+          <div class="toggle-row">
+            <span class="toggle-label"><strong>Sijesyon Rapid</strong><small>Montre bouton repons entèlijan</small></span>
+            <input id="emb-suggestions" class="switch-input" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <span class="toggle-label"><strong>Memwa Konvèsasyon</strong><small>Sonje kontèks ak preferans itilizatè a</small></span>
+            <input id="emb-memory" class="switch-input" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <span class="toggle-label"><strong>Montre Mak BAZ</strong><small>Afiche “Powered by BAZ” anba</small></span>
+            <input id="emb-branding" class="switch-input" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="group settings-card">
           <div class="snippet-header">
-            <span id="stage-mode-badge" class="group-title" style="margin:0;">Apèsi</span>
+            <span id="stage-mode-badge" class="group-title" style="margin:0;">Apèsi An Dirèk</span>
+            <button id="emb-reset-btn" class="btn btn-sm" type="button" title="Retounen nan valè defo yo">↺ Reyinisyalize</button>
           </div>
           <div id="embed-preview-mount" class="inline-preview-mount"></div>
         </div>
 
-        <div class="group">
+        <div class="group settings-card">
           <div class="snippet-header">
             <div class="subtabs" role="tablist" style="margin:0;">
               <button class="subtab snippet-tab" data-snippet="webcomponent" aria-selected="true" type="button">HTML</button>
@@ -458,6 +516,9 @@
             <button id="copy-snippet-btn" class="btn btn-primary" type="button">Kopye</button>
           </div>
           <pre id="embed-code-box" class="code-box"></pre>
+          <div class="snippet-actions">
+            <button id="emb-download-html-btn" class="btn" type="button">⬇ Telechaje demo.html</button>
+          </div>
           <div id="embed-event-log" class="event-log">Prè.</div>
         </div>
       </section>
@@ -471,6 +532,6 @@
   <script src="/sdk/kreyol-widget.js?v=1.5.0" defer></script>
   <script src="/sdk/fatiman-onnx.js?v=1.5.8" defer></script>
   <script src="/sdk/export-connectors.js?v=1.5.7" defer></script>
-  <script src="/studio/assets/app.js?v=1.5.11" defer></script>
+  <script src="/studio/assets/app.js?v=1.5.12" defer></script>
 </body>
 </html>

@@ -170,7 +170,7 @@
     if (viewConnectors) viewConnectors.hidden = !isConn;
     viewEmbed.hidden = !isEmbed;
     const saveBarEl = $("settings-save-bar");
-    if (saveBarEl) saveBarEl.hidden = !isStudio;
+    if (saveBarEl) saveBarEl.hidden = !(isStudio || isEmbed);
     if (isEmbed) {
       renderEmbedPreview();
       renderEmbedCode();
@@ -1887,10 +1887,20 @@
   const embPosition = $("emb-position");
   const embTheme = $("emb-theme");
   const embMode = $("emb-mode");
+  const embLang = $("emb-lang");
+  const embRadius = $("emb-radius");
   const embTitle = $("emb-title");
   const embLauncher = $("emb-launcher");
+  const embGreeting = $("emb-greeting");
+  const embPlaceholder = $("emb-placeholder");
   const embVoice = $("emb-voice");
   const embAutoplay = $("emb-autoplay");
+  const embSuggestions = $("emb-suggestions");
+  const embMemory = $("emb-memory");
+  const embBranding = $("emb-branding");
+  const embAccentHex = $("emb-accent-hex");
+  const embResetBtn = $("emb-reset-btn");
+  const embDownloadHtmlBtn = $("emb-download-html-btn");
   const embedPreviewMount = $("embed-preview-mount");
   const embedCodeBox = $("embed-code-box");
   const embedEventLog = $("embed-event-log");
@@ -1903,14 +1913,22 @@
   }
 
   function syncEmbedStateFromInputs() {
-    state.embed.apiUrl = (embApiUrl.value || DEFAULT_ORIGIN).trim().replace(/\/+$/, "");
-    state.embed.position = embPosition.value;
-    state.embed.theme = embTheme.value;
-    state.embed.mode = embMode.value;
-    state.embed.title = embTitle.value || "Asistan Kreyòl";
-    state.embed.launcherLabel = embLauncher.value || "Pale Kreyòl";
-    state.embed.voice = embVoice.checked;
-    state.embed.autoplay = embAutoplay.checked;
+    state.embed.apiUrl = (embApiUrl?.value || DEFAULT_ORIGIN).trim().replace(/\/+$/, "");
+    state.embed.position = embPosition?.value || "inline";
+    state.embed.theme = embTheme?.value || "dark";
+    state.embed.mode = embMode?.value || "cloud_first";
+    state.embed.lang = embLang?.value || "ht";
+    state.embed.radius = embRadius?.value || "rounded";
+    state.embed.title = embTitle?.value || "BAZ";
+    state.embed.launcherLabel = embLauncher?.value || "Hey Baz";
+    state.embed.greeting = embGreeting?.value || "Sak pase! Kijan m ka ede w jodi a?";
+    state.embed.placeholder = embPlaceholder?.value || "Ekri yon mesaj an Kreyòl...";
+    state.embed.voice = embVoice ? Boolean(embVoice.checked) : true;
+    state.embed.autoplay = embAutoplay ? Boolean(embAutoplay.checked) : false;
+    state.embed.suggestions = embSuggestions ? Boolean(embSuggestions.checked) : true;
+    state.embed.memory = embMemory ? Boolean(embMemory.checked) : true;
+    state.embed.branding = embBranding ? Boolean(embBranding.checked) : true;
+    if (embAccentHex) embAccentHex.textContent = state.embed.accent || "#0B4F6C";
     renderEmbedPreview();
     renderEmbedCode();
   }
@@ -2485,6 +2503,25 @@ console.log(data.backend, data.response, data.audio_url);`;
   const saveSettingsBtn = $("save-settings-btn");
   const settingsSaveStatus = $("settings-save-status");
 
+  const DEFAULT_EMBED_SETTINGS = {
+    apiUrl: DEFAULT_ORIGIN,
+    position: "inline",
+    theme: "dark",
+    mode: "cloud_first",
+    lang: "ht",
+    radius: "rounded",
+    title: "BAZ",
+    launcherLabel: "Hey Baz",
+    accent: "#0B4F6C",
+    greeting: "Sak pase! Kijan m ka ede w jodi a?",
+    placeholder: "Ekri yon mesaj an Kreyòl...",
+    voice: true,
+    autoplay: false,
+    suggestions: true,
+    memory: true,
+    branding: true,
+  };
+
   function readSavedSettings() {
     let stored = {};
     try {
@@ -2494,6 +2531,8 @@ console.log(data.backend, data.response, data.audio_url);`;
     const safeGet = (k, d) => {
       try { const v = localStorage.getItem(k); return v !== null ? v : d; } catch (_) { return d; }
     };
+    const storedEmbed = (stored.embed && typeof stored.embed === "object") ? stored.embed : {};
+    const apiUrl = (typeof stored.apiUrl === "string" && stored.apiUrl.trim()) ? stored.apiUrl.trim().replace(/\/+$/, "") : DEFAULT_ORIGIN;
     return {
       language: stored.language || safeGet(LANGUAGE_KEY, "ht"),
       wakeWord: typeof stored.wakeWord === "boolean" ? stored.wakeWord : safeGet(WAKE_WORD_KEY, "false") === "true",
@@ -2506,9 +2545,14 @@ console.log(data.backend, data.response, data.audio_url);`;
       fatimanUrl: typeof stored.fatimanUrl === "string" ? stored.fatimanUrl : String(safeGet(FATIMAN_URL_KEY, "")).trim().replace(/\/+$/, ""),
       theme: stored.theme === "light" || stored.theme === "navy" ? stored.theme : (safeGet("baz_theme", "navy") === "light" ? "light" : "navy"),
       fontSize: stored.fontSize || safeGet(FONT_SIZE_KEY, "md"),
-      apiUrl: (typeof stored.apiUrl === "string" && stored.apiUrl.trim()) ? stored.apiUrl.trim().replace(/\/+$/, "") : DEFAULT_ORIGIN,
+      apiUrl,
       mode: stored.mode === "local_only" ? "local_only" : "cloud_first",
       demoFallback: typeof stored.demoFallback === "boolean" ? stored.demoFallback : true,
+      embed: {
+        ...DEFAULT_EMBED_SETTINGS,
+        apiUrl: (typeof storedEmbed.apiUrl === "string" && storedEmbed.apiUrl.trim()) ? storedEmbed.apiUrl.trim().replace(/\/+$/, "") : apiUrl,
+        ...storedEmbed,
+      },
     };
   }
 
@@ -2519,6 +2563,32 @@ console.log(data.backend, data.response, data.audio_url);`;
       settingsSaveStatus.dataset.saved = "false";
     }
     if (saveSettingsBtn) saveSettingsBtn.textContent = "Aplike & Sove *";
+  }
+
+  function applyEmbedSettingsToUI(emb) {
+    if (!emb) return;
+    const e = { ...DEFAULT_EMBED_SETTINGS, ...emb };
+    if (embApiUrl) embApiUrl.value = e.apiUrl || DEFAULT_ORIGIN;
+    if (embPosition) embPosition.value = e.position || "inline";
+    if (embTheme) embTheme.value = e.theme || "dark";
+    if (embMode) embMode.value = e.mode || "cloud_first";
+    if (embLang) embLang.value = e.lang || "ht";
+    if (embRadius) embRadius.value = e.radius || "rounded";
+    if (embTitle) embTitle.value = e.title || "BAZ";
+    if (embLauncher) embLauncher.value = e.launcherLabel || "Hey Baz";
+    if (embGreeting) embGreeting.value = e.greeting || DEFAULT_EMBED_SETTINGS.greeting;
+    if (embPlaceholder) embPlaceholder.value = e.placeholder || DEFAULT_EMBED_SETTINGS.placeholder;
+    if (embVoice) embVoice.checked = Boolean(e.voice);
+    if (embAutoplay) embAutoplay.checked = Boolean(e.autoplay);
+    if (embSuggestions) embSuggestions.checked = e.suggestions !== false;
+    if (embMemory) embMemory.checked = e.memory !== false;
+    if (embBranding) embBranding.checked = e.branding !== false;
+    if (embAccentHex) embAccentHex.textContent = e.accent || "#0B4F6C";
+    document.querySelectorAll("#accent-swatches .swatch").forEach((sw) => {
+      const active = (sw.dataset.color || "").toLowerCase() === String(e.accent || "#0B4F6C").toLowerCase();
+      sw.setAttribute("aria-pressed", String(active));
+    });
+    state.embed = { ...state.embed, ...e };
   }
 
   function applySettingsToUI(s) {
@@ -2543,10 +2613,10 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
     applyBazTheme(s.theme);
     if (apiUrlInput) apiUrlInput.value = s.apiUrl;
-    if (embApiUrl) embApiUrl.value = s.apiUrl;
     state.apiUrl = s.apiUrl;
     if (modeSelect) modeSelect.value = s.mode;
     if (demoFallbackToggle) demoFallbackToggle.checked = s.demoFallback;
+    applyEmbedSettingsToUI(s.embed || DEFAULT_EMBED_SETTINGS);
     if (window.AndroidTTS) {
       try { if (typeof window.AndroidTTS.setLanguageTag === "function") window.AndroidTTS.setLanguageTag(s.language); } catch (_) {}
       try { if (typeof window.AndroidTTS.setSpeechRate === "function") window.AndroidTTS.setSpeechRate(s.speechRate); } catch (_) {}
@@ -2558,6 +2628,8 @@ console.log(data.backend, data.response, data.audio_url);`;
     const prev = readSavedSettings();
     const cleanApi = (apiUrlInput && apiUrlInput.value.trim().replace(/\/+$/, "")) || DEFAULT_ORIGIN;
     const cleanFatiman = fatimanUrlInput ? fatimanUrlInput.value.trim().replace(/\/+$/, "") : prev.fatimanUrl;
+    const activeSwatch = document.querySelector('#accent-swatches .swatch[aria-pressed="true"]');
+    const embedAccent = (activeSwatch && activeSwatch.dataset.color) || state.embed.accent || "#0B4F6C";
     return {
       language: (languageSelect && languageSelect.value) || prev.language,
       wakeWord: wakeWordToggle ? Boolean(wakeWordToggle.checked) : prev.wakeWord,
@@ -2573,6 +2645,24 @@ console.log(data.backend, data.response, data.audio_url);`;
       apiUrl: cleanApi,
       mode: (modeSelect && modeSelect.value === "local_only") ? "local_only" : "cloud_first",
       demoFallback: demoFallbackToggle ? Boolean(demoFallbackToggle.checked) : prev.demoFallback,
+      embed: {
+        apiUrl: (embApiUrl && embApiUrl.value.trim().replace(/\/+$/, "")) || cleanApi,
+        position: (embPosition && embPosition.value) || "inline",
+        theme: (embTheme && embTheme.value) || "dark",
+        mode: (embMode && embMode.value) || "cloud_first",
+        lang: (embLang && embLang.value) || "ht",
+        radius: (embRadius && embRadius.value) || "rounded",
+        title: (embTitle && embTitle.value.trim()) || "BAZ",
+        launcherLabel: (embLauncher && embLauncher.value.trim()) || "Hey Baz",
+        accent: embedAccent,
+        greeting: (embGreeting && embGreeting.value.trim()) || DEFAULT_EMBED_SETTINGS.greeting,
+        placeholder: (embPlaceholder && embPlaceholder.value.trim()) || DEFAULT_EMBED_SETTINGS.placeholder,
+        voice: embVoice ? Boolean(embVoice.checked) : true,
+        autoplay: embAutoplay ? Boolean(embAutoplay.checked) : false,
+        suggestions: embSuggestions ? Boolean(embSuggestions.checked) : true,
+        memory: embMemory ? Boolean(embMemory.checked) : true,
+        branding: embBranding ? Boolean(embBranding.checked) : true,
+      },
     };
   }
 
@@ -2596,6 +2686,10 @@ console.log(data.backend, data.response, data.audio_url);`;
       setWakeWordEnabled(s.wakeWord);
     }
     updateRoutePreview();
+    if (viewEmbed && !viewEmbed.hidden) {
+      renderEmbedPreview();
+      renderEmbedCode();
+    }
     if (apiChanged) pingServer();
     if (settingsSaveStatus) {
       settingsSaveStatus.textContent = "Paramèt yo sove pou toutan ✓";
@@ -2617,6 +2711,9 @@ console.log(data.backend, data.response, data.audio_url);`;
     fatimanVoiceSelect, personalitySelect, speechRateRange, speechPitchRange,
     fatimanUrlInput, uiThemeSelect, fontSizeSelect, apiUrlInput,
     modeSelect, demoFallbackToggle,
+    embApiUrl, embPosition, embTheme, embMode, embLang, embRadius,
+    embTitle, embLauncher, embGreeting, embPlaceholder,
+    embVoice, embAutoplay, embSuggestions, embMemory, embBranding,
   ].forEach((el) => {
     if (!el) return;
     el.addEventListener("change", markSettingsDirty);
@@ -2624,6 +2721,33 @@ console.log(data.backend, data.response, data.audio_url);`;
       el.addEventListener("input", markSettingsDirty);
     }
   });
+  document.querySelectorAll("#accent-swatches .swatch").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      if (embAccentHex && sw.dataset.color) embAccentHex.textContent = sw.dataset.color;
+      markSettingsDirty();
+    });
+  });
+  if (embResetBtn) {
+    embResetBtn.addEventListener("click", () => {
+      applyEmbedSettingsToUI(DEFAULT_EMBED_SETTINGS);
+      saveAndApplySettings();
+      logEmbedEvent("reset", { ok: true });
+    });
+  }
+  if (embDownloadHtmlBtn) {
+    embDownloadHtmlBtn.addEventListener("click", () => {
+      const code = embedCodeBox ? embedCodeBox.textContent : "";
+      const html = `<!doctype html>\n<html lang="ht">\n<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>BAZ Demo</title></head>\n<body style="margin:0;padding:24px;font-family:system-ui,sans-serif;background:#071826;color:#fff;">\n${code}\n</body>\n</html>\n`;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "baz-demo.html";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      logEmbedEvent("download", { file: "baz-demo.html" });
+    });
+  }
   if (saveSettingsBtn) {
     saveSettingsBtn.addEventListener("click", saveAndApplySettings);
   }
