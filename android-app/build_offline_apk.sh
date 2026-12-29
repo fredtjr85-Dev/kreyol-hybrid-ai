@@ -18,8 +18,8 @@ ORT_VERSION="1.20.0"
 ORT_CACHE="$DIR/.ort-cache"
 ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
 ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
-VERSION_CODE=164
-VERSION_NAME="1.6.4-offline"
+VERSION_CODE=165
+VERSION_NAME="1.6.5-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
@@ -37,7 +37,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v1.6.4-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v1.6.5-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -59,7 +59,7 @@ find "$ASSETS_TMP" -name "*.wasm" -delete
 echo "==> 1b/8 Staging bundled offline web UI into assets/web (Phase 2.1 D)..."
 # Exact staging list (Antigravity): keep in sync with MainActivity offline map.
 WEB_ASSETS=(
-  "index.html" "embed.html" "app.js" "styles.css"
+  "index.html" "embed.html" "app.js" "styles.css" "kreyol_calendar.json"
   "sdk/fatiman-onnx.js" "sdk/kreyol-widget.js" "sdk/export-connectors.js"
   "brand/brand-tokens.json"
   "brand/app-icon/baz_app_icon_navy.png" "brand/app-icon/baz_app_icon_light.png"

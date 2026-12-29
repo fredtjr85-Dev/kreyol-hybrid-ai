@@ -2492,6 +2492,31 @@ export default {
     }
 
 
+
+    if (pathname === "/api/discovery" && (request.method === "POST" || request.method === "GET")) {
+      let body = {}; try { body = await request.json(); } catch {}
+      const interests = Array.isArray(body.interests) ? body.interests.slice(0, 6).map(String) : ["Ayiti", "dyaspora"];
+      const queries = ["Ki nouvèl jodi a Ayiti?", ...interests.slice(0, 2).map(i => `nouvèl ${i}`)];
+      const seen = new Set(); const cards = [];
+      for (const q of queries) {
+        try {
+          const sources = await gatherConnectedSources(q, "news");
+          for (const s of sources || []) {
+            const url = String(s.url || ""); if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+            seen.add(url);
+            cards.push({ title: String(s.title || url).slice(0, 180),
+              summary: String(s.summary || s.snippet || "").slice(0, 280),
+              source: String(s.source || ""), published_at: s.published_at || s.date || "",
+              url, reason: q.includes("Ayiti") ? "Nouvèl Ayiti jodi a" : `Paske w enterese nan ${q.replace("nouvèl ","")}` });
+            if (cards.length >= 8) break;
+          }
+        } catch (e) { /* fallback chain: next query, never fake cards */ }
+        if (cards.length >= 8) break;
+      }
+      return json({ cards, interests, generated_at: new Date().toISOString(),
+        note: cards.length ? "Sous reyèl, dat sou chak kat." : "M pa jwenn sous serye kounye a." });
+    }
+
     if (pathname === "/api/research" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const query = String(body.query || body.message || "").trim();

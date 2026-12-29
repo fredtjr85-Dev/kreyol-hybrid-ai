@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.4";
-  const APP_VERSION_CODE = 164;
+  const APP_VERSION = "1.6.5";
+  const APP_VERSION_CODE = 165;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1451,7 +1451,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.4";
+  const CURRENT_APP_VERSION = "1.6.5";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1646,7 +1646,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.4`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.5`;
             done(false);
           }
         };
@@ -2052,9 +2052,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.4.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.5.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.4`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.5`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2063,7 +2063,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.4`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.5`;
         }
       }
       if (!st.supported) {
@@ -3800,4 +3800,270 @@ console.log(data.backend, data.response, data.audio_url);`;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="n"){e.preventDefault();const b=document.getElementById("clear-chat-btn");if(b)b.click();}
     });
   })();
+})();
+
+/* BAZ 1.6.5 — fluid adaptive, festive calendar, discovery, humor/games/
+   homework, plugins registry, translation clarification, expressive
+   voice/SFX. Zero-cost, offline-capable, no core/mic/TTS breakage:
+   every feature is additive and plugin-gated. */
+(function baz165(){
+  "use strict";
+  const LS={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(_){return d;}},
+            set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}};
+  const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const safeUrl=u=>/^https?:\/\//i.test(String(u||""))?String(u):"";
+
+  /* ---------- Plugins registry (official first, sandboxed by design) ---------- */
+  const PLUGINS=[
+    {id:"nouvel",name:"Nouvèl",desc:"Nouvèl Ayiti/dyaspora/monn ak sous",perms:["search","cards"]},
+    {id:"meteo",name:"Meteo",desc:"Meteyo lokal",perms:["search","cards"]},
+    {id:"mizik",name:"Mizik",desc:"Mizik/videyo (lyen ofisyèl)",perms:["search","cards"]},
+    {id:"bib",name:"Bib",desc:"Vèsè ak lekti",perms:["search","tts"]},
+    {id:"tradiksyon",name:"Tradiksyon",desc:"Tradiksyon + klarifikasyon",perms:["tts","cards"]},
+    {id:"devwa",name:"Devwa",desc:"Èd devwa etap pa etap",perms:["cards","storage"]},
+    {id:"jwet",name:"Jwèt",desc:"Blag, devinèt, quiz, konte",perms:["tts","storage"]},
+    {id:"biznis",name:"Biznis/Imobilye",desc:"Ide biznis ak imobilye",perms:["search","cards"]}];
+  const pluginState=LS.get("baz_plugins_v1",{});
+  const pluginOn=id=>pluginState[id]!==false;
+  window.__bazPlugins={list:()=>PLUGINS.map(p=>({...p,enabled:pluginOn(p.id)})),
+    set:(id,on)=>{pluginState[id]=!!on;LS.set("baz_plugins_v1",pluginState);renderDiscovery();}};
+
+  /* ---------- Festive calendar (embedded fallback = kreyol_calendar.json) ---------- */
+  const CALENDAR={version:"1.0.0",entries:[
+    {m:1,d:1,name:"Endepandans + Soup Joumou",tone:"celebration",greeting:"Bòn fèt Endepandans! Soup joumou pare?",accent:"#d21034",card:"1 janvye 1804 — Ayiti vin premye repiblik nwa endepandan. Soup joumou se senbòl libète nou."},
+    {m:1,d:2,name:"Jou Zansèt",tone:"solemn",greeting:"Jodi a se Jou Zansèt — nou sonje yo ak respè.",accent:"#00209f",card:"2 janvye: nou onore zansèt ki te batay pou libète a."},
+    {m:2,d:0,range:"kanaval",name:"Kanaval",tone:"celebration",greeting:"Se sezon Kanaval — mizik ak koulè!",accent:"#f59e0b",card:"Kanaval: defile, mizik, kostim. Fete ak respè."},
+    {m:5,d:1,name:"Fèt Travay/Agrikilti",tone:"celebration",greeting:"Bòn fèt Travay! Respè pou tout travayè.",accent:"#16a34a",card:"1 me: travay ak agrikilti, fondasyon peyi a."},
+    {m:5,d:0,range:"heritage",name:"Haitian Heritage Month",tone:"celebration",greeting:"Mwa Eritaj Ayisyen nan dyaspora a!",accent:"#00209f",card:"Me: dyaspora a selebre kilti ayisyen."},
+    {m:5,d:18,name:"Fèt Drapo",tone:"celebration",greeting:"Bòn Fèt Drapo! Ble ak wouj nou fyè.",accent:"#00209f",card:"18 me 1803, Akayè: drapo a fèt. L'union fait la force."},
+    {m:8,d:14,name:"Bwa Kayiman",tone:"solemn",greeting:"14 out — nou sonje Bwa Kayiman ak respè.",accent:"#7c2d12",card:"14 out 1791: seremoni Bwa Kayiman, etensèl revolisyon an."},
+    {m:10,d:17,name:"Desalin — remembrance",tone:"solemn",greeting:"17 oktòb — jou remembrance Desalin, ak respè.",accent:"#374151",card:"17 oktòb 1806: lanmò Jean-Jacques Dessalines. Ton solanèl, pa fèt."},
+    {m:11,d:1,name:"Fèt Gede",tone:"cultural",greeting:"Fèt Gede — kilti nou, ak respè.",accent:"#6d28d9",card:"1-2 novanm: Fèt Gede, tradisyon kiltirèl ak respè pou mò yo."},
+    {m:11,d:2,name:"Fèt Gede",tone:"cultural",greeting:"Fèt Gede — kilti nou, ak respè.",accent:"#6d28d9",card:"1-2 novanm: Fèt Gede."},
+    {m:11,d:18,name:"Batay Vètyè",tone:"celebration",greeting:"Bòn fèt Batay Vètyè!",accent:"#d21034",card:"18 novanm 1803: viktwa Vètyè, dènye batay endepandans lan."},
+    {m:12,d:25,name:"Nwèl",tone:"celebration",greeting:"Jwaye Nwèl! Lapè ak lanmou pou fanmi w.",accent:"#16a34a",card:"25 desanm: Nwèl, fanmi, pataj."},
+    {m:12,d:31,name:"Vèy 31 Desanm",tone:"celebration",greeting:"Dènye jou ane a — soup joumou demen!",accent:"#f59e0b",card:"31 desanm: preparasyon soup joumou ak nouvo ane."}]};
+  let calendar=CALENDAR;
+  fetch("kreyol_calendar.json").then(r=>r.ok?r.json():null).then(j=>{if(j&&j.entries){calendar=j;renderFestive();}}).catch(()=>{});
+  function festiveFor(date){
+    const m=date.getMonth()+1,d=date.getDate();
+    let hit=calendar.entries.find(e=>e.m===m&&e.d===d);
+    if(!hit&&m===2)hit=calendar.entries.find(e=>e.range==="kanaval");
+    if(!hit&&m===5)hit=calendar.entries.find(e=>e.range==="heritage");
+    return hit||null;
+  }
+  window.__bazFestive=festiveFor;
+  function renderFestive(){
+    const old=document.getElementById("baz-festive-banner"); if(old)old.remove();
+    if(LS.get("baz_festive_enabled",true)===false)return;
+    const test=LS.get("baz_festive_test_date","");
+    const date=test?new Date(test+"T12:00:00"):new Date();
+    const f=festiveFor(date); if(!f)return;
+    document.documentElement.style.setProperty("--baz-festive-accent",f.accent||"#f59e0b");
+    const b=document.createElement("div");b.id="baz-festive-banner";b.className="baz-festive tone-"+f.tone;
+    b.innerHTML="<strong>"+esc(f.name)+"</strong><span>"+esc(f.greeting)+"</span><small>"+esc(f.card)+"</small>";
+    const main=document.getElementById("chat-main")||document.body;
+    main.insertBefore(b,main.firstChild);
+    const greet=document.getElementById("baz-empty-greeting");
+    if(greet&&!test)greet.textContent=f.greeting;
+  }
+
+  /* ---------- Fluid adaptive content type ---------- */
+  function classify(text){
+    const t=String(text||"").toLowerCase();
+    if(/nouvèl|nouvel|news|aktyalite/.test(t))return"news";
+    if(/rechèch pwofon|deep research|atik|sous \[|konpare/.test(t))return"research";
+    if(/meteyo|lapli|tanperati|weather/.test(t))return"weather";
+    if(/tradwi|tradiksyon|translate/.test(t))return"translation";
+    if(/mizik|chante|videyo|youtube|soundcloud/.test(t))return"music";
+    const h=new Date().getHours();
+    if(h<11)return"morning"; if(h>=19)return"evening"; return"chat";
+  }
+  window.__bazClassify=classify;
+  const stream=document.getElementById("chat-stream");
+  if(stream&&window.MutationObserver){
+    let timer=null;
+    new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{
+      const last=stream.lastElementChild;
+      document.body.dataset.bazContent=classify(last?last.textContent:"");
+    },250);}).observe(stream,{childList:true,subtree:false});
+  }
+
+  /* ---------- Humor / games / homework (offline pools) ---------- */
+  const JOKES=[
+    "Poukisa kòk la travèse wout la? Pou l al wè lòt bò a — men li te bliye poukisa nan mitan wout!",
+    "Ki sa yon pwason di lè l wè yon lòt pwason? — Sak pase, frè m, dlo a bon jodi a?",
+    "Pwofesè a mande: kisa ki pi rapid, panse oswa limyè? Elèv la reponn: panse — paske m deja panse repons lan anvan w fin poze kesyon an!",
+    "Dèyè mòn gen mòn — men si w monte mòn lan ak yon bon blag, wout la vin pi kout!"];
+  const RIDDLES=[
+    {q:"M gen dan men m pa mòde. Kisa m ye?",a:"Yon peny!"},
+    {q:"Plis ou retire ladan m, plis m vin gwo. Kisa m ye?",a:"Yon twou!"},
+    {q:"M pale san bouch, m tande san zòrèy. Kisa m ye?",a:"Yon eko!"}];
+  const QUIZ=[
+    {q:"Ki ane Ayiti te pran endepandans li?",opts:["1804","1791","1915"],a:0},
+    {q:"Ki dat Fèt Drapo?",opts:["18 me","1 janvye","18 novanm"],a:0},
+    {q:"Ki soup tradisyonèl 1 janvye?",opts:["Soup joumou","Soup pwa","Bouyon"],a:0}];
+  let jokeIdx=LS.get("baz_joke_idx",0), score=LS.get("baz_game_score",0);
+  window.__bazJoke=()=>{const j=JOKES[jokeIdx%JOKES.length];jokeIdx++;LS.set("baz_joke_idx",jokeIdx);return j;};
+  function card(html){const c=document.createElement("section");c.className="baz165-card";c.innerHTML=html;return c;}
+  function playGame(kind,mount){
+    mount.innerHTML="";
+    if(kind==="blag"){const j=window.__bazJoke();
+      mount.appendChild(card("<h4>Blag</h4><p>"+esc(j)+"</p><div class='baz165-row'><button data-r='bon'>Bon 😄</button><button data-r='pa'>Pa bon</button><button data-r='next'>Yon lòt</button></div>"));
+      mount.querySelectorAll("button").forEach(b=>b.onclick=()=>{if(b.dataset.r==="next")playGame("blag",mount);
+        else{const r=LS.get("baz_joke_ratings",[]);r.push({joke:j,rating:b.dataset.r});LS.set("baz_joke_ratings",r);b.textContent="Mèsi!";}});}
+    else if(kind==="devinet"||kind==="quiz"){
+      const item=kind==="quiz"?QUIZ[Math.floor(Math.random()*QUIZ.length)]:RIDDLES[Math.floor(Math.random()*RIDDLES.length)];
+      const opts=item.opts||[item.a,"M pa konnen"];
+      mount.appendChild(card("<h4>"+(kind==="quiz"?"Quiz Ayiti":"Devinèt")+"</h4><p>"+esc(item.q)+"</p><div class='baz165-row'>"+
+        opts.map((o,i)=>"<button data-i='"+i+"'>"+esc(o)+"</button>").join("")+"</div><p class='baz165-score'>Skò: "+score+"</p>"));
+      mount.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+        const ok=kind==="quiz"?Number(b.dataset.i)===item.a:b.textContent===item.a;
+        if(ok){score+=10;LS.set("baz_game_score",score);b.textContent="Bravo! +10 🎉";playSfx("win");}
+        else{b.textContent="Non — repons lan: "+(item.opts?item.opts[item.a]:item.a);playSfx("lose");}});}
+    else if(kind==="konte"){const a=2+Math.floor(Math.random()*20),b=2+Math.floor(Math.random()*20);
+      mount.appendChild(card("<h4>Konte</h4><p>Konbyen "+a+" + "+b+" ye?</p><div class='baz165-row'><input inputmode='numeric' aria-label='Repons'><button>Verifye</button></div>"));
+      const inp=mount.querySelector("input"),btn=mount.querySelector("button");
+      btn.onclick=()=>{if(Number(inp.value)===a+b){score+=10;LS.set("baz_game_score",score);btn.textContent="Bravo! +10";playSfx("win");}else btn.textContent="Eseye ankò";};}}
+  window.__bazHomework=(topic,level)=>"Ede m ak devwa sa a etap pa etap, pa ban m repons lan sèlman: "+topic+
+    ". Nivo: "+(level||"lekòl")+". Eksplike chak etap an Kreyòl senp, poze m yon kesyon pratik apre chak etap, epi site sous si se rechèch.";
+
+  /* ---------- Translation clarification (never process gibberish) ---------- */
+  function senseCheck(text){
+    const t=String(text||"").trim(); if(t.length<4)return{ok:true};
+    const words=t.split(/\s+/); const letters=t.replace(/[^a-zà-ÿ]/gi,"");
+    const vowels=(letters.match(/[aeiouyàèéò]/gi)||[]).length;
+    const ratio=letters.length?vowels/letters.length:0;
+    const longNoVowel=words.some(w=>w.length>6&&!/[aeiouyàèéò]/i.test(w));
+    if(ratio<0.18||longNoVowel)return{ok:false,reason:"low-sense",
+      prompt:"M pat byen tande, ou te vle di...? Tanpri repete l dousman, oswa ekri l."};
+    return{ok:true};
+  }
+  window.__bazClarifyCheck=senseCheck;
+
+  /* ---------- Expressive voice + SFX (own WebAudio tones, zero-cost) ---------- */
+  const EMOTIONS={kontan:{rate:1.03,pitch:1.06},kalm:{rate:.96,pitch:.98},serye:{rate:.94,pitch:.95},
+    eksite:{rate:1.08,pitch:1.1},konpasyon:{rate:.93,pitch:.97},reflechi:{rate:.95,pitch:1},
+    komik:{rate:1.02,pitch:1.05},solanel:{rate:.9,pitch:.94},nouvel:{rate:1,pitch:1},net:{rate:1,pitch:1}};
+  function detectEmotion(text){
+    const t=String(text||"").toLowerCase();
+    if(/nouvèl|nouvel|news/.test(t))return"nouvel";
+    if(/desalin|remembrance|lanmò|tragedi|matye/.test(t))return"solanel";
+    if(/blag|😄|haha/.test(t))return"komik";
+    if(/bravo|felisitasyon|bòn fèt|jwaye/.test(t))return"kontan";
+    if(/mèsi|padon|kouraj|pa dekouraje/.test(t))return"konpasyon";
+    return LS.get("baz_voice_emotion","net");
+  }
+  window.__bazExpressive=(text)=>{
+    const mode=LS.get("baz_voice_emotion","auto");
+    const emotion=mode==="off"?"net":(mode==="auto"?detectEmotion(text):mode);
+    const intensity=Number(LS.get("baz_voice_intensity",50))/100;
+    const base=EMOTIONS[emotion]||EMOTIONS.net;
+    return{emotion,rate:1+(base.rate-1)*intensity*2,pitch:1+(base.pitch-1)*intensity*2,
+      ttsText:String(text||"").replace(/\.\.\./g,"… ")};
+  };
+  let audioCtx=null;
+  function playSfx(kind){
+    if(LS.get("baz_sfx_enabled",true)===false)return;
+    try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+      const vol=Number(LS.get("baz_sfx_volume",40))/100*0.15;
+      const notes={wake:[660,880],listen:[520],success:[660,880,990],win:[523,659,784],lose:[330,262],notify:[880]}[kind]||[660];
+      notes.forEach((f,i)=>{const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+        o.frequency.value=f;o.type="sine";g.gain.value=vol;
+        o.connect(g);g.connect(audioCtx.destination);
+        o.start(audioCtx.currentTime+i*0.12);o.stop(audioCtx.currentTime+i*0.12+0.11);});
+    }catch(_){}
+  }
+  window.__bazSfx=playSfx;
+
+  /* ---------- Trending / discovery ---------- */
+  function renderDiscovery(){
+    let panel=document.getElementById("baz-discovery");
+    const main=document.getElementById("chat-main"); if(!main)return;
+    if(!pluginOn("nouvel")){if(panel)panel.remove();return;}
+    if(!panel){panel=document.createElement("section");panel.id="baz-discovery";panel.className="baz165-discovery";
+      panel.innerHTML="<h3>Bagay nouvo pou ou</h3><div id='baz-discovery-cards'><small>Ap chèche...</small></div>"+
+        "<div class='baz165-row'><button data-act='blag'>Blag</button><button data-act='devinet'>Devinèt</button>"+
+        "<button data-act='quiz'>Quiz Ayiti</button><button data-act='konte'>Konte</button>"+
+        "<button data-act='devwa'>Devwa</button></div><div id='baz-game-mount'></div>";
+      const composer=document.querySelector(".composer-wrap")||main.lastChild;
+      main.insertBefore(panel,composer);
+      panel.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
+        const mount=document.getElementById("baz-game-mount");
+        if(b.dataset.act==="devwa"){const i=document.getElementById("prompt-input");
+          if(i){i.value="Devwa mwen: ";i.focus();} return;}
+        if(pluginOn("jwet"))playGame(b.dataset.act,mount);});
+    }
+    const box=document.getElementById("baz-discovery-cards");
+    const dismissed=LS.get("baz_discovery_dismissed",[]),saved=LS.get("baz_discovery_saved",[]);
+    const interests=LS.get("baz_interests",["Ayiti","dyaspora"]);
+    const offlineCards=[{title:"Blag jodi a",summary:window.__bazJoke(),source:"BAZ",reason:"Pou w souri"},
+      {title:"Quiz Ayiti",summary:"Teste konesans ou sou istwa Ayiti.",source:"BAZ",reason:"Jwèt offline"}];
+    const draw=cards=>{box.innerHTML="";cards.filter(c=>!dismissed.includes(c.title)).slice(0,6).forEach(c=>{
+      const el=card("<strong>"+esc(c.title)+"</strong><p>"+esc(c.summary||"")+"</p><small>"+
+        esc([c.source,c.published_at].filter(Boolean).join(" · "))+(c.reason?" — "+esc(c.reason):"")+"</small>"+
+        "<div class='baz165-row'>"+(safeUrl(c.url)?"<a target='_blank' rel='noopener noreferrer' href='"+esc(safeUrl(c.url))+"'>Louvri</a>":"")+
+        "<button data-a='save'>Sove</button><button data-a='more'>Plis konsa</button><button data-a='dismiss'>Pa enterese</button></div>");
+      el.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+        if(b.dataset.a==="dismiss"){dismissed.push(c.title);LS.set("baz_discovery_dismissed",dismissed);el.remove();}
+        if(b.dataset.a==="save"){saved.push(c);LS.set("baz_discovery_saved",saved);b.textContent="Sove ✓";}
+        if(b.dataset.a==="more"){interests.push(c.title);LS.set("baz_interests",interests.slice(-12));b.textContent="N ap sonje ✓";}});
+      box.appendChild(el);});
+      if(!box.children.length)box.innerHTML="<small>Pa gen nouvo bagay kounye a.</small>";};
+    if(!navigator.onLine){draw(offlineCards);return;}
+    fetch("/api/discovery",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({interests})}).then(r=>r.json()).then(d=>{
+        draw((d.cards&&d.cards.length)?d.cards:offlineCards);
+      }).catch(()=>draw(offlineCards));
+  }
+
+  /* ---------- Settings section (Paramèt drawer) ---------- */
+  function renderSettings(){
+    const host=document.getElementById("view-studio"); if(!host||document.getElementById("baz165-settings"))return;
+    const s=document.createElement("div");s.id="baz165-settings";s.className="group settings-card";
+    s.innerHTML="<h3>Eksperyans 1.6.5</h3>"+
+      "<label><input type='checkbox' id='baz165-festive'> Mòd festif/kiltirèl</label>"+
+      "<label>Teste dat festif <input type='date' id='baz165-festive-date'></label>"+
+      "<label>Vwa ekspresif <select id='baz165-emotion'>"+
+      ["auto","off","kontan","kalm","serye","eksite","konpasyon","reflechi","komik","solanel","nouvel"]
+        .map(e=>"<option value='"+e+"'>"+e+"</option>").join("")+"</select></label>"+
+      "<label>Entansite <input type='range' id='baz165-intensity' min='0' max='100'></label>"+
+      "<label><input type='checkbox' id='baz165-sfx'> Efè son (SFX)</label>"+
+      "<label>Volim SFX <input type='range' id='baz165-sfx-vol' min='0' max='100'></label>"+
+      "<h4>Plugins</h4><div id='baz165-plugins'></div>"+
+      "<small>Plugins ofisyèl sèlman pou kounye a. Pèmisyon yo parèt anvan w aktive.</small>";
+    host.appendChild(s);
+    const bind=(id,key,prop,def)=>{const el=document.getElementById(id);if(!el)return;
+      el[prop]=LS.get(key,def);el.addEventListener("change",()=>{LS.set(key,el[prop]);renderFestive();});};
+    bind("baz165-festive","baz_festive_enabled","checked",true);
+    bind("baz165-festive-date","baz_festive_test_date","value","");
+    bind("baz165-emotion","baz_voice_emotion","value","auto");
+    bind("baz165-intensity","baz_voice_intensity","value",50);
+    bind("baz165-sfx","baz_sfx_enabled","checked",true);
+    bind("baz165-sfx-vol","baz_sfx_volume","value",40);
+    const box=document.getElementById("baz165-plugins");
+    PLUGINS.forEach(p=>{const row=document.createElement("label");row.className="baz165-plugin";
+      row.innerHTML="<input type='checkbox' "+(pluginOn(p.id)?"checked":"")+"> <strong>"+esc(p.name)+
+        "</strong> — "+esc(p.desc)+" <small>("+esc(p.perms.join(", "))+")</small>";
+      row.querySelector("input").addEventListener("change",e=>window.__bazPlugins.set(p.id,e.target.checked));
+      box.appendChild(row);});
+  }
+
+  /* Wrap submitText: clarification gate + homework expansion, core untouched */
+  const origSubmit=window.submitText;
+  if(typeof origSubmit==="function"&&!window.__baz165Wrapped){
+    window.__baz165Wrapped=true;
+    window.submitText=function(text){
+      const t=String(text||"");
+      if(/^devwa mwen:/i.test(t.trim())&&pluginOn("devwa"))
+        return origSubmit(window.__bazHomework(t.replace(/^devwa mwen:/i,"").trim()));
+      const check=senseCheck(t);
+      if(!check.ok){const mount=document.getElementById("baz-game-mount")||document.getElementById("chat-stream");
+        if(mount){const c=card("<p>"+esc(check.prompt)+"</p>");mount.appendChild(c);} return;}
+      return origSubmit(text);
+    };
+  }
+
+  renderFestive(); renderDiscovery(); renderSettings();
+  window.__baz165={calendar:()=>calendar,festiveFor,classify,senseCheck,playGame};
 })();

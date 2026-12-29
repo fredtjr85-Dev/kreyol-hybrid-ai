@@ -1,0 +1,125 @@
+{
+  "version": "1.0.0",
+  "approved_by": "Fred (pending review)",
+  "entries": [
+    {
+      "m": 1,
+      "d": 1,
+      "name": "Endepandans + Soup Joumou",
+      "tone": "celebration",
+      "greeting": "Bòn fèt Endepandans! Soup joumou pare?",
+      "accent": "#d21034",
+      "card": "1 janvye 1804 — Ayiti vin premye repiblik nwa endepandan. Soup joumou se senbòl libète nou."
+    },
+    {
+      "m": 1,
+      "d": 2,
+      "name": "Jou Zansèt",
+      "tone": "solemn",
+      "greeting": "Jodi a se Jou Zansèt — nou sonje yo ak respè.",
+      "accent": "#00209f",
+      "card": "2 janvye: nou onore zansèt ki te batay pou libète a."
+    },
+    {
+      "m": 2,
+      "d": 0,
+      "range": "kanaval",
+      "name": "Kanaval",
+      "tone": "celebration",
+      "greeting": "Se sezon Kanaval — mizik ak koulè!",
+      "accent": "#f59e0b",
+      "card": "Kanaval: defile, mizik, kostim. Fete ak respè."
+    },
+    {
+      "m": 5,
+      "d": 1,
+      "name": "Fèt Travay/Agrikilti",
+      "tone": "celebration",
+      "greeting": "Bòn fèt Travay! Respè pou tout travayè.",
+      "accent": "#16a34a",
+      "card": "1 me: travay ak agrikilti, fondasyon peyi a."
+    },
+    {
+      "m": 5,
+      "d": 0,
+      "range": "heritage",
+      "name": "Haitian Heritage Month",
+      "tone": "celebration",
+      "greeting": "Mwa Eritaj Ayisyen nan dyaspora a!",
+      "accent": "#00209f",
+      "card": "Me: dyaspora a selebre kilti ayisyen."
+    },
+    {
+      "m": 5,
+      "d": 18,
+      "name": "Fèt Drapo",
+      "tone": "celebration",
+      "greeting": "Bòn Fèt Drapo! Ble ak wouj nou fyè.",
+      "accent": "#00209f",
+      "card": "18 me 1803, Akayè: drapo a fèt. L'union fait la force."
+    },
+    {
+      "m": 8,
+      "d": 14,
+      "name": "Bwa Kayiman",
+      "tone": "solemn",
+      "greeting": "14 out — nou sonje Bwa Kayiman ak respè.",
+      "accent": "#7c2d12",
+      "card": "14 out 1791: seremoni Bwa Kayiman, etensèl revolisyon an."
+    },
+    {
+      "m": 10,
+      "d": 17,
+      "name": "Desalin — remembrance",
+      "tone": "solemn",
+      "greeting": "17 oktòb — jou remembrance Desalin, ak respè.",
+      "accent": "#374151",
+      "card": "17 oktòb 1806: lanmò Jean-Jacques Dessalines. Ton solanèl, pa fèt."
+    },
+    {
+      "m": 11,
+      "d": 1,
+      "name": "Fèt Gede",
+      "tone": "cultural",
+      "greeting": "Fèt Gede — kilti nou, ak respè.",
+      "accent": "#6d28d9",
+      "card": "1-2 novanm: Fèt Gede, tradisyon kiltirèl ak respè pou mò yo."
+    },
+    {
+      "m": 11,
+      "d": 2,
+      "name": "Fèt Gede",
+      "tone": "cultural",
+      "greeting": "Fèt Gede — kilti nou, ak respè.",
+      "accent": "#6d28d9",
+      "card": "1-2 novanm: Fèt Gede."
+    },
+    {
+      "m": 11,
+      "d": 18,
+      "name": "Batay Vètyè",
+      "tone": "celebration",
+      "greeting": "Bòn fèt Batay Vètyè!",
+      "accent": "#d21034",
+      "card": "18 novanm 1803: viktwa Vètyè, dènye batay endepandans lan."
+    },
+    {
+      "m": 12,
+      "d": 25,
+      "name": "Nwèl",
+      "tone": "celebration",
+      "greeting": "Jwaye Nwèl! Lapè ak lanmou pou fanmi w.",
+      "accent": "#16a34a",
+      "card": "25 desanm: Nwèl, fanmi, pataj."
+    },
+    {
+      "m": 12,
+      "d": 31,
+      "name": "Vèy 31 Desanm",
+      "tone": "celebration",
+      "greeting": "Dènye jou ane a — soup joumou demen!",
+      "accent": "#f59e0b",
+      "card": "31 desanm: preparasyon soup joumou ak nouvo ane."
+    }
+  ]
+}
