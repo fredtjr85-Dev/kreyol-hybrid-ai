@@ -67,6 +67,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final int REQ_LOCATION = 1002;
     private FatimanNativeEngine fatiman;
     private SpeechRecognizer wakeRecognizer;
+    // 1.6.8 on-device-first STT turn (streaming partials, ht-HT)
+    private SpeechRecognizer sttRecognizer;
+    private boolean sttListening = false;
+    private long sttStartedAt = 0;
+    private String sttLastPartial = "";
     private boolean wakeEnabled = false;
     private boolean wakeListening = false;
     // 1.6.3 silent wake: long-lived session, exponential backoff (never
@@ -415,6 +420,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @JavascriptInterface public boolean hasNativeModel() { return fatiman.hasEmbeddedModel(); }
         @JavascriptInterface public String getNativeDiag() { return fatiman.diag() + " offline=" + offlineMode; }
         @JavascriptInterface public void preloadNative() { fatiman.preloadAsync(); }
+        @JavascriptInterface public boolean isNativeSttAvailable() {
+            return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+        }
+        @JavascriptInterface public boolean isOnDeviceSttAvailable() {
+            return Build.VERSION.SDK_INT >= 31
+                && SpeechRecognizer.isOnDeviceRecognitionAvailable(MainActivity.this);
+        }
+        @JavascriptInterface public void startNativeStt() { startNativeSttTurn(); }
+        @JavascriptInterface public void stopNativeStt() { stopNativeSttTurn(true); }
+        @JavascriptInterface public void cancelNativeStt() { stopNativeSttTurn(false); }
         @JavascriptInterface public String getNativeVoices() {
             StringBuilder sb = new StringBuilder();
             for (String v : FatimanNativeEngine.VOICE_IDS) { if (sb.length() > 0) sb.append(","); sb.append(v); }
@@ -1008,6 +1023,110 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return;
         }
     }
+
+    // ---- 1.6.8 STT speed: on-device-first hybrid, streaming partials ----
+    // Native SpeechRecognizer (on-device preferred API31+, ht-HT, partials)
+    // is the instant draft; JS shows words while speaking and submits the
+    // final draft immediately. Server Whisper refinement never blocks.
+    // Silence extras 800ms (was wake 4000ms); JS watchdog caps the turn.
+    private void dispatchSttEvent(String type, String text, float conf, int err) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", type); o.put("text", text == null ? "" : text);
+            o.put("confidence", conf); o.put("error", err);
+            o.put("onDevice", Build.VERSION.SDK_INT >= 31
+                && SpeechRecognizer.isOnDeviceRecognitionAvailable(this));
+            o.put("elapsedMs", sttStartedAt > 0 ? System.currentTimeMillis() - sttStartedAt : 0);
+            String js = "window.__bazSttEvent && window.__bazSttEvent(" + o.toString() + ");";
+            runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+        } catch (Exception ignored) {}
+    }
+    private void startNativeSttTurn() {
+        runOnUiThread(() -> {
+            if (sttListening) return;
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                dispatchSttEvent("error", "", 0f, SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
+                return;
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                dispatchSttEvent("error", "", 0f, SpeechRecognizer.ERROR_CLIENT); return;
+            }
+            stopWakeListening(); // single mic owner: wake releases first
+            micTransition("LISTENING", "native-stt-start", "tap");
+            final int gen = micGeneration;
+            sttStartedAt = System.currentTimeMillis(); sttLastPartial = "";
+            if (sttRecognizer == null) {
+                sttRecognizer = (Build.VERSION.SDK_INT >= 31
+                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+                    ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                    : SpeechRecognizer.createSpeechRecognizer(this);
+                sttRecognizer.setRecognitionListener(new RecognitionListener() {
+                    public void onResults(Bundle b) {
+                        if (gen != micGeneration) return;
+                        sttListening = false;
+                        ArrayList<String> t = b != null ? b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                        float[] c = b != null ? b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES) : null;
+                        String text = (t != null && !t.isEmpty()) ? t.get(0) : sttLastPartial;
+                        Log.i("BAZ_STT", "final ms=" + (System.currentTimeMillis()-sttStartedAt) + " text=" + text);
+                        dispatchSttEvent("final", text, (c != null && c.length > 0) ? c[0] : -1f, 0);
+                    }
+                    public void onPartialResults(Bundle b) {
+                        if (gen != micGeneration) return;
+                        ArrayList<String> t = b != null ? b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                        if (t == null || t.isEmpty() || t.get(0) == null) return;
+                        sttLastPartial = t.get(0);
+                        dispatchSttEvent("partial", sttLastPartial, -1f, 0);
+                    }
+                    public void onError(int error) {
+                        if (gen != micGeneration) return;
+                        sttListening = false;
+                        Log.w("BAZ_STT", "error=" + error + " partial=" + sttLastPartial);
+                        // Partial already heard = usable draft, never hang.
+                        if (!sttLastPartial.trim().isEmpty()
+                            && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+                            dispatchSttEvent("final", sttLastPartial, -1f, error);
+                        else dispatchSttEvent("error", "", 0f, error);
+                    }
+                    public void onReadyForSpeech(Bundle b) { dispatchSttEvent("ready", "", 0f, 0); }
+                    public void onBeginningOfSpeech() { dispatchSttEvent("speech", "", 0f, 0); }
+                    public void onRmsChanged(float rms) {}
+                    public void onBufferReceived(byte[] buf) {}
+                    public void onEndOfSpeech() { dispatchSttEvent("end", sttLastPartial, 0f, 0); }
+                    public void onEvent(int t, Bundle b) {}
+                });
+            }
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ht-HT");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ht-HT");
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0);
+            suppressRecognizerBeep();
+            try {
+                sttRecognizer.startListening(intent);
+                sttListening = true;
+                Log.i("BAZ_STT", "start onDevice=" + (Build.VERSION.SDK_INT >= 31
+                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)));
+            } catch (Exception e) {
+                sttListening = false;
+                dispatchSttEvent("error", "", 0f, SpeechRecognizer.ERROR_CLIENT);
+            }
+        });
+    }
+    private void stopNativeSttTurn(boolean deliver) {
+        runOnUiThread(() -> {
+            if (sttRecognizer != null) {
+                try { if (deliver) sttRecognizer.stopListening(); else sttRecognizer.cancel(); }
+                catch (Exception ignored) {}
+            }
+            if (!deliver) { sttListening = false; micGeneration++; }
+        });
+    }
     private void dispatchWakeEvent(String type, String trailing) {
         String js = "window.__bazWakeWord && window.__bazWakeWord("
             + JSONObject.quote(type) + "," + JSONObject.quote(trailing) + ");";
@@ -1017,6 +1136,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override
     protected void onDestroy() {
         wakeEnabled = false;
+        stopNativeSttTurn(false);
+        if (sttRecognizer != null) { sttRecognizer.destroy(); sttRecognizer = null; }
         stopWakeListening();
         if (wakeRecognizer != null) { wakeRecognizer.destroy(); wakeRecognizer = null; }
         if (fatiman != null) fatiman.stop();

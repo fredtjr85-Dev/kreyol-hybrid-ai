@@ -976,12 +976,13 @@ function correctKreyolTranscript(raw) {
   return out ? out[0].toUpperCase() + out.slice(1) : out;
 }
 
+function _fetchTimeout(url, opts, ms) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(url, { ...opts, signal: c.signal }).finally(() => clearTimeout(t)); }
 async function refineTranscriptWithGroq(rawTranscript, env, userLanguage = "ht") {
   const text = String(rawTranscript || "").trim();
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!text || !apiKey || (userLanguage !== "ht" && userLanguage !== "auto") || text.length < 4) return text;
   try {
-    const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const resp = await _fetchTimeout("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -1000,7 +1001,7 @@ async function refineTranscriptWithGroq(rawTranscript, env, userLanguage = "ht")
           { role: "user", content: text },
         ],
       }),
-    });
+    }, 4000);
     if (!resp.ok) return text;
     const data = await resp.json();
     const refined = String(data?.choices?.[0]?.message?.content || "").trim();
@@ -1014,7 +1015,7 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
-  const model = env.ASR_CLOUD_MODEL || "whisper-large-v3";
+  const model = env.ASR_CLOUD_MODEL || "whisper-large-v3-turbo";
   const wLang = _whisperLangCode(userLanguage);
   const form = new FormData();
   form.append("file", file, file.name || "audio.wav");
@@ -1024,13 +1025,13 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   form.append("response_format", "json");
   form.append("temperature", "0");
 
-  const resp = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+  const resp = await _fetchTimeout("https://api.groq.com/openai/v1/audio/transcriptions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
     },
     body: form,
-  });
+  }, 12000);
   if (!resp.ok) {
     const errText = await resp.text();
     throw new Error(`Groq Whisper HTTP ${resp.status}: ${errText.slice(0, 200)}`);
@@ -1038,9 +1039,9 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   const data = await resp.json();
   const raw = String(data?.text || "").trim();
   const deterministic = wLang === "ht" ? correctKreyolTranscript(raw) : raw;
-  const corrected = wLang === "ht" ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : raw;
+  const _t0 = Date.now(); const corrected = (wLang === "ht" && deterministic.length > 80) ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : deterministic; const sttMs = Date.now() - _t0;
   console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, raw, corrected }));
-  return { raw_transcript: raw, corrected_transcript: corrected, asr_language: wLang, asr_model: model };
+  return { raw_transcript: raw, corrected_transcript: corrected, asr_language: wLang, asr_model: model, stt_refine_ms: sttMs };
 }
 
 function resolveCfLocation(request, clientLocation) {
@@ -2692,7 +2693,7 @@ export default {
         const userLocation = await resolveLocationWithCoords(
           request, form.get("location_coords"), clientLoc,
           typeof form.get("timezone") === "string" ? form.get("timezone") : "");
-        const stt = await transcribeWithGroqWhisper(audio, env, userLang);
+        const _a0 = Date.now(); const stt = await transcribeWithGroqWhisper(audio, env, userLang); const _sttMs = Date.now() - _a0;
         const transcript = stt.corrected_transcript;
         if (!transcript) {
           return json({
@@ -2714,7 +2715,7 @@ export default {
         result.asr_language = stt.asr_language;
         result.asr_model = stt.asr_model;
         result.raw_transcript = stt.raw_transcript;
-        result.corrected_transcript = stt.corrected_transcript;
+        result.corrected_transcript = stt.corrected_transcript; result.stt_ms = _sttMs; result.stt_timings = { transcribe_ms: _sttMs, refine_ms: stt.stt_refine_ms || 0, audio_bytes: audio.size || 0 };
         result.display_text = result.response;
         result.language = userLang;
         if (userLocation) result.location = userLocation;

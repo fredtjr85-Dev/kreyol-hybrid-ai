@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.7";
-  const APP_VERSION_CODE = 167;
+  const APP_VERSION = "1.6.8";
+  const APP_VERSION_CODE = 168;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -982,10 +982,11 @@
       const liveLocAudio = await getLiveLocationContext();
       if (liveLocAudio.coords) form.append("location_coords", JSON.stringify(liveLocAudio.coords));
       if (liveLocAudio.timeZone) form.append("timezone", liveLocAudio.timeZone);
-      const res = await fetch(`${state.apiUrl}/api/chat/audio`, {
-        method: "POST",
-        body: form,
-      });
+      const _tUp = performance.now();
+      const _ac = new AbortController(); const _to = setTimeout(() => _ac.abort(), 20000);
+      let res; try { res = await fetch(`${state.apiUrl}/api/chat/audio`, { method: "POST", body: form, signal: _ac.signal }); }
+      finally { clearTimeout(_to); }
+      console.log(`BAZ_STT_TIMING upload+stt+llm_ms=${Math.round(performance.now()-_tUp)} bytes=${fileOrBlob.size||0}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.user_text) {
@@ -1116,7 +1117,65 @@
     if (out !== String(raw || "").trim()) console.log(`BAZ_STT raw->corrected: ${JSON.stringify(raw)} -> ${JSON.stringify(out)}`);
     return out;
   };
+  // ===== 1.6.8 STT speed: on-device-first hybrid + streaming partials =====
+  // Native draft (partials <500ms target) shown live in composer; final
+  // submits immediately via submitText (no WAV upload, no serial Whisper+
+  // refine+LLM). Server path remains fallback (upload / native error).
+  // Stage timings: window.__bazSttTimings + BAZ_STT_TIMING log + diag.
+  const _stt = { active: false, t0: 0, firstPartialMs: 0, partial: "", watchdog: null, gen: 0 };
+  window.__bazSttTimings = [];
+  function _sttBridge() { const b = window.NativeBridge || window.AndroidTTS;
+    return (b && b.startNativeStt && b.isNativeSttAvailable && b.isNativeSttAvailable()) ? b : null; }
+  function _sttFinish(text, conf, err) {
+    if (!_stt.active) return; _stt.active = false; clearTimeout(_stt.watchdog);
+    state.recording = false; micBtn.classList.remove("recording"); _stopMicMeter();
+    const finalMs = Math.round(performance.now() - _stt.t0);
+    const cleaned = window.__correctKreyolTranscript ? window.__correctKreyolTranscript(text || "") : String(text||"").trim();
+    const rec = { first_partial_ms: _stt.firstPartialMs || null, final_ms: finalMs,
+      confidence: conf, error: err || 0, chars: cleaned.length, engine: "native-ht" };
+    window.__bazSttTimings.push(rec); if (window.__bazSttTimings.length > 20) window.__bazSttTimings.shift();
+    try { localStorage.setItem("baz_stt_timings", JSON.stringify(window.__bazSttTimings)); } catch (_) {}
+    console.log(`BAZ_STT_TIMING ${JSON.stringify(rec)}`);
+    if (promptInput) promptInput.value = "";
+    if (!cleaned) { if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
+      setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
+    if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
+    if (window.__setBazState) window.__setBazState("thinking", "Ap reflechi...");
+    submitText(cleaned);
+  }
+  window.__bazSttEvent = function (ev) {
+    if (!_stt.active || !ev) return;
+    if (ev.type === "partial" && ev.text) {
+      if (!_stt.firstPartialMs) _stt.firstPartialMs = Math.round(performance.now() - _stt.t0);
+      _stt.partial = ev.text;
+      if (promptInput) { promptInput.value = ev.text; autoResizeInput(); }
+      if (window.__setBazState) window.__setBazState("listening", "Ap koute... " + ev.text.slice(-60));
+    } else if (ev.type === "final") _sttFinish(ev.text || _stt.partial, ev.confidence, ev.error);
+    else if (ev.type === "error") _sttFinish(_stt.partial, -1, ev.error);
+    else if (ev.type === "end" && _stt.partial) { /* final follows; watchdog covers */ }
+  };
+  function _startNativeStt() {
+    const b = _sttBridge(); if (!b) return false;
+    voiceController.stopAll(); _unlockMobileAudio();
+    _stt.active = true; _stt.t0 = performance.now(); _stt.firstPartialMs = 0; _stt.partial = ""; _stt.gen++;
+    state.recording = true; micBtn.classList.add("recording");
+    MicOwner.transition(window.__bazHandsFree ? "HANDSFREE_LISTENING" : "LISTENING", "native-stt");
+    if (window.__setBazState) window.__setBazState("listening", "Pale ak Baz ou, m'ap tandew!");
+    // Watchdog: never hang. 15s cap, deliver partial as draft.
+    clearTimeout(_stt.watchdog);
+    _stt.watchdog = setTimeout(() => { try { b.stopNativeStt(); } catch (_) {}
+      setTimeout(() => _sttFinish(_stt.partial, -1, -99), 1200); }, 15000);
+    try { b.startNativeStt(); } catch (_) { _stt.active = false; state.recording = false; return false; }
+    return true;
+  }
+  window.__bazCancelStt = function () { if (!_stt.active) return;
+    const b = _sttBridge(); try { b && b.cancelNativeStt(); } catch (_) {}
+    _stt.active = false; clearTimeout(_stt.watchdog); state.recording = false;
+    micBtn.classList.remove("recording"); if (promptInput) promptInput.value = "";
+    if (window.__setBazState) window.__setBazState("idle", ""); };
   async function toggleMic() {
+    if (_stt.active) { const b = _sttBridge(); try { b && b.stopNativeStt(); } catch (_) {}
+      setTimeout(() => _sttFinish(_stt.partial, -1, 0), 1500); return; }
     if (state.recording) {
       MicOwner.transition("THINKING", "stop/process");
       state.recording = false;
@@ -1142,7 +1201,10 @@
           merged.set(chunk, offset);
           offset += chunk.length;
         }
-        const wav = SDK.encodeWavBlob(merged, state.sampleRate);
+        const _ds = (() => { const r = state.sampleRate || 16000; if (r <= 16000) return { d: merged, r };
+          const ratio = r / 16000, n = Math.floor(merged.length / ratio), out = new Float32Array(n);
+          for (let i = 0; i < n; i++) out[i] = merged[Math.floor(i * ratio)]; return { d: out, r: 16000 }; })();
+        const wav = SDK.encodeWavBlob(_ds.d, _ds.r);
         if (window.__setBazState) window.__setBazState("thinking", "Baz ap reflechi...");
         await submitAudioFile(wav, "mic.wav");
       } else {
@@ -1153,6 +1215,7 @@
       return;
     }
 
+    if (_startNativeStt()) return; // on-device-first; recording path = fallback
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       alert("Mikwofòn pa disponib nan navigatè sa a. Ou ka chaje yon fichye .wav pito.");
       return;
@@ -1190,7 +1253,7 @@
         if (rms > 0.02) {
           _vadHeardSpeech = true;
           _vadLastSound = Date.now();
-        } else if (_vadHeardSpeech && Date.now() - _vadLastSound >= 1800) {
+        } else if (_vadHeardSpeech && Date.now() - _vadLastSound >= 800) {
           toggleMic(); // 1.5-2.0s end-of-speech: auto process, release mic
         } else if (!_vadHeardSpeech && Date.now() - _vadLastSound >= 5500) {
           // 5-6s no-answer: close mic, idle, do not submit silence
@@ -1451,7 +1514,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.7";
+  const CURRENT_APP_VERSION = "1.6.8";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1646,7 +1709,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.7`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.8`;
             done(false);
           }
         };
@@ -2052,9 +2115,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.7.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.8.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.7`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.8`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2063,7 +2126,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.7`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.8`;
         }
       }
       if (!st.supported) {
@@ -4253,11 +4316,11 @@ console.log(data.backend, data.response, data.audio_url);`;
   renderFestive(); renderDiscovery(); renderSettings();
   window.__baz165={calendar:()=>calendar,festiveFor,classify,senseCheck,playGame};
 })();
-/* ===== BAZ 1.6.7: crash log/recovery, offline-first, watchdog, lean =====
+/* ===== BAZ 1.6.8: crash log/recovery, offline-first, watchdog, lean =====
    Self-contained layer: no core rewrite. All state on-device only. */
-(function baz167() {
+(function baz168() {
   "use strict";
-  if (window.__baz167) return;
+  if (window.__baz168) return;
   var LS = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
     set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
@@ -4265,7 +4328,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.6.7";
+  var VERSION = "1.6.8";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -4327,7 +4390,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     var mount = document.getElementById("chat-stream");
     if (!mount) return;
     var d = document.createElement("div");
-    d.className = "baz167-card"; d.setAttribute("role", "status");
+    d.className = "baz168-card"; d.setAttribute("role", "status");
     d.innerHTML = html; mount.appendChild(d);
     d.scrollIntoView({ block: "nearest" });
   }
@@ -4358,7 +4421,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   function queue() { return LS.get("baz_offline_queue_v2", []); }
   var badge = document.createElement("div");
-  badge.id = "baz167-badge"; badge.className = "baz167-badge";
+  badge.id = "baz168-badge"; badge.className = "baz168-badge";
   badge.setAttribute("role", "status"); badge.hidden = true;
   var composerWrap = document.querySelector(".composer-wrap");
   if (composerWrap) composerWrap.insertBefore(badge, composerWrap.firstChild);
@@ -4430,7 +4493,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     var q = queue(); if (!q.length) { paintBadge(); return; }
     draining = true;
     var next = q[0];
-    Promise.resolve(window.__baz167Submit(next)).catch(function () {})
+    Promise.resolve(window.__baz168Submit(next)).catch(function () {})
       .then(function () {
         var q2 = queue(); q2.shift(); LS.set("baz_offline_queue_v2", q2);
         draining = false; paintBadge();
@@ -4438,7 +4501,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       });
   }
   var innerSubmit = window.submitText;
-  window.__baz167Submit = innerSubmit;
+  window.__baz168Submit = innerSubmit;
   if (typeof innerSubmit === "function") {
     window.submitText = function (text) {
       var t = String(text || "").trim();
@@ -4521,49 +4584,49 @@ console.log(data.backend, data.response, data.audio_url);`;
 
   /* ---- 7. Paramet: Dyagnostik + Ekonomi done + Pèmisyon (lazy render) ---- */
   var settingsRendered = false;
-  function render167Settings() {
+  function render168Settings() {
     if (settingsRendered) return;
     var host = document.getElementById("view-studio");
     if (!host) return;
     settingsRendered = true;
     var s = document.createElement("div");
-    s.id = "baz167-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.6.7)</h3>" +
-      "<label><input type='checkbox' id='baz167-saver'> Ekonomi done (data-saver) — " +
+    s.id = "baz168-settings"; s.className = "group settings-card";
+    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.6.8)</h3>" +
+      "<label><input type='checkbox' id='baz168-saver'> Ekonomi done (data-saver) — " +
       "mwens blur, Bagay Nouvo soti nan kach, tèks anvan</label>" +
       "<small>Otomatik sou 2G / save-data si w pa chwazi. Kounye a: " +
       (dataSaver() ? "ON" : "OFF") + " · " + esc(diag()) + "</small>" +
-      "<h4>Ke offline</h4><div id='baz167-queue'></div>" +
-      "<button type='button' id='baz167-drain'>Voye kesyon yo kounye a</button>" +
+      "<h4>Ke offline</h4><div id='baz168-queue'></div>" +
+      "<button type='button' id='baz168-drain'>Voye kesyon yo kounye a</button>" +
       "<h4>Log crash (sou aparèy la sèlman)</h4>" +
-      "<pre id='baz167-crash' class='baz167-pre'></pre>" +
-      "<button type='button' id='baz167-share-crash'>Pataje log la</button> " +
-      "<button type='button' id='baz167-clear-crash'>Efase log la</button>" +
-      "<h4>Pèmisyon — poukisa BAZ mande yo</h4><ul class='baz167-perms'>" +
+      "<pre id='baz168-crash' class='baz168-pre'></pre>" +
+      "<button type='button' id='baz168-share-crash'>Pataje log la</button> " +
+      "<button type='button' id='baz168-clear-crash'>Efase log la</button>" +
+      "<h4>Pèmisyon — poukisa BAZ mande yo</h4><ul class='baz168-perms'>" +
       "<li><strong>Mikwo</strong> — pou w pale ak BAZ (Hey Baz, konvèsasyon). San li, ekri sèlman.</li>" +
       "<li><strong>Lokalizasyon</strong> — nouvèl/meteo lokal. Opsyonèl, BAZ mache san li.</li>" +
       "<li><strong>Entènèt</strong> — nouvèl, rechèch, chat anliy. Offline: vwa Fatiman + zouti lokal.</li>" +
       "<li><strong>Enstale mizajou</strong> — sèlman lè w peze Mete ajou.</li></ul>" +
-      "<div id='baz167-perm-status'><small>Ap verifye eta pèmisyon yo...</small></div>";
+      "<div id='baz168-perm-status'><small>Ap verifye eta pèmisyon yo...</small></div>";
     host.appendChild(s);
-    var saver = document.getElementById("baz167-saver");
+    var saver = document.getElementById("baz168-saver");
     saver.checked = dataSaver();
     saver.addEventListener("change", function () {
       LS.rawSet("baz_data_saver", String(saver.checked)); paintBadge();
     });
     var paintQueue = function () {
-      var el = document.getElementById("baz167-queue");
+      var el = document.getElementById("baz168-queue");
       var q = queue();
       el.textContent = q.length ? q.length + " kesyon ap tann: " + q.join(" · ").slice(0, 200)
         : "Pa gen kesyon k ap tann.";
     };
     paintQueue();
-    document.getElementById("baz167-drain").onclick = function () {
+    document.getElementById("baz168-drain").onclick = function () {
       drainQueue(); setTimeout(paintQueue, 1200);
     };
-    var pre = document.getElementById("baz167-crash");
+    var pre = document.getElementById("baz168-crash");
     pre.textContent = crashLogText();
-    document.getElementById("baz167-share-crash").onclick = function () {
+    document.getElementById("baz168-share-crash").onclick = function () {
       var txt = crashLogText();
       try {
         if (window.AndroidSystem && window.AndroidSystem.shareText)
@@ -4572,7 +4635,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       if (navigator.share) navigator.share({ title: "BAZ crash log", text: txt }).catch(function () {});
       else if (navigator.clipboard) navigator.clipboard.writeText(txt);
     };
-    document.getElementById("baz167-clear-crash").onclick = function () {
+    document.getElementById("baz168-clear-crash").onclick = function () {
       LS.del("baz_crash_log_v1");
       try { window.AndroidSystem && window.AndroidSystem.clearCrashLog &&
         window.AndroidSystem.clearCrashLog(); } catch (_) {}
@@ -4584,16 +4647,16 @@ console.log(data.backend, data.response, data.audio_url);`;
           .then(function (st) { return name + ": " + st.state; })
           .catch(function () { return name + ": ?"; });
       })).then(function (parts) {
-        var el = document.getElementById("baz167-perm-status");
+        var el = document.getElementById("baz168-perm-status");
         if (el) el.innerHTML = "<small>Eta: " + esc(parts.join(" · ")) + "</small>";
       });
     }
   }
   var settingsBtn = document.getElementById("settings-btn");
   if (settingsBtn) settingsBtn.addEventListener("click", function () {
-    setTimeout(render167Settings, 50);
+    setTimeout(render168Settings, 50);
   });
-  window.__baz167 = { crashLogText: crashLogText, queue: queue,
+  window.__baz168 = { crashLogText: crashLogText, queue: queue,
     drainQueue: drainQueue, dataSaver: dataSaver, paintBadge: paintBadge,
-    renderSettings: render167Settings };
+    renderSettings: render168Settings };
 })();
