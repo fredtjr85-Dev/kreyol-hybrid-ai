@@ -45,6 +45,116 @@ public final class FatimanNormalize {
         return intWords(Integer.parseInt(p));
     }
 
+    // --- Kreyòl normalizer bug-fix layer (bugs 1-14, lexicon v1.0.0) ---
+    // Parity: worker = JS offline = python = native. Vectors: kreyol_test_vectors.json
+    private static String ordinalWord(int n) {
+        if (n == 1) return "premye";
+        String w = intWords(n);
+        if (w.endsWith("kat")) return w + "riyèm";
+        if (w.endsWith("nèf")) return w.substring(0, w.length() - 3) + "nevyèm";
+        if (w.endsWith("de") || w.endsWith("twa")) return w + "zyèm";
+        if (w.endsWith("dis")) return w.substring(0, w.length() - 1) + "zyèm";
+        return w.endsWith("e") ? w.substring(0, w.length() - 1) + "yèm" : w + "yèm";
+    }
+    private static String elide(String s) {
+        return (s.endsWith("sis") || s.endsWith("uit") || s.endsWith("dis"))
+            ? s.substring(0, s.length() - 1) : s;
+    }
+    private static String digitsWord(String s) {
+        StringBuilder b = new StringBuilder();
+        for (char c : s.toCharArray()) { if (b.length() > 0) b.append(' '); b.append(c == '0' ? "zewo" : intWords(c - '0')); }
+        return b.toString();
+    }
+    private static String clockWord(int hv, int mv, String mer) {
+        if (hv > 24 || mv > 59 || (hv == 24 && mv != 0)) return null;
+        String period = "";
+        if (mer != null && !mer.isEmpty()) {
+            boolean pm = mer.toLowerCase(Locale.ROOT).startsWith("p");
+            period = pm ? (hv >= 6 && hv < 12 ? " aswè" : " apremidi") : " nan maten";
+            if (pm && hv < 12) hv += 12;
+            if (!pm && hv == 12) hv = 0;
+        } else if (hv >= 13 && hv < 24) period = hv >= 18 ? " aswè" : " apremidi";
+        if (hv == 24) hv = 0;
+        if (mv == 45) {
+            int nh = (hv + 1) % 24;
+            String base = nh == 0 ? "minwi" : nh == 12 ? "midi" : vowelUnit(nh % 12 == 0 ? 12 : nh % 12, "è");
+            return base + " mwens ka" + period;
+        }
+        String base = hv == 0 ? "minwi" : hv == 12 ? "midi" : vowelUnit(hv % 12 == 0 ? 12 : hv % 12, "è");
+        if (mv == 0) return base + period;
+        if (mv == 15) return base + " eka" + period;
+        if (mv == 30) return base + " edmi" + period;
+        return base + " " + intWords(mv) + period;
+    }
+    private interface Repl { String apply(Matcher m); }
+    private static String sub(String in, String regex, Repl r) {
+        Matcher m = Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(in);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement(r.apply(m)));
+        m.appendTail(sb); return sb.toString();
+    }
+    private static String preFix(String text, java.util.Map<String, String> map) {
+        java.util.function.Function<String, String> protect = spoken -> {
+            int i = map.size();
+            String id = "zzpwoteksyon" + (char) ('a' + i % 26) + (char) ('a' + i / 26);
+            map.put(id, spoken); return id;
+        };
+        String out = text.replaceAll("\\+509(\\d{2})(\\d{2})(\\d{2})(\\d{2})\\b", "+509 $1 $2 $3 $4");
+        out = sub(out, "\\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\\s+(\\d{1,3}):(\\d{1,3})\\b",
+            m -> protect.apply(m.group(1).toLowerCase(Locale.ROOT) + " " + intWords(Integer.parseInt(m.group(2))) + " " + intWords(Integer.parseInt(m.group(3)))));
+        out = sub(out, "\\b(\\d+)\\.(\\d+)\\.(\\d+)\\b",
+            m -> protect.apply(digitsWord(m.group(1)) + " pwen " + digitsWord(m.group(2)) + " pwen " + digitsWord(m.group(3))));
+        out = sub(out, "\\b(ZIP|kòd postal)\\s*(\\d{5})\\b",
+            m -> protect.apply(m.group(1).toLowerCase(Locale.ROOT) + " " + digitsWord(m.group(2))));
+        java.util.Map<String, Integer> dim = new java.util.HashMap<>();
+        dim.put("janvye",31); dim.put("fevriye",29); dim.put("mas",31); dim.put("avril",30);
+        dim.put("me",31); dim.put("jen",30); dim.put("jiyè",31); dim.put("out",31);
+        dim.put("septanm",30); dim.put("sektanm",30); dim.put("oktòb",31); dim.put("novanm",30); dim.put("desanm",31);
+        out = sub(out, "\\b(\\d{1,2})(?:ye|yèm|èm|eme|er|e)?\\s+(janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm)(?:\\s+(\\d{4}))?\\b", m -> {
+            int dv = Integer.parseInt(m.group(1)); String mo = m.group(2).toLowerCase(Locale.ROOT);
+            int mx = dim.get(mo);
+            if (mo.equals("fevriye") && m.group(3) != null) { int y = Integer.parseInt(m.group(3)); mx = (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 29 : 28; }
+            return (dv < 1 || dv > mx) ? protect.apply(m.group(0)) : m.group(0);
+        });
+        out = sub(out, "\\b(\\d{1,2}):(\\d{2})\\s*([ap]\\.?m\\.?)?\\b", m -> {
+            String c = clockWord(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), m.group(3));
+            return c != null ? c : protect.apply(m.group(0));
+        });
+        out = sub(out, "(?<![\\d.])(\\d{1,2})\\s*(?:è|h)(?![a-zà-ÿ])(?:\\s*(\\d{1,2}))?(?![\\d])", m -> {
+            int h = Integer.parseInt(m.group(1)); int mn = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
+            if (h > 24 || mn > 59) return protect.apply(m.group(0));
+            String c = clockWord(h, mn, null);
+            return c != null ? c : protect.apply(m.group(0));
+        });
+        java.util.function.BiFunction<Integer, Integer, String> frac = (n, d) ->
+            d == 2 ? (n == 1 ? "mwatye" : intWords(n) + " mwatye")
+            : d == 3 ? (n == 1 ? "yon" : intWords(n)) + " tyè"
+            : d == 4 ? (n == 1 ? "yon" : intWords(n)) + " ka"
+            : (n == 1 ? "yon" : intWords(n)) + " " + ordinalWord(d);
+        out = sub(out, "\\b(\\d+)\\s+(\\d+)/(\\d+)\\b(?!\\s*/\\d)", m -> {
+            int d = Integer.parseInt(m.group(3));
+            return (d > 0 && d <= 20) ? intWords(Integer.parseInt(m.group(1))) + " e " + frac.apply(Integer.parseInt(m.group(2)), d) : m.group(0);
+        });
+        out = sub(out, "\\b(\\d+)/(\\d+)\\b(?!\\s*/\\d)", m -> {
+            int d = Integer.parseInt(m.group(2));
+            return (d > 0 && d <= 20) ? frac.apply(Integer.parseInt(m.group(1)), d) : m.group(0);
+        });
+        out = sub(out, "\\b(\\d+)\\.(\\d+)\\s+(an|èdtan|òm|èktar)\\b",
+            m -> intWords(Integer.parseInt(m.group(1))) + " pwen " + digitsWord(m.group(2)) + " " + m.group(3).toLowerCase(Locale.ROOT));
+        out = sub(out, "[$€]\\s*0\\.(\\d{1,2})\\b",
+            m -> elide(intWords(Integer.parseInt((m.group(1) + "00").substring(0, 2)))) + " kòb");
+        out = sub(out, "€\\s*(\\d[\\d,]*(?:\\.\\d+)?)", m -> {
+            double v = Double.parseDouble(m.group(1).replace(",", ""));
+            return (v == 1 ? "yon" : elide(intWords((long) v))) + " ewo";
+        });
+        out = sub(out, "(?<![\\d\\w])-\\s*(\\d[\\d,]*(?:\\.\\d+)?)",
+            m -> "mwens " + intWords((long) Double.parseDouble(m.group(1).replace(",", ""))));
+        out = sub(out, "(?<![\\d-])\\b(\\d{1,4})\\s*-\\s*(\\d{1,4})\\b(?!\\s*-\\s*\\d)",
+            m -> intWords(Integer.parseInt(m.group(1))) + " a " + intWords(Integer.parseInt(m.group(2))));
+        out = out.replaceAll("\\bMme\\.?(?=\\s|$)", "madanm").replaceAll("\\bM\\.(?=\\s|$)", "mesye");
+        return out;
+    }
+
     public static String normalize(String raw) {
         if (raw == null) return "";
         String out = Normalizer.normalize(raw, Normalizer.Form.NFC)
@@ -60,8 +170,10 @@ public final class FatimanNormalize {
         out = out.replaceAll("(?i)\\bU\\.S\\.A\\.?\\b", "etazini")
                  .replaceAll("(?i)\\bDr\\.", "doktè").replaceAll("(?i)\\bMr\\.", "misye")
                  .replaceAll("(?i)\\bMrs\\.", "madanm").replaceAll("(?i)\\betc\\.", "ak lòt ankò")
-                 .replaceAll("\\bUSD\\b", "dola ameriken").replaceAll("\\bHTG\\b", "goud")
+                 .replaceAll("\\bUSD\\b", "dola ameriken")
                  .replaceAll("(?i)\\bB[.\\-\\s]?A[.\\-\\s]?Z\\b", "baz");
+        java.util.Map<String, String> preMap = new java.util.LinkedHashMap<>();
+        out = preFix(out, preMap);
         // Haitian phone: +509 XX XX XX XX spoken in pairs
         Matcher ph = Pattern.compile("(?<!\\d)(\\+?509[\\s.-]?)?\\b([2345]\\d)[\\s.-]?(\\d{2})[\\s.-]?(\\d{2})[\\s.-]?(\\d{2})\\b(?!\\d)").matcher(out);
         StringBuffer sb = new StringBuffer();
@@ -89,7 +201,8 @@ public final class FatimanNormalize {
         ck.appendTail(sb); out = sb.toString();
         // Currency $ / HTG
         out = replaceMoney(out, "\\$\\s*(\\d[\\d,]*(?:\\.\\d+)?)", "dola");
-        out = replaceMoney(out, "\\bG\\s*(\\d[\\d,]*(?:\\.\\d+)?)", "goud");
+        out = replaceMoney(out, "\\bHTG\\s*(\\d[\\d,]*(?:\\.\\d+)?)", "goud");
+        out = out.replaceAll("(?i)\\bHTG\\b", "goud");
         // Vowel-initial units: 2 an -> dezan (fused age), but "de zan" already
         // written as words stays two words (plural) — never merged here.
         Matcher vu = Pattern.compile("\\b(\\d+)\\s+(an|èdtan|òm|èktar)\\b", Pattern.CASE_INSENSITIVE).matcher(out);
@@ -97,6 +210,20 @@ public final class FatimanNormalize {
         while (vu.find()) vu.appendReplacement(sb, Matcher.quoteReplacement(
             vowelUnit(Integer.parseInt(vu.group(1)), vu.group(2).toLowerCase(Locale.ROOT))));
         vu.appendTail(sb); out = sb.toString();
+        // Ordinals incl. Frenchified suffixes (bug 5) + percent elision (bug 8)
+        out = sub(out, "\\b(\\d+)\\s*(?:ye|yèm|èm|eme|er|e)\\b",
+            m -> ordinalWord(Integer.parseInt(m.group(1))));
+        out = sub(out, "(\\d[\\d,]*(?:\\.\\d+)?)\\s*%", m -> {
+            String rawN = m.group(1).replace(",", "");
+            if (rawN.contains(".")) {
+                String[] pp = rawN.split("\\.");
+                return elide(intWords(Long.parseLong(pp[0]))) + " pwen " + digitsWord(pp[1]) + " pousan";
+            }
+            return elide(intWords(Long.parseLong(rawN))) + " pousan";
+        });
+        out = sub(out, "\\b(\\d[\\d,]*)\\s+(moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè)\\b",
+            m -> { long v = Long.parseLong(m.group(1).replace(",", ""));
+                   return (v == 1 ? "yon" : elide(intWords(v))) + " " + m.group(2).toLowerCase(Locale.ROOT); });
         // Remaining integers
         Matcher num = Pattern.compile("\\b\\d[\\d,]*\\b").matcher(out);
         sb = new StringBuffer();

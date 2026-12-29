@@ -14,7 +14,7 @@ KREYOL_MONTHS = (
 )
 
 CONSONANT_ELISION_NOUNS = (
-    r"moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit"
+    r"moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè"
 )
 
 def _apply_consonant_elision(spoken_num: str) -> str:
@@ -167,8 +167,87 @@ def _format_haitian_phone_pairs(digits: str) -> str:
             spoken_pairs.append(_int_to_kreyol(int(p)))
     return ", ".join(spoken_pairs)
 
+
+# --- Kreyòl normalizer bug-fix layer (bugs 1-14, lexicon v1.0.0) ---
+# Parity: worker normalizeKreyolTextV2 = JS normalizeForOfflineTTS =
+# python normalize_kreyol_text = native FatimanNormalize.
+# Vectors: kreyol_test_vectors.json
+def _kreyol_pre_fix(text):
+    _map = []
+    def protect(spoken):
+        i = len(_map)
+        pid = "zzpwoteksyon" + chr(97 + i % 26) + chr(97 + i // 26)
+        _map.append((pid, spoken)); return pid
+    def digits(s):
+        return " ".join("zewo" if d == "0" else _int_to_kreyol(int(d)) for d in str(s))
+    def clock(h, m, mer):
+        hv, mv = int(h), int(m or 0)
+        if hv > 24 or mv > 59 or (hv == 24 and mv != 0):
+            return None
+        period = ""
+        if mer:
+            pm = mer.lower().startswith("p")
+            period = (" aswè" if 6 <= hv < 12 else " apremidi") if pm else " nan maten"
+            if pm and hv < 12: hv += 12
+            if not pm and hv == 12: hv = 0
+        elif 13 <= hv < 24:
+            period = " aswè" if hv >= 18 else " apremidi"
+        if hv == 24: hv = 0
+        if mv == 45:
+            nh = (hv + 1) % 24
+            base = "minwi" if nh == 0 else "midi" if nh == 12 else _format_vowel_unit(str(nh % 12 or 12), "è")
+            return f"{base} mwens ka{period}"
+        base = "minwi" if hv == 0 else "midi" if hv == 12 else _format_vowel_unit(str(hv % 12 or 12), "è")
+        if not mv: return f"{base}{period}"
+        if mv == 15: return f"{base} eka{period}"
+        if mv == 30: return f"{base} edmi{period}"
+        return f"{base} {_int_to_kreyol(mv)}{period}"
+    out = str(text or "")
+    out = re.sub(r"\+509(\d{2})(\d{2})(\d{2})(\d{2})\b", r"+509 \1 \2 \3 \4", out)  # bug 9
+    out = re.sub(r'\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b',
+                 lambda m: protect(f"{m.group(1).lower()} {_int_to_kreyol(int(m.group(2)))} {_int_to_kreyol(int(m.group(3)))}"), out, flags=re.I)
+    out = re.sub(r'\b(\d+)\.(\d+)\.(\d+)\b', lambda m: protect(f"{digits(m.group(1))} pwen {digits(m.group(2))} pwen {digits(m.group(3))}"), out)
+    out = re.sub(r'\b(ZIP|kòd postal)\s*(\d{5})\b', lambda m: protect(f"{m.group(1).lower()} {digits(m.group(2))}"), out, flags=re.I)
+    _dim = {"janvye":31,"fevriye":29,"mas":31,"avril":30,"me":31,"jen":30,"jiyè":31,"out":31,"septanm":30,"sektanm":30,"oktòb":31,"novanm":30,"desanm":31}
+    def _date_guard(m):
+        dv, mo, y = int(m.group(1)), m.group(2).lower(), m.group(3)
+        mx = _dim[mo]
+        if mo == "fevriye" and y:
+            yy = int(y); mx = 29 if (yy % 4 == 0 and (yy % 100 != 0 or yy % 400 == 0)) else 28
+        return protect(m.group(0)) if dv < 1 or dv > mx else m.group(0)
+    out = re.sub(r'\b(\d{1,2})(?:ye|yèm|èm|eme|er|e)?\s+(janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm)(?:\s+(\d{4}))?\b', _date_guard, out, flags=re.I)
+    out = re.sub(r'\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b', lambda m: clock(m.group(1), m.group(2), m.group(3)) or protect(m.group(0)), out, flags=re.I)
+    def _h_clock(m):
+        if int(m.group(1)) > 24 or (m.group(2) and int(m.group(2)) > 59):
+            return protect(m.group(0))
+        return clock(m.group(1), m.group(2) or 0, None) or protect(m.group(0))
+    out = re.sub(r'\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{1,2}))?\b', _h_clock, out, flags=re.I)
+    def frac_word(n, d):
+        if d == 2: return "mwatye" if n == 1 else f"{_int_to_kreyol(n)} mwatye"
+        if d == 3: return f"{'yon' if n == 1 else _int_to_kreyol(n)} tyè"
+        if d == 4: return f"{'yon' if n == 1 else _int_to_kreyol(n)} ka"
+        return f"{'yon' if n == 1 else _int_to_kreyol(n)} {_format_ordinal(str(d))}"
+    out = re.sub(r'\b(\d+)\s+(\d+)/(\d+)\b(?!\s*/\d)', lambda m: f"{_int_to_kreyol(int(m.group(1)))} e {frac_word(int(m.group(2)), int(m.group(3)))}" if 0 < int(m.group(3)) <= 20 else m.group(0), out)
+    out = re.sub(r'\b(\d+)/(\d+)\b(?!\s*/\d)', lambda m: frac_word(int(m.group(1)), int(m.group(2))) if 0 < int(m.group(2)) <= 20 else m.group(0), out)
+    out = re.sub(r'\b(\d+)\.(\d+)\s+(an|èdtan|òm|èktar)\b', lambda m: f"{_int_to_kreyol(int(m.group(1)))} pwen {digits(m.group(2))} {m.group(3).lower()}", out, flags=re.I)
+    out = re.sub(r'[$€]\s*0\.(\d{1,2})\b', lambda m: f"{_apply_consonant_elision(_int_to_kreyol(int(m.group(1).ljust(2, '0'))))} kòb", out)
+    out = re.sub(r'€\s*(\d[\d,]*(?:\.\d+)?)', lambda m: f"{'yon' if float(m.group(1).replace(',', '')) == 1 else _apply_consonant_elision(_int_to_kreyol(int(float(m.group(1).replace(',', '')))))} ewo", out)
+    out = re.sub(r'(?<![\d\w])-\s*(\d[\d,]*(?:\.\d+)?)', lambda m: f"mwens {_int_to_kreyol(int(float(m.group(1).replace(',', ''))))}", out)
+    out = re.sub(r'(?<![\d-])\b(\d{1,4})\s*-\s*(\d{1,4})\b(?!\s*-\s*\d)', lambda m: f"{_int_to_kreyol(int(m.group(1)))} a {_int_to_kreyol(int(m.group(2)))}", out)
+    out = re.sub(r'\bMme\.?(?=\s|$)', 'madanm', out)
+    out = re.sub(r'\bM\.(?=\s|$)', 'mesye', out)
+    return out, _map
+
+def _kreyol_post_fix(text, _map):
+    out = str(text or "")
+    for pid, spoken in (_map or []):
+        out = re.sub(pid, spoken, out, flags=re.I)
+    return out
+
+
 def normalize_kreyol_text(text: str) -> str:
     """Normalizes phone numbers, dates, ordinals, fractions, time/durations, currency, percentages, and numbers into native Haitian Creole."""
+    text, _pre_map = _kreyol_pre_fix(text)
     # 1a. Haitian Phone Numbers: optional +509 followed by 8 digits (2xxx, 3xxx, 4xxx, 5xxx)
     def _ht_phone_repl(match: re.Match) -> str:
         prefix = "plis senk san nèf, " if match.group(1) else ""
@@ -221,7 +300,7 @@ def normalize_kreyol_text(text: str) -> str:
         return f"{day_spoken} {month_str}"
 
     text = re.sub(
-        rf'\b(\d{{1,2}})\s*(?:ye|yèm|e)?\s+({KREYOL_MONTHS})(?:\s+(\d{{4}}))?\b',
+        rf'\b(\d{{1,2}})\s*(?:ye|yèm|èm|eme|er|e)?\s+({KREYOL_MONTHS})(?:\s+(\d{{4}}))?\b',
         _date_repl,
         text,
         flags=re.IGNORECASE
@@ -238,7 +317,7 @@ def normalize_kreyol_text(text: str) -> str:
 
     # 4. Ordinals (1ye, 1e, 2yèm, 3yèm, 21yèm)
     text = re.sub(
-        r'\b(\d+)\s*(?:ye|yèm|e)\b',
+        r'\b(\d+)\s*(?:ye|yèm|èm|eme|er|e)\b',
         lambda m: _format_ordinal(m.group(1)),
         text,
         flags=re.IGNORECASE
@@ -274,7 +353,7 @@ def normalize_kreyol_text(text: str) -> str:
         return f"{hr_spoken} {_int_to_kreyol(min_val)}"
 
     text = re.sub(
-        r'\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{2}))?\b',
+        r'\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{1,2}))?\b',
         _clock_repl,
         text,
         flags=re.IGNORECASE
@@ -302,7 +381,7 @@ def normalize_kreyol_text(text: str) -> str:
         text
     )
     text = re.sub(
-        r'\b(?:HTG|G)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)',
+        r'\bHTG\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)',
         lambda m: _currency_repl(m, "goud"),
         text,
         flags=re.IGNORECASE
@@ -313,7 +392,7 @@ def normalize_kreyol_text(text: str) -> str:
         raw = match.group(1).replace(",", "")
         if "." in raw:
             whole, frac = raw.split(".", 1)
-            w_words = _int_to_kreyol(int(whole)) if whole else "zewo"
+            w_words = _apply_consonant_elision(_int_to_kreyol(int(whole))) if whole else "zewo"
             f_words = " ".join("zewo" if d == "0" else ONES_COUNTING[int(d)] for d in frac)
             return f"{w_words} pwen {f_words} pousan"
         spoken = _apply_consonant_elision(_int_to_kreyol(int(raw)))
@@ -357,4 +436,5 @@ def normalize_kreyol_text(text: str) -> str:
         return _int_to_kreyol(int(raw))
 
     text = re.sub(r'\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b', _replace_number, text)
-    return re.sub(r'\s+', ' ', text).strip()
+    text = re.sub(r'([gG])(?=[eèéêiyEÈÉÊIY])', r'\1u', text)  # hard-g, tts only
+    return _kreyol_post_fix(re.sub(r'\s+', ' ', text).strip(), _pre_map)

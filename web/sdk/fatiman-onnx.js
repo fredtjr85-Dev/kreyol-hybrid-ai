@@ -306,7 +306,7 @@
   ];
   const _V2_MONTHS = "janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm";
   const _V2_CONSONANT_NOUNS =
-    "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit";
+    "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè";
 
   function _v2Elide(s) {
     return s.replace(/\b(sis|uit|dis)$/, (m) => m.slice(0, -1));
@@ -381,6 +381,88 @@
     return String(d).split("").map((ch) => (ch === "0" ? "zewo" : _V2_ONES[Number(ch)])).join(" ");
   }
 
+
+  function _v2Ordinal(numStr) {
+    const v = parseInt(numStr, 10);
+    if (v === 1) return "premye";
+    const w = _v2Int(v);
+    if (w.endsWith("kat")) return `${w}riyèm`;
+    if (w.endsWith("nèf")) return `${w.slice(0, -3)}nevyèm`;
+    if (w.endsWith("de") || w.endsWith("twa")) return `${w}zyèm`;
+    if (w.endsWith("dis")) return `${w.slice(0, -1)}zyèm`;
+    return w.endsWith("e") ? `${w.slice(0, -1)}yèm` : `${w}yèm`;
+  }
+// --- Kreyòl normalizer bug-fix layer (bugs 1-14, lexicon v1.0.0) ---
+// Shared logic: worker normalizeKreyolTextV2 = JS normalizeForOfflineTTS =
+// python kreyol_normalizer_v2 = native FatimanNormalize. Vectors:
+// kreyol_test_vectors.json. Protected spans (Bible/version/ZIP/invalid
+// date-time) ride through as letter-only placeholders, restored at end.
+  function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
+  const map = [];
+  const protect = (spoken) => {
+    const id = "zzpwoteksyon" + String.fromCharCode(97 + (map.length % 26)) + String.fromCharCode(97 + Math.floor(map.length / 26));
+    map.push([id, spoken]); return id;
+  };
+  const digits = (s) => String(s).split("").map((d) => d === "0" ? "zewo" : intFn(Number(d))).join(" ");
+  const clock = (h, m, mer) => {
+    let hv = Number(h); const mv = Number(m || 0);
+    if (hv > 24 || mv > 59 || (hv === 24 && mv !== 0)) return null;
+    let period = "";
+    if (mer) { const pm = /^p/i.test(mer); period = pm ? (hv >= 6 && hv < 12 ? " aswè" : " apremidi") : " nan maten"; if (pm && hv < 12) hv += 12; if (!pm && hv === 12) hv = 0; }
+    else if (hv >= 13 && hv < 24) period = hv >= 18 ? " aswè" : " apremidi";
+    if (hv === 24) hv = 0;
+    const h12 = hv % 12;
+    if (mv === 45) { const nh = (hv + 1) % 24; const base = nh === 0 ? "minwi" : nh === 12 ? "midi" : vowelFn(String(nh % 12 || 12), "è"); return `${base} mwens ka${period}`; }
+    const base = hv === 0 ? "minwi" : hv === 12 ? "midi" : vowelFn(String(h12 || 12), "è");
+    if (!mv) return `${base}${period}`;
+    if (mv === 15) return `${base} eka${period}`;
+    if (mv === 30) return `${base} edmi${period}`;
+    return `${base} ${intFn(mv)}${period}`;
+  };
+  let out = String(text || "");
+  out = out.replace(/\+509(\d{2})(\d{2})(\d{2})(\d{2})\b/g, "+509 $1 $2 $3 $4"); // bug 9 no-space +509
+  // Bible refs first: Jan 3:16 is chapter:verse, never clock time (bug 11/12)
+  out = out.replace(/\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b/gi,
+    (_, b, c, v) => protect(`${b.toLowerCase()} ${intFn(Number(c))} ${intFn(Number(v))}`));
+  // Versions / ZIP / codes protected digit-by-digit (bug 12)
+  out = out.replace(/\b(\d+)\.(\d+)\.(\d+)\b/g, (_, a, b, c) => protect(`${digits(a)} pwen ${digits(b)} pwen ${digits(c)}`));
+  out = out.replace(/\b(ZIP|kòd postal)\s*(\d{5})\b/gi, (_, z, n) => protect(`${z.toLowerCase()} ${digits(n)}`));
+  // Invalid calendar dates left unchanged, never guessed (bug 10)
+  const DIM = {janvye:31,fevriye:29,mas:31,avril:30,me:31,jen:30,jiyè:31,out:31,septanm:30,sektanm:30,oktòb:31,novanm:30,desanm:31};
+  out = out.replace(/\b(\d{1,2})(?:ye|yèm|èm|eme|er|e)?\s+(janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm)(?:\s+(\d{4}))?\b/gi,
+    (m, d, mo, y) => { const dv = Number(d); let max = DIM[mo.toLowerCase()];
+      if (mo.toLowerCase() === "fevriye" && y) { const yy = Number(y); max = (yy % 4 === 0 && (yy % 100 !== 0 || yy % 400 === 0)) ? 29 : 28; }
+      return (dv < 1 || dv > max) ? protect(m) : m; });
+  // Colon clock + AM/PM (bug 2); invalid protected (bug 6)
+  out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (m, h, mn, mer) => clock(h, mn, mer) || protect(m));
+  out = out.replace(/(?<![\d.])(\d{1,2})\s*(?:è|h)(?![a-zà-ÿ])(?:\s*(\d{1,2}))?(?![\d])/gi, (m, h, mn) => {
+    if (Number(h) > 24 || (mn && Number(mn) > 59)) return protect(m);
+    return clock(h, mn || 0, null) || protect(m); });
+  // Fractions: mixed + general (bug 3)
+  const fracWord = (n, d) => d === 2 ? (n === 1 ? "mwatye" : `${intFn(n)} mwatye`)
+    : d === 3 ? `${n === 1 ? "yon" : intFn(n)} tyè`
+    : d === 4 ? `${n === 1 ? "yon" : intFn(n)} ka`
+    : `${n === 1 ? "yon" : intFn(n)} ${ordFn(String(d))}`;
+  out = out.replace(/\b(\d+)\s+(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, w, n, d) => (Number(d) && Number(d) <= 20) ? `${intFn(Number(w))} e ${fracWord(Number(n), Number(d))}` : _);
+  out = out.replace(/\b(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, n, d) => (Number(d) && Number(d) <= 20) ? fracWord(Number(n), Number(d)) : _);
+  // Decimal + vowel unit before fusion (bug 1)
+  out = out.replace(/\b(\d+)\.(\d+)\s+(an|èdtan|òm|èktar)\b/gi, (_, w, f, u) => `${intFn(Number(w))} pwen ${digits(f)} ${u.toLowerCase()}`);
+  // Currency: zero-whole -> kòb only, € (bug 7)
+  out = out.replace(/[$€]\s*0\.(\d{1,2})\b/g, (_, f) => `${elideFn(intFn(Number(f.padEnd(2, "0"))))} kòb`);
+  out = out.replace(/€\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `${Number(n.replace(/,/g, "")) === 1 ? "yon" : elideFn(intFn(Math.trunc(Number(n.replace(/,/g, "")))))} ewo`);
+  // Negative + ranges, not phone/date dash chains (bug 4)
+  out = out.replace(/(?<![\d\w])-\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `mwens ${intFn(Math.trunc(Number(n.replace(/,/g, ""))))}`);
+  out = out.replace(/(?<![\d-])\b(\d{1,4})\s*-\s*(\d{1,4})\b(?!\s*-\s*\d)/g, (_, a, b) => `${intFn(Number(a))} a ${intFn(Number(b))}`);
+  // Abbreviations (bug 13)
+  out = out.replace(/\bMme\.?(?=\s|$)/g, "madanm").replace(/\bM\.(?=\s|$)/g, "mesye");
+  return { text: out, map };
+}
+  function kreyolPostFix(text, map) {
+  let out = String(text || "");
+  for (const [id, spoken] of (map || [])) out = out.replace(new RegExp(id, "gi"), spoken);
+  return out;
+}
+
   function normalizeForOfflineTTS(text) {
     let out = String(text || "")
       .normalize("NFC")
@@ -401,6 +483,9 @@
     try {
       out = out.replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}]/gu, " ");
     } catch (_) {}
+
+    const _pre = kreyolPreFix(out, _v2Int, _v2Ordinal, _v2Elide, _v2VowelUnit);
+    out = _pre.text;
 
     // Common multilingual abbreviations
     const abbrevs = [
@@ -424,7 +509,6 @@
       [/\bNo\.\s*(?=\d)/gi, "nimewo "],
       [/\bn°\s*(?=\d)/gi, "nimewo "],
       [/\bUSD\b/g, "dola ameriken"],
-      [/\bHTG\b/g, "goud"],
       [/\bCAD\b/g, "dola kanadyen"],
       [/\bEUR\b/g, "ewo"],
       [/\bBRL\b/g, "reyal"],
@@ -457,7 +541,7 @@
         const ds = parseInt(d, 10) === 1 ? "premye" : _v2Int(parseInt(d, 10));
         return y ? `${ds} ${m.toLowerCase()} ${_v2Int(parseInt(y, 10))}` : `${ds} ${m.toLowerCase()}`;
       });
-    out = out.replace(/\b(\d+)\s*(?:ye|yèm|e)\b/gi, (_, n) => {
+    out = out.replace(/\b(\d+)\s*(?:ye|yèm|èm|eme|er|e)\b/gi, (_, n) => {
       const v = parseInt(n, 10);
       if (v === 1) return "premye";
       const w = _v2Int(v);
@@ -471,7 +555,7 @@
     // Vowel-initial units & clock times
     out = out.replace(/\b(\d{1,3}(?:,\d{3})*|\d+)\s+(an|èdtan|òm|èktar)\b/gi,
       (_, n, u) => _v2VowelUnit(n, u.toLowerCase()));
-    out = out.replace(/\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{2}))?\b/gi, (_, hr, mn) => {
+    out = out.replace(/(?<![\d.])(\d{1,2})\s*(?:è|h)(?![a-zà-ÿ])(?:\s*(\d{1,2}))?(?![\d])/gi, (_, hr, mn) => {
       const hv = parseInt(hr, 10);
       const hs = hv === 0 ? "minwi" : (hv === 12 ? "midi" : _v2VowelUnit(hr, "è"));
       if (!mn || parseInt(mn, 10) === 0) return hs;
@@ -495,16 +579,17 @@
       return `${v === 1 ? "yon" : _v2Elide(_v2Int(v))} ${unit}`;
     };
     out = out.replace(/\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/g, (_, n) => fmtCur(n, "dola"));
-    out = out.replace(/\b(?:HTG|G)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/gi, (_, n) => fmtCur(n, "goud"));
+    out = out.replace(/\bHTG\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/gi, (_, n) => fmtCur(n, "goud"));
     out = out.replace(/(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*%/g, (_, n) => {
       const raw = String(n).replace(/,/g, "");
       if (raw.includes(".")) {
         const [w, f] = raw.split(".");
-        return `${w ? _v2Int(parseInt(w, 10)) : "zewo"} pwen ${_v2Digits(f)} pousan`;
+        return `${w ? _v2Elide(_v2Int(parseInt(w, 10))) : "zewo"} pwen ${_v2Digits(f)} pousan`;
       }
       return `${_v2Elide(_v2Int(parseInt(raw, 10)))} pousan`;
     });
 
+    out = out.replace(/\bHTG\b/g, "goud");
     // Emphatic 1 vs article yon + consonant elision before nouns
     out = out.replace(/\b1\s+(sèlman)\b/gi, "youn $1")
       .replace(/\b(sèl)\s+1\b/gi, "$1 youn")
@@ -544,7 +629,7 @@
       .replace(/\s+/g, " ")
       .trim()
       .toLowerCase();
-    return out;
+    return kreyolPostFix(out, _pre.map);
   }
 
   function _buildUnigramVocab(tokenizerJson) {

@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.1";
-const CURRENT_APP_VERSION_CODE = 161;
+const CURRENT_APP_VERSION = "1.6.2";
+const CURRENT_APP_VERSION_CODE = 162;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -33,11 +33,10 @@ const CREOLE_SYSTEM_PROMPT = [
 ].join(" ");
 
 const HT_WHISPER_PROMPT =
-  "Konvèsasyon an Kreyòl Ayisyen natirèl ak dyaspora. Mo souvan: Baz, bonjou, bonswa, sak pase, " +
-  "kijan ou ye, m anfòm, mèsi anpil, tanpri, wi, non, enben, kounya, konbyen lè li ye, ki dat li ye, " +
-  "dimanch, lendi, madi, mèkredi, jedi, vandredi, samdi, janvye, fevriye, mas, avril, me, jen, " +
-  "jiyè, out, sektanm, oktòb, novanm, desanm, Ayiti, Pòtoprens, Okap, Jakmèl, Okay, Miami, Brooklyn, " +
-  "Montreyal, Brezil, goud, dola, kote, poukisa, kisa, ki jan, ede m, tradui, ekri, kalkile.";
+  "Konvèsasyon an Kreyòl Ayisyen natirèl ak BAZ. Mo souvan: BAZ, Kreyòl Ayisyen, Fanm, Gason, " +
+  "kanpe, ase, mèsi, orevwa, kijan ou ye, bonjou, bonswa, sak pase, m anfòm, tanpri, wi, non, " +
+  "de zan, dezan, katran, eka, edmi, kòb, dola, goud, Ayiti, Pòtoprens, Okay, Kap Ayisyen, " +
+  "Gonayiv, Jakmèl, Florida, Miami, Port Saint Lucie, konbyen, ki kote, poukisa, kisa, ede m.";
 
 function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "") {
   const clock =
@@ -71,7 +70,7 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
   const reportLine = isReport
     ? "\n[MÒD ATIK / RAPÒ / RECHÈCH MILTI-PAJ]: Itilizatè a mande yon rapò rechèch konplè, long, ak bien fòmate. Ignòre limit 1-3 fraz la pou repons sa a! Ekri plizyè paj detaye lè enfòmasyon disponib, separe chak paj ak yon liy `[[PAGE_BREAK]]`:\n- Paj 1: `# Tit`, `## Rezime Egzekitif`, ak `## Kontèks & Baz Istorik`\n- Paj 2: `## Analiz Pwofon & Done Kle` (sou-tit klè, lis pwen rich, tablo konparezon lè sa itil)\n- Paj 3: `## Enpak, Defi, Tandans & Rekòmandasyon Pratik` (byenveyan ak konstriktif)\n- Dènye Paj: `## Konklizyon` epi `## Sous & Referans` ak lis nimewote sous verifye ki soti nan rechèch la. Pa janm envante okenn URL."
     : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, byenveyan e itil, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}`;
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[REJIS NATIRÈL]: Pale tankou yon vrè moun Ayisyen k ap pale, pa tankou liv lekòl ni tradiksyon. Fraz kout pou vwa, kontraksyon natirèl m/w/l/n/y, san sentaks fransize, san kalk anglè. Si itilizatè a pale franse/anglè/panyòl klèman, reponn nan lang sa a; si se kreyòl melanje, rete an kreyòl. Nan mòd konvèsasyon, fini ak yon sèl kesyon swivi natirèl lè sa tonbe byen. Nimewo, dat ak lè nan fòm kreyòl kòrèk.\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}`;
 }
 
 const FEW_SHOT = [
@@ -217,7 +216,7 @@ const V2_TENS = [
 ];
 const V2_MONTHS = "janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm";
 const V2_CONSONANT_NOUNS =
-  "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit";
+  "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè";
 
 function _v2ElideConsonant(spoken) {
   return spoken.replace(/\b(sis|uit|dis)$/, (m) => m.slice(0, -1));
@@ -319,8 +318,80 @@ function _v2FormatHaitianPhonePairs(digits) {
   return out.join(", ");
 }
 
-function normalizeKreyolTextV2(text) {
+// --- Kreyòl normalizer bug-fix layer (bugs 1-14, lexicon v1.0.0) ---
+// Shared logic: worker normalizeKreyolTextV2 = JS normalizeForOfflineTTS =
+// python kreyol_normalizer_v2 = native FatimanNormalize. Vectors:
+// kreyol_test_vectors.json. Protected spans (Bible/version/ZIP/invalid
+// date-time) ride through as letter-only placeholders, restored at end.
+function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
+  const map = [];
+  const protect = (spoken) => {
+    const id = "zzpwoteksyon" + String.fromCharCode(97 + (map.length % 26)) + String.fromCharCode(97 + Math.floor(map.length / 26));
+    map.push([id, spoken]); return id;
+  };
+  const digits = (s) => String(s).split("").map((d) => d === "0" ? "zewo" : intFn(Number(d))).join(" ");
+  const clock = (h, m, mer) => {
+    let hv = Number(h); const mv = Number(m || 0);
+    if (hv > 24 || mv > 59 || (hv === 24 && mv !== 0)) return null;
+    let period = "";
+    if (mer) { const pm = /^p/i.test(mer); period = pm ? (hv >= 6 && hv < 12 ? " aswè" : " apremidi") : " nan maten"; if (pm && hv < 12) hv += 12; if (!pm && hv === 12) hv = 0; }
+    else if (hv >= 13 && hv < 24) period = hv >= 18 ? " aswè" : " apremidi";
+    if (hv === 24) hv = 0;
+    const h12 = hv % 12;
+    if (mv === 45) { const nh = (hv + 1) % 24; const base = nh === 0 ? "minwi" : nh === 12 ? "midi" : vowelFn(String(nh % 12 || 12), "è"); return `${base} mwens ka${period}`; }
+    const base = hv === 0 ? "minwi" : hv === 12 ? "midi" : vowelFn(String(h12 || 12), "è");
+    if (!mv) return `${base}${period}`;
+    if (mv === 15) return `${base} eka${period}`;
+    if (mv === 30) return `${base} edmi${period}`;
+    return `${base} ${intFn(mv)}${period}`;
+  };
   let out = String(text || "");
+  out = out.replace(/\+509(\d{2})(\d{2})(\d{2})(\d{2})\b/g, "+509 $1 $2 $3 $4"); // bug 9 no-space +509
+  // Bible refs first: Jan 3:16 is chapter:verse, never clock time (bug 11/12)
+  out = out.replace(/\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b/gi,
+    (_, b, c, v) => protect(`${b.toLowerCase()} ${intFn(Number(c))} ${intFn(Number(v))}`));
+  // Versions / ZIP / codes protected digit-by-digit (bug 12)
+  out = out.replace(/\b(\d+)\.(\d+)\.(\d+)\b/g, (_, a, b, c) => protect(`${digits(a)} pwen ${digits(b)} pwen ${digits(c)}`));
+  out = out.replace(/\b(ZIP|kòd postal)\s*(\d{5})\b/gi, (_, z, n) => protect(`${z.toLowerCase()} ${digits(n)}`));
+  // Invalid calendar dates left unchanged, never guessed (bug 10)
+  const DIM = {janvye:31,fevriye:29,mas:31,avril:30,me:31,jen:30,jiyè:31,out:31,septanm:30,sektanm:30,oktòb:31,novanm:30,desanm:31};
+  out = out.replace(/\b(\d{1,2})(?:ye|yèm|èm|eme|er|e)?\s+(janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm)(?:\s+(\d{4}))?\b/gi,
+    (m, d, mo, y) => { const dv = Number(d); let max = DIM[mo.toLowerCase()];
+      if (mo.toLowerCase() === "fevriye" && y) { const yy = Number(y); max = (yy % 4 === 0 && (yy % 100 !== 0 || yy % 400 === 0)) ? 29 : 28; }
+      return (dv < 1 || dv > max) ? protect(m) : m; });
+  // Colon clock + AM/PM (bug 2); invalid protected (bug 6)
+  out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (m, h, mn, mer) => clock(h, mn, mer) || protect(m));
+  out = out.replace(/(?<![\d.])(\d{1,2})\s*(?:è|h)(?![a-zà-ÿ])(?:\s*(\d{1,2}))?(?![\d])/gi, (m, h, mn) => {
+    if (Number(h) > 24 || (mn && Number(mn) > 59)) return protect(m);
+    return clock(h, mn || 0, null) || protect(m); });
+  // Fractions: mixed + general (bug 3)
+  const fracWord = (n, d) => d === 2 ? (n === 1 ? "mwatye" : `${intFn(n)} mwatye`)
+    : d === 3 ? `${n === 1 ? "yon" : intFn(n)} tyè`
+    : d === 4 ? `${n === 1 ? "yon" : intFn(n)} ka`
+    : `${n === 1 ? "yon" : intFn(n)} ${ordFn(String(d))}`;
+  out = out.replace(/\b(\d+)\s+(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, w, n, d) => (Number(d) && Number(d) <= 20) ? `${intFn(Number(w))} e ${fracWord(Number(n), Number(d))}` : _);
+  out = out.replace(/\b(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, n, d) => (Number(d) && Number(d) <= 20) ? fracWord(Number(n), Number(d)) : _);
+  // Decimal + vowel unit before fusion (bug 1)
+  out = out.replace(/\b(\d+)\.(\d+)\s+(an|èdtan|òm|èktar)\b/gi, (_, w, f, u) => `${intFn(Number(w))} pwen ${digits(f)} ${u.toLowerCase()}`);
+  // Currency: zero-whole -> kòb only, € (bug 7)
+  out = out.replace(/[$€]\s*0\.(\d{1,2})\b/g, (_, f) => `${elideFn(intFn(Number(f.padEnd(2, "0"))))} kòb`);
+  out = out.replace(/€\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `${Number(n.replace(/,/g, "")) === 1 ? "yon" : elideFn(intFn(Math.trunc(Number(n.replace(/,/g, "")))))} ewo`);
+  // Negative + ranges, not phone/date dash chains (bug 4)
+  out = out.replace(/(?<![\d\w])-\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `mwens ${intFn(Math.trunc(Number(n.replace(/,/g, ""))))}`);
+  out = out.replace(/(?<![\d-])\b(\d{1,4})\s*-\s*(\d{1,4})\b(?!\s*-\s*\d)/g, (_, a, b) => `${intFn(Number(a))} a ${intFn(Number(b))}`);
+  // Abbreviations (bug 13)
+  out = out.replace(/\bMme\.?(?=\s|$)/g, "madanm").replace(/\bM\.(?=\s|$)/g, "mesye");
+  return { text: out, map };
+}
+function kreyolPostFix(text, map) {
+  let out = String(text || "");
+  for (const [id, spoken] of (map || [])) out = out.replace(new RegExp(id, "gi"), spoken);
+  return out;
+}
+
+function normalizeKreyolTextV2(text) {
+  const _pre = kreyolPreFix(text, _v2IntToKreyol, _v2FormatOrdinal, _v2ElideConsonant, _v2FormatVowelUnit);
+  let out = _pre.text;
 
   // 1a. Haitian phone numbers (+509 + 8 digits as 4 pairs)
   out = out.replace(/(?<!\d)(\+?509[\s.-]?)?\b([2345]\d)[\s.-]?(\d{2})[\s.-]?(\d{2})[\s.-]?(\d{2})\b(?!\d)/g,
@@ -349,14 +420,14 @@ function normalizeKreyolTextV2(text) {
   out = out.replace(/\b1\/2\b/g, "mwatye").replace(/\b1\/4\b/g, "yon ka").replace(/\b3\/4\b/g, "twa ka");
 
   // 4. Ordinals
-  out = out.replace(/\b(\d+)\s*(?:ye|yèm|e)\b/gi, (_, n) => _v2FormatOrdinal(n));
+  out = out.replace(/\b(\d+)\s*(?:ye|yèm|èm|eme|er|e)\b/gi, (_, n) => _v2FormatOrdinal(n));
 
   // 5. Vowel-initial units (an, èdtan, òm, èktar)
   out = out.replace(/\b(\d{1,3}(?:,\d{3})*|\d+)\s+(an|èdtan|òm|èktar)\b/gi,
     (_, n, u) => _v2FormatVowelUnit(n, u.toLowerCase()));
 
   // 6. Clock times ("1h", "1è", "2h15" -> "dezè eka", "2h30" -> "dezè edmi")
-  out = out.replace(/\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{2}))?\b/gi, (_, hr, mn) => {
+  out = out.replace(/(?<![\d.])(\d{1,2})\s*(?:è|h)(?![a-zà-ÿ])(?:\s*(\d{1,2}))?(?![\d])/gi, (_, hr, mn) => {
     const hv = parseInt(hr, 10);
     const hs = hv === 0 ? "minwi" : (hv === 12 ? "midi" : _v2FormatVowelUnit(hr, "è"));
     if (!mn || parseInt(mn, 10) === 0) return hs;
@@ -384,14 +455,14 @@ function normalizeKreyolTextV2(text) {
     return `${val === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(val))} ${unit}`;
   };
   out = out.replace(/\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/g, (_, n) => _currency(n, "dola"));
-  out = out.replace(/\b(?:HTG|G)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/gi, (_, n) => _currency(n, "goud"));
+  out = out.replace(/\bHTG\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/gi, (_, n) => _currency(n, "goud"));
 
   // 8. Percentages w/ consonant elision
   out = out.replace(/(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*%/g, (_, n) => {
     const raw = String(n).replace(/,/g, "");
     if (raw.includes(".")) {
       const [w, f] = raw.split(".");
-      const ws = w ? _v2IntToKreyol(parseInt(w, 10)) : "zewo";
+      const ws = w ? _v2ElideConsonant(_v2IntToKreyol(parseInt(w, 10))) : "zewo";
       const fs = f.split("").map((d) => (d === "0" ? "zewo" : V2_ONES[Number(d)])).join(" ");
       return `${ws} pwen ${fs} pousan`;
     }
@@ -418,18 +489,19 @@ function normalizeKreyolTextV2(text) {
     const raw = rawMatch.replace(/,/g, "");
     if (raw.includes(".")) {
       const [w, f] = raw.split(".");
-      const ws = w ? _v2IntToKreyol(parseInt(w, 10)) : "zewo";
+      const ws = w ? _v2ElideConsonant(_v2IntToKreyol(parseInt(w, 10))) : "zewo";
       const fs = f.split("").map((d) => (d === "0" ? "zewo" : V2_ONES[Number(d)])).join(" ");
       return `${ws} pwen ${fs}`;
     }
     return _v2IntToKreyol(parseInt(raw, 10));
   });
 
-  return out.replace(/\s+/g, " ").trim();
+  return kreyolPostFix(out.replace(/\s+/g, " ").trim(), _pre.map);
 }
 
 function spellOutNumbersForCreoleTTS(text) {
-  let out = String(text || "")
+  const _spre = kreyolPreFix(text, _v2IntToKreyol, _v2FormatOrdinal, _v2ElideConsonant, _v2FormatVowelUnit);
+  let out = String(_spre.text || "")
     .replace(/[\u00A0\u202F]/g, " ")
     .replace(/\u2011/g, "-")
     .replace(/[\u2018\u2019\u02BC]/g, "'")
@@ -735,7 +807,7 @@ function spellOutNumbersForCreoleTTS(text) {
     .replace(/\s{2,}/g, " ")
     .trim();
 
-  return out;
+  return kreyolPostFix(out, _spre.map);
 }
 
 /**
@@ -909,10 +981,34 @@ function _whisperLangCode(userLanguage) {
   return map[userLanguage] || "ht";
 }
 
+
+// Deterministic Kreyòl correction layer (docs/KREYOL_STYLE_GUIDE.md +
+// kreyol_lexicon.json v1.0.0). Known STT confusions only; preserve dialect.
+const KREYOL_CORRECTIONS = [
+  [/\bhey\s+(bas|boss)\b/gi, "Hey Baz"], [/\be\s+baz\b/gi, "Hey Baz"],
+  [/\b(?:bonjour|bonjou)\s+(bas|boss)\b/gi, "bonjou Baz"],
+  [/\bmwe\b/gi, "mwen"], [/\bkombyen\b|\bkonbien\b|\bcombien\b/gi, "konbyen"],
+  [/\bbonjour\b/gi, "bonjou"], [/\bbonsoir\b/gi, "bonswa"], [/\bmerci\b/gi, "mèsi"],
+  [/\bouais\b/gi, "wi"], [/\bcomment\b/gi, "kijan"], [/\bpourquoi\b/gi, "poukisa"],
+  [/\bport[- ]au[- ]prince\b/gi, "Pòtoprens"], [/\bcap[- ]haïtien\b/gi, "Kap Ayisyen"],
+  [/\bgonaïves\b/gi, "Gonayiv"], [/\bjacmel\b/gi, "Jakmèl"], [/\bles cayes\b/gi, "Okay"],
+  [/\bdeux ans\b/gi, "de zan"], [/\bquatre ans\b/gi, "katran"],
+  [/\bet quart\b/gi, "eka"], [/\bet demie\b/gi, "edmi"],
+  [/\bje (?:ne )?sais pas\b/gi, "m pa konnen"],
+  [/\bs['’]il vous plaît\b/gi, "tanpri"],
+  [/\bkreyol\b/gi, "kreyòl"], [/\bmesi\b/gi, "mèsi"],
+];
+function correctKreyolTranscript(raw) {
+  let out = String(raw || "").trim();
+  for (const [re, rep] of KREYOL_CORRECTIONS) out = out.replace(re, rep);
+  out = out.replace(/\s+/g, " ").trim();
+  return out ? out[0].toUpperCase() + out.slice(1) : out;
+}
+
 async function refineTranscriptWithGroq(rawTranscript, env, userLanguage = "ht") {
   const text = String(rawTranscript || "").trim();
   const apiKey = (env.GROQ_API_KEY || "").trim();
-  if (!text || !apiKey || userLanguage !== "ht" || text.length < 4) return text;
+  if (!text || !apiKey || (userLanguage !== "ht" && userLanguage !== "auto") || text.length < 4) return text;
   try {
     const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -970,7 +1066,10 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   }
   const data = await resp.json();
   const raw = String(data?.text || "").trim();
-  return wLang === "ht" ? refineTranscriptWithGroq(raw, env, userLanguage) : raw;
+  const deterministic = wLang === "ht" ? correctKreyolTranscript(raw) : raw;
+  const corrected = wLang === "ht" ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : raw;
+  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, raw, corrected }));
+  return { raw_transcript: raw, corrected_transcript: corrected, asr_language: wLang, asr_model: model };
 }
 
 function resolveCfLocation(request, clientLocation) {
@@ -1986,8 +2085,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.1-offline: Bundled offline UI (airplane mode works), cancel-safe native TTS, sentence streaming, split Konvèsasyon (default ON) + Hands-free (default OFF) controls, permanent release keystore.",
-        notes_ht: "BAZ v1.6.1-offline: UI offline entegre (mache nan mòd avyon), TTS natif san erè stop, lekti pa fraz, bouton Konvèsasyon (ON) ak Hands-free (OFF) separe, kle siyati pèmanan.",
+        notes: "BAZ v1.6.2: Hold glowing B for Hands-free (tap = one turn), no main-screen chips (Paramèt toggles only), Groq Whisper ht forced + Kreyòl correction lexicon, mic state machine, permanent release keystore.",
+        notes_ht: "BAZ v1.6.2: Kenbe B ki klere a pou Hands-free (tape = yon tou), pa gen chip sou ekran prensipal (Paramèt sèlman), Whisper ht fòse + leksik koreksyon kreyòl, machin eta mikwo, kle siyati pèmanan.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
@@ -2211,7 +2310,8 @@ export default {
         const userLocation = await resolveLocationWithCoords(
           request, form.get("location_coords"), clientLoc,
           typeof form.get("timezone") === "string" ? form.get("timezone") : "");
-        const transcript = await transcribeWithGroqWhisper(audio, env, userLang);
+        const stt = await transcribeWithGroqWhisper(audio, env, userLang);
+        const transcript = stt.corrected_transcript;
         if (!transcript) {
           return json({
             user_text: "",
@@ -2229,6 +2329,11 @@ export default {
         }
         const result = await runChatTurn(transcript, history, env, deviceClock, userLang, userLocation);
         result.asr_backend = "groq";
+        result.asr_language = stt.asr_language;
+        result.asr_model = stt.asr_model;
+        result.raw_transcript = stt.raw_transcript;
+        result.corrected_transcript = stt.corrected_transcript;
+        result.display_text = result.response;
         result.language = userLang;
         if (userLocation) result.location = userLocation;
         return json(result);
@@ -2454,13 +2559,16 @@ export default {
 
         // Audio / Sound Analysis (Transcribe + Informative Report)
         if (analysisType === "audio" && audioFile) {
-          const transcript = await transcribeWithGroqWhisper(audioFile, env, userLang);
+          const sttA = await transcribeWithGroqWhisper(audioFile, env, userLang);
+          const transcript = sttA.corrected_transcript;
           const prompt = transcript
             ? `Odyo/son telechaje (${fileName}). Transkripsyon:\n"""\n${transcript}\n"""\n${userMsg || "Analize kontni odyo sa a, rezime pwen kle yo, epi bay fidbak/rapò itil an Markdown."}`
             : `Itilizatè a telechaje yon fichye odyo (${fileName}), men pa gen pawòl klè ki detekte. Eksplike sa epi bay sijesyon itil.`;
           const result = await runChatTurn(prompt, history, env, deviceClock, userLang, userLocation, userMemory, isReport);
           result.analysis_type = "audio";
           result.transcript = transcript;
+          result.raw_transcript = sttA.raw_transcript;
+          result.asr_language = sttA.asr_language;
           result.user_text = userMsg || `Odyo: ${fileName}`;
           return json(result);
         }

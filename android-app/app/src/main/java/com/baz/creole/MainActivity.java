@@ -64,6 +64,25 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private SpeechRecognizer wakeRecognizer;
     private boolean wakeEnabled = false;
     private boolean wakeListening = false;
+    // MIC STATE MACHINE (single owner, 1.6.2): IDLE, WAKE_ARMED, LISTENING,
+    // THINKING, SPEAKING, HANDSFREE_LISTENING. One recognizer alive at a
+    // time (destroy/release before next), generation counter so stale
+    // callbacks cannot restart/kill the current session, 400ms debounce,
+    // 800ms error backoff, max 5 retries then IDLE (never infinite loop).
+    // Mic indicator on only in WAKE_ARMED/LISTENING/HANDSFREE_LISTENING.
+    private String micState = "IDLE";
+    private int micGeneration = 0;
+    private int micRetries = 0;
+    private long micLastTransitionAt = 0;
+    private boolean micTransition(String to, String reason) {
+        long now = System.currentTimeMillis();
+        if (!to.equals(micState) && now - micLastTransitionAt < 400 && !"IDLE".equals(to)) {
+            Log.i("BAZ_MIC", micState + "->" + to + " debounced reason=" + reason + " gen=" + micGeneration);
+            return false;
+        }
+        Log.i("BAZ_MIC", micState + "->" + to + " reason=" + reason + " gen=" + (++micGeneration));
+        micState = to; micLastTransitionAt = now; return true;
+    }
     private AudioFocusRequest wakeFocusRequest;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WebView webView;
@@ -735,27 +754,37 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     private void startWakeListening() {
         if (!wakeEnabled || wakeListening) return;
+        if (!micTransition("WAKE_ARMED", "wake-start")) {
+            mainHandler.postDelayed(() -> { if (wakeEnabled && !wakeListening) startWakeListening(); }, 420);
+            return;
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             Log.e("BAZ_WAKE", "SpeechRecognizer unavailable on device");
             dispatchWakeEvent("error", "SpeechRecognizer pa disponib sou aparèy sa a");
             return;
         }
         if (!requestWakeAudioFocus()) Log.w("BAZ_WAKE", "audio focus not granted, listening anyway");
-        if (wakeRecognizer == null) {
+        if (wakeRecognizer != null) { // destroy/release before creating next
+            try { wakeRecognizer.destroy(); } catch (Exception ignored) {}
+            wakeRecognizer = null;
+        }
+        {
+            final int gen = micGeneration;
             wakeRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
             wakeRecognizer.setRecognitionListener(new RecognitionListener() {
-                public void onResults(Bundle b) { handleWakeResults(b); restartWakeSoon(400); }
-                public void onPartialResults(Bundle b) { handleWakeResults(b); }
+                public void onResults(Bundle b) { if (gen != micGeneration) return; micRetries = 0; handleWakeResults(b); restartWakeSoon(800); }
+                public void onPartialResults(Bundle b) { if (gen != micGeneration) return; handleWakeResults(b); }
                 public void onError(int error) {
+                    if (gen != micGeneration) return;
                     wakeListening = false;
                     Log.w("BAZ_WAKE", "recognizer error=" + error);
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                         dispatchWakeEvent("error", "Pèmisyon mikwo bloke");
                         return;
                     }
-                    restartWakeSoon(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1200 : 600);
+                    restartWakeSoon(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 1200 : 800);
                 }
-                public void onReadyForSpeech(Bundle b) { Log.i("BAZ_WAKE", "listening for Hey Baz"); }
+                public void onReadyForSpeech(Bundle b) { micRetries = 0; Log.i("BAZ_WAKE", "listening for Hey Baz"); }
                 public void onBeginningOfSpeech() {}
                 public void onRmsChanged(float rms) {}
                 public void onBufferReceived(byte[] buf) {}
@@ -780,13 +809,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     private void restartWakeSoon(long delayMs) {
         wakeListening = false;
-        if (!wakeEnabled) return;
-        mainHandler.postDelayed(() -> { if (wakeEnabled) startWakeListening(); }, delayMs);
+        if (!wakeEnabled) { micTransition("IDLE", "wake-off"); return; }
+        if (++micRetries > 5) {
+            micRetries = 0; wakeEnabled = false;
+            micTransition("IDLE", "max-retries");
+            dispatchWakeEvent("error", "Mikwo a kanpe apre plizyè esè. Tape B a pou w pale.");
+            return;
+        }
+        final int gen = micGeneration;
+        mainHandler.postDelayed(() -> { if (wakeEnabled && gen == micGeneration) startWakeListening(); },
+            Math.max(delayMs, 800));
     }
     private void stopWakeListening() {
         wakeListening = false;
-        if (wakeRecognizer != null) try { wakeRecognizer.stopListening(); wakeRecognizer.cancel(); } catch (Exception ignored) {}
+        micGeneration++; // stale callbacks from this session are now inert
+        if (wakeRecognizer != null) {
+            try { wakeRecognizer.stopListening(); wakeRecognizer.cancel(); wakeRecognizer.destroy(); }
+            catch (Exception ignored) {}
+            wakeRecognizer = null;
+        }
         abandonWakeAudioFocus();
+        if (!wakeEnabled) micTransition("IDLE", "wake-stop");
     }
     private long lastWakeAt = 0;
     private void handleWakeResults(Bundle b) {
@@ -803,7 +846,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             lastWakeAt = now;
             String trailing = m.group(2) != null ? m.group(2).trim() : "";
             Log.i("BAZ_WAKE", "wake heard: \"" + t + "\" trailing=\"" + trailing + "\"");
-            stopWakeListening(); // hand mic + audio focus to the active turn
+            micTransition("LISTENING", "wake-heard-release");
+            stopWakeListening(); // wake listener RELEASES mic; JS listening turn owns it now
             dispatchWakeEvent("wake", trailing);
             return;
         }

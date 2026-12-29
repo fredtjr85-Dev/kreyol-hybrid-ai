@@ -1,0 +1,42 @@
+{
+  "lexicon_version": "1.0.0",
+  "updated": "2026-12-29",
+  "source_of_truth": "docs/KREYOL_STYLE_GUIDE.md",
+  "whisper_prompt_vocab": ["BAZ","Kreyòl Ayisyen","Fanm","Gason","kanpe","ase","mèsi","orevwa","kijan ou ye","de zan","dezan","katran","eka","edmi","kòb","Ayiti","Pòtoprens","Okay","Kap Ayisyen","Gonayiv","Jakmèl","Florida","Miami","Port Saint Lucie"],
+  "wake_phrases": ["hey baz","e baz","hey bas","ok baz","bonjou baz"],
+  "stop_phrases": ["kanpe","ase","orevwa","mèsi ase"],
+  "corrections": {
+    "mwe":"mwen","kombyen":"konbyen","konbien":"konbyen","kijan ou ye":"kijan ou ye",
+    "bonjour":"bonjou","bonsoir":"bonswa","merci":"mèsi","ouais":"wi",
+    "comment":"kijan","combien":"konbyen","pourquoi":"poukisa",
+    "port-au-prince":"Pòtoprens","port au prince":"Pòtoprens","cap-haïtien":"Kap Ayisyen",
+    "gonaïves":"Gonayiv","jacmel":"Jakmèl","les cayes":"Okay",
+    "deux ans":"de zan","quatre ans":"katran","et quart":"eka","et demie":"edmi",
+    "je ne sais pas":"m pa konnen","je sais pas":"m pa konnen",
+    "s'il vous plaît":"tanpri","s il vous plaît":"tanpri"
+  },
+  "calques_to_avoid": [
+    {"avoid":"mwen ap ale fè yon desizyon","natural":"m pral deside"},
+    {"avoid":"sa fè sans","natural":"sa gen sans"},
+    {"avoid":"mwen gen bezwen de","natural":"m bezwen"},
+    {"avoid":"an tèm de","natural":"pou sa ki konsène"}
+  ],
+  "regional_variants_accepted": ["kounya","kounye a","anfòm","n ap kenbe","sak pase","tèt chaje","pran san w"],
+  "numbers_time_money": {
+    "display_de_zan":"de zan","tts_dezan":"dezan","display_ennan":"ennan","tts_inè":"inè",
+    "eka":"quarter past","edmi":"half past","mwens_ka":"quarter to (confirm with Fred)",
+    "plus509_spoken":"plis senk san nèf + pairs (confirm with Fred)",
+    "numeric_date_ambiguous":"US month-first when both <=12; HT day-first when first >12 (confirm with Fred)",
+    "year_reading":"full cardinal, e.g. 2026 = de mil vennsis (confirm with Fred)"
+  },
+  "test_corpus": [
+    {"id":1,"spoken":"Bonjou Baz, kijan ou ye jodi a?","simulated_raw":"Bonjour Bas, comment ou ye jodi a?","corrected":"Bonjou Baz, kijan ou ye jodi a?","response_example":"Bonjou! M anfòm, mèsi. E ou menm, kijan w ye?"},
+    {"id":2,"spoken":"Mwen gen de zan depi m ap viv isit la.","simulated_raw":"Mwe gen deux ans depi m ap viv isit la.","corrected":"Mwen gen de zan depi m ap viv isit la.","response_example":"De zan deja! Tan an pase vit. Kijan w renmen l isit la?"},
+    {"id":3,"spoken":"Li te rele m a eka edmi, m pat ka reponn.","simulated_raw":"Li te rele m a et quart et demie, m pat ka reponn.","corrected":"Li te rele m a eka edmi, m pat ka reponn.","response_example":"Oke, m konprann. Ou vle m ede w rele l tounen?"},
+    {"id":4,"spoken":"Konbyen kòb sa koute an dola?","simulated_raw":"Combien kòb sa koute an dola?","corrected":"Konbyen kòb sa koute an dola?","response_example":"Di m ki bagay la, epi m ap di w pri a an dola."},
+    {"id":5,"spoken":"M pral Pòtoprens demen si Bondye vle.","simulated_raw":"M pral Port-au-Prince demen si Bondye vle.","corrected":"M pral Pòtoprens demen si Bondye vle.","response_example":"Si Bondye vle! Fè atansyon sou wout la, epi ekri m lè w rive."},
+    {"id":6,"spoken":"Kanpe, ase, mèsi anpil.","simulated_raw":"Kanpe, ase, merci anpil.","corrected":"Kanpe, ase, mèsi anpil.","response_example":"Orevwa! M la lè w bezwen m."},
+    {"id":7,"spoken":"Ki kote m ye kounye a, ki tanperati a?","simulated_raw":"Ki kote m ye kounye a, ki tanperati a?","corrected":"Ki kote m ye kounye a, ki tanperati a?","response_example":"M ap gade kote w ye ak tanperati a pou ou kounye a."},
+    {"id":8,"spoken":"Rakonte m yon ti istwa kout an kreyòl natirèl.","simulated_raw":"Rakonte m yon ti istwa kout an kreyòl natirèl.","corrected":"Rakonte m yon ti istwa kout an kreyòl natirèl.","response_example":"Yon fwa, yon ti zwazo t ap chèche manje... Ou vle m kontinye istwa a?"}
+  ]
+}

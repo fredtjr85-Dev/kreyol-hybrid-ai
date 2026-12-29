@@ -43,10 +43,6 @@
       </button>
 
       <div class="topbar-actions">
-        <button id="wake-word-btn" class="wake-pill" type="button" aria-pressed="false" title="Aktive / dezaktive Hey Baz" aria-label="Hey Baz wake word">
-          <span class="wake-dot" aria-hidden="true"></span>
-          <span class="wake-label">Hey Baz</span>
-        </button>
         <button id="theme-quick-btn" class="icon-btn" type="button" title="Chanje tèm (Navy / Off-White)" aria-label="Chanje tèm">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="5" />
@@ -92,7 +88,7 @@
         </div>
         <form id="chat-form" class="composer-box glass-panel">
           <input id="file-upload-input" type="file" hidden accept="image/*,audio/*,.pdf,.txt,.md,.csv,.json" />
-          <button id="mic-btn" class="icon-square mic-primary baz-mic-btn" type="button" title="Peze pou pale · Tap to speak (Hey Baz)" aria-label="Peze pou pale ak Baz">
+          <button id="mic-btn" class="icon-square mic-primary baz-mic-btn" type="button" title="Tape B: yon tou · Kenbe B 600ms: Hands-free" aria-label="Peze pou pale ak Baz">
             <svg id="baz-header-logo" class="baz-svg baz-mic-svg" data-baz-state="idle" viewBox="0 0 120 120" width="38" height="38" role="img" aria-hidden="true">
               <!-- Static B shell -->
               <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
@@ -137,7 +133,7 @@
           </button>
         </form>
         <div class="composer-meta-row">
-          <p class="composer-hint" style="margin:0;"><strong>Peze B pou pale</strong> · oubyen di <strong>Hey Baz</strong></p>
+          <p class="composer-hint" style="margin:0;"><strong>Tape B pou pale · Kenbe B pou Hands-free</strong> · oubyen di <strong>Hey Baz</strong></p>
           <button id="research-mode-btn" class="research-mode-btn" type="button" aria-pressed="false" title="Aktive mòd rapò rechèch milti-paj">📚 Rechèch</button>
         </div>
         <p class="ai-disclaimer">Baz ka fè erè. Tanpri verifye enfòmasyon enpòtan yo.</p>
@@ -210,7 +206,15 @@
             <input id="wake-word-toggle" type="checkbox" />
           </div>
           <div id="wake-word-status" class="helper-text">
-            Peze <strong>Hey Baz</strong> anwo a pou Baz koute w san w pa manyen bouton an.
+            Di <strong>Hey Baz</strong> pou Baz koute w. Tape B a pou yon tou, kenbe B a 600ms pou Hands-free.
+          </div>
+          <div class="toggle-row">
+            <span>Konvèsasyon (Baz koute apre yon kesyon)</span>
+            <input id="conversation-toggle" type="checkbox" checked />
+          </div>
+          <div class="toggle-row">
+            <span>Hands-free (kenbe B a tou mache)</span>
+            <input id="handsfree-toggle" type="checkbox" />
           </div>
           <div class="toggle-row">
             <span>Aktive repons vwa</span>

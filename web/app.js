@@ -979,8 +979,38 @@
     } catch (_) {}
   }
 
+  // MIC STATE MACHINE (single owner): IDLE, WAKE_ARMED, LISTENING, THINKING,
+  // SPEAKING, HANDSFREE_LISTENING. Every mic start/stop goes through
+  // toggleMic(); generation counter makes stale callbacks harmless,
+  // transitions debounced 400ms, errors back off 800ms (see catch below).
+  // Android mic indicator = real state: on only while state.recording.
+  const MicOwner = { state: "IDLE", generation: 0, lastTransitionAt: 0, retries: 0,
+    transition(to, reason) {
+      const now = Date.now();
+      if (to !== this.state && now - this.lastTransitionAt < 400 && to !== "IDLE") {
+        console.log(`BAZ_MIC: ${this.state}->${to} debounced reason=${reason} gen=${this.generation}`);
+        return false;
+      }
+      console.log(`BAZ_MIC: ${this.state}->${to} reason=${reason} gen=${++this.generation}`);
+      this.state = to; this.lastTransitionAt = now; return true;
+    } };
+  window.__bazMicOwner = MicOwner;
+  // Deterministic Kreyòl correction (lexicon v1.0.0) for native/wake transcripts
+  window.__correctKreyolTranscript = function correctKreyolTranscript(raw) {
+    let out = String(raw || "").trim();
+    const rules = [[/\bhey\s+(bas|boss)\b/gi,"Hey Baz"],[/\bmwe\b/gi,"mwen"],
+      [/\bkombyen\b|\bcombien\b/gi,"konbyen"],[/\bbonjour\b/gi,"bonjou"],
+      [/\bbonsoir\b/gi,"bonswa"],[/\bmerci\b/gi,"mèsi"],[/\bcomment\b/gi,"kijan"],
+      [/\bpourquoi\b/gi,"poukisa"],[/\bport[- ]au[- ]prince\b/gi,"Pòtoprens"],
+      [/\bdeux ans\b/gi,"de zan"],[/\bet quart\b/gi,"eka"],[/\bet demie\b/gi,"edmi"]];
+    for (const [re, rep] of rules) out = out.replace(re, rep);
+    out = out.replace(/\s+/g, " ").trim();
+    if (out !== String(raw || "").trim()) console.log(`BAZ_STT raw->corrected: ${JSON.stringify(raw)} -> ${JSON.stringify(out)}`);
+    return out;
+  };
   async function toggleMic() {
     if (state.recording) {
+      MicOwner.transition("THINKING", "stop/process");
       state.recording = false;
       micBtn.classList.remove("recording");
       _stopMicMeter();
@@ -1028,6 +1058,7 @@
           noiseSuppression: true,
           autoGainControl: true,
           channelCount: 1,
+          sampleRate: { ideal: 16000 },
         },
       });
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1062,6 +1093,8 @@
       source.connect(state.processor);
       state.processor.connect(state.audioCtx.destination);
       state.recording = true;
+      MicOwner.retries = 0;
+      MicOwner.transition(window.__bazHandsFree ? "HANDSFREE_LISTENING" : "LISTENING", "mic-start");
       micBtn.classList.add("recording");
       if (window.__setBazState) window.__setBazState("listening", "Pale ave m.");
       _startMicMeter(state.audioCtx, source);
@@ -2411,7 +2444,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     if (window.__setBazState) window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
     const cmd = String(trailing || "").trim();
     if (cmd.length >= 4) {
-      submitText(cmd).finally(() => { if (wakeEnabled && window.AndroidSystem.resumeWakeWord) window.AndroidSystem.resumeWakeWord(); });
+      submitText(window.__correctKreyolTranscript(cmd)).finally(() => { if (wakeEnabled && window.AndroidSystem.resumeWakeWord) window.AndroidSystem.resumeWakeWord(); });
     } else {
       setTimeout(() => {
         if (!state.recording && !state.busy) {
@@ -2493,7 +2526,7 @@ console.log(data.backend, data.response, data.audio_url);`;
           window.__setBazState("wake", "Wi, m la. Kisa w bezwen?");
 
           if (result.isFinal && trailing.length >= 4) {
-            submitText(trailing).finally(() => {
+            submitText(window.__correctKreyolTranscript(trailing)).finally(() => {
               wakePaused = false;
               scheduleWakeRestart(800);
             });
@@ -2555,7 +2588,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     } else {
       pauseWakeListener();
       if (hasNativeWake()) { try { window.AndroidSystem.setWakeWordEnabled(false); } catch (_) {} }
-      updateWakeUI('Peze "Hey Baz" anwo a pou Baz koute w otomatikman.');
+      updateWakeUI('Aktive Hey Baz isit la, oubyen tape/kenbe B a.');
     }
   }
 
@@ -3441,70 +3474,122 @@ console.log(data.backend, data.response, data.audio_url);`;
   if (initialSettings.wakeWord && (SpeechRec || hasNativeWake())) {
     wakeEnabled = true;
     if (hasNativeWake()) startWakeListener();
-    else updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
+    else updateWakeUI('Di "Hey Baz" pou Baz koute w.');
   }
 
-  // Phase 2.1 C+D: conversation mode + intentional offline state.
-  (function bazPhase21() {
+  // Hold-B (1.6.2): NO main-screen Konvèsasyon/Hands-free chips, NO top
+  // Hey Baz pill. Paramèt toggles only (separate keys, defaults unchanged:
+  // Konvèsasyon ON, Hands-free OFF). Tap B = one turn; hold B 600ms =
+  // toggle Hands-free (haptic + chime, long-press never fires tap).
+  // Gemini-style slim bar above composer: Ap koute / Ap reflechi / BAZ ap pale.
+  (function bazHoldB() {
     const offline = new URLSearchParams(location.search).get("offline") === "1" || !navigator.onLine;
-    // Docked controls: pill row lives inside .composer-wrap (sticky,
-    // safe-area aware) so it moves with the composer/keyboard and
-    // never floats over messages. No position:fixed anywhere here.
     const composerWrap = document.querySelector(".composer-wrap");
     const composerBox = document.getElementById("chat-form");
-    let chipRow = document.getElementById("baz-chip-row");
-    if (!chipRow) {
-      chipRow = document.createElement("div");
-      chipRow.id = "baz-chip-row"; chipRow.className = "baz-chip-row";
-      chipRow.setAttribute("role", "group");
-      chipRow.setAttribute("aria-label", "Konvèsasyon ak Hands-free");
-      if (composerWrap && composerBox) composerWrap.insertBefore(chipRow, composerBox);
-      else if (composerWrap) composerWrap.appendChild(chipRow);
-      else document.body.appendChild(chipRow);
-    }
+    const style = document.createElement("style");
+    style.textContent = `
+      #baz-listen-bar{display:none;align-items:center;gap:10px;margin:0 auto 8px;padding:7px 16px;
+        border-radius:999px;width:fit-content;max-width:92%;font-size:14px;font-weight:600;
+        background:linear-gradient(90deg,rgba(27,122,67,.22),rgba(210,16,52,.22));
+        border:1px solid rgba(245,158,11,.55);backdrop-filter:blur(8px)}
+      #baz-listen-bar.on{display:flex}
+      #baz-listen-bar .baz-bar-wave{display:inline-flex;gap:3px;align-items:flex-end;height:16px}
+      #baz-listen-bar .baz-bar-wave i{width:4px;border-radius:2px;background:#F59E0B;animation:bazWave 0.9s ease-in-out infinite}
+      #baz-listen-bar .baz-bar-wave i:nth-child(2){background:#D21034;animation-delay:.15s;height:16px}
+      #baz-listen-bar .baz-bar-wave i:nth-child(1){height:10px}
+      #baz-listen-bar .baz-bar-wave i:nth-child(3){background:#1B7A43;animation-delay:.3s;height:12px}
+      @keyframes bazWave{0%,100%{transform:scaleY(.5)}50%{transform:scaleY(1.15)}}
+      #mic-btn.baz-handsfree-glow{box-shadow:0 0 0 3px rgba(245,158,11,.75),0 0 22px 6px rgba(27,122,67,.65),0 0 34px 10px rgba(210,16,52,.45);border-radius:50%}
+      .baz-chip-row,.baz-conversation-chip{display:none!important}`;
+    document.head.appendChild(style);
+    const bar = document.createElement("div");
+    bar.id = "baz-listen-bar"; bar.setAttribute("role", "status"); bar.setAttribute("aria-live", "polite");
+    bar.innerHTML = '<span class="baz-bar-wave" aria-hidden="true"><i></i><i></i><i></i></span><span id="baz-listen-label">Ap koute...</span>';
+    if (composerWrap && composerBox) composerWrap.insertBefore(bar, composerBox);
+    else if (composerWrap) composerWrap.appendChild(bar);
     if (offline && !document.getElementById("baz-offline-banner")) {
       const b = document.createElement("div");
-      b.id = "baz-offline-banner"; b.className = "baz-offline-banner"; b.setAttribute("role","status");
+      b.id = "baz-offline-banner"; b.className = "baz-offline-banner"; b.setAttribute("role", "status");
       b.textContent = "Mòd offline — vwa Fatiman aktif";
-      chipRow.parentNode.insertBefore(b, chipRow);
+      bar.parentNode.insertBefore(b, bar);
     }
-    // Split controls: Konvèsasyon default ON (? follow-up only) +
-    // Hands-free default OFF (continuous). Separate localStorage keys.
-    // Mic OFF idle either way; stop phrases exit both.
     let conversationMode = true; try { const v = localStorage.getItem("baz_conversation_mode"); conversationMode = v === null ? true : v === "true"; } catch (_) {}
     let keepListening = false; try { keepListening = localStorage.getItem("baz_keep_listening") === "true"; } catch (_) {}
+    window.__bazHandsFree = keepListening;
     let emptyListens = 0;
-    const mkChip = (id, title) => { const c = document.createElement("button"); c.id = id; c.type = "button"; c.className = "baz-conversation-chip"; c.title = title; chipRow.appendChild(c); return c; };
-    const convChip = mkChip("baz-conversation-chip", "Konvèsasyon: apre yon kesyon, Baz koute repons ou");
-    const hfChip = mkChip("baz-handsfree-chip", "Hands-free / Keep Listening (opt-in continuous)");
+    const convToggle = document.getElementById("conversation-toggle");
+    const hfToggle = document.getElementById("handsfree-toggle");
     const paint = () => {
-      convChip.textContent = conversationMode ? "Konvèsasyon: ON" : "Konvèsasyon: OFF";
-      convChip.setAttribute("aria-pressed", String(conversationMode));
-      hfChip.textContent = keepListening ? "Hands-free: ON" : "Hands-free: OFF";
-      hfChip.setAttribute("aria-pressed", String(keepListening));
+      if (convToggle) convToggle.checked = conversationMode;
+      if (hfToggle) hfToggle.checked = keepListening;
+      window.__bazHandsFree = keepListening;
+      micBtn.classList.toggle("baz-handsfree-glow", keepListening);
+      micBtn.setAttribute("aria-pressed", String(keepListening));
+      if (!keepListening && !state.recording && !state.busy) bar.classList.remove("on");
     };
-    convChip.addEventListener("click", () => { conversationMode = !conversationMode; try{localStorage.setItem("baz_conversation_mode",String(conversationMode));}catch(_){} paint(); if(!conversationMode && !keepListening && state.recording) toggleMic(); });
-    hfChip.addEventListener("click", () => { keepListening = !keepListening; try{localStorage.setItem("baz_keep_listening",String(keepListening));}catch(_){} paint(); if(!keepListening && state.recording) toggleMic(); });
+    const chime = (on) => { try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(); const notes = on ? [587.33, 880] : [880, 587.33];
+      notes.forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = f; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + i * 0.14); o.stop(ctx.currentTime + i * 0.14 + 0.16); });
+    } catch (_) {} };
+    const setHandsFree = (on, reason) => {
+      keepListening = Boolean(on);
+      try { localStorage.setItem("baz_keep_listening", String(keepListening)); } catch (_) {}
+      paint(); chime(keepListening);
+      if (navigator.vibrate) navigator.vibrate(keepListening ? [40, 40, 40] : 60);
+      console.log(`BAZ_MIC: handsfree=${keepListening} reason=${reason}`);
+      if (keepListening && !state.recording && !state.busy) toggleMic();
+      if (!keepListening && state.recording) toggleMic();
+      if (!keepListening) bar.classList.remove("on");
+    };
+    window.__bazSetHandsFree = setHandsFree;
+    if (convToggle) convToggle.addEventListener("change", () => {
+      conversationMode = convToggle.checked;
+      try { localStorage.setItem("baz_conversation_mode", String(conversationMode)); } catch (_) {}
+      paint(); if (!conversationMode && !keepListening && state.recording) toggleMic();
+    });
+    if (hfToggle) hfToggle.addEventListener("change", () => setHandsFree(hfToggle.checked, "paramet"));
+    // Hold B 600ms; suppress the tap/click that follows a long press.
+    let holdTimer = null, longPressed = false;
+    micBtn.addEventListener("pointerdown", () => {
+      longPressed = false;
+      holdTimer = setTimeout(() => { longPressed = true; setHandsFree(!keepListening, "hold-B"); }, 600);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+      micBtn.addEventListener(ev, () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }));
+    micBtn.addEventListener("click", (e) => {
+      if (longPressed) { e.preventDefault(); e.stopImmediatePropagation(); longPressed = false; }
+    }, true);
+    // Bar + state sync: wrap __setBazState (wake indicator is transient:
+    // wake -> chime/glow -> listening replaces it, bar shows Ap koute).
+    const origSetState = window.__setBazState;
+    window.__setBazState = function (mode, msg) {
+      if (origSetState) origSetState(mode, msg);
+      const label = document.getElementById("baz-listen-label");
+      const labels = { listening: "Ap koute...", thinking: "Ap reflechi...", speaking: "BAZ ap pale...", wake: "Ap koute..." };
+      if (labels[mode]) { if (label) label.textContent = labels[mode]; bar.classList.add("on"); }
+      else if (!keepListening) bar.classList.remove("on");
+      if (mode === "idle" && window.__bazMicOwner && !state.recording)
+        window.__bazMicOwner.transition(keepListening ? "HANDSFREE_LISTENING" : "IDLE", "ui-idle");
+    };
     paint();
     window.__bazConversationFollowUp = (spokenText) => {
-      // Konvèsasyon ON: after BAZ asks a question, one listen window
-      // (350ms echo guard; 1.8s silence process / 5.5s no-answer close in VAD).
-      // Hands-free ON: also listen after any finished reply (continuous).
       const isQuestion = /\?\s*$/.test(String(spokenText || "").trim());
-      if (!(conversationMode && isQuestion) && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); return; }
-      setTimeout(() => { // 300-400ms echo guard, AudioFocus TTS->recognizer via mic path
+      if (!(conversationMode && isQuestion) && !keepListening) { if (window.__setBazState) window.__setBazState("idle", ""); return; }
+      setTimeout(() => { // 350ms echo guard after TTS
         if (!state.busy && !state.recording) toggleMic();
       }, 350);
     };
     window.__bazConversationStopCheck = (text) => {
       const t = String(text || "").trim().toLowerCase();
-      if (!t) { if (++emptyListens >= 2 && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); } return true; }
+      if (!t) { if (++emptyListens >= 2 && !keepListening) { if (window.__setBazState) window.__setBazState("idle", ""); } return true; }
       emptyListens = 0;
-      if (["stop","kanpe","ase","mèsi","mesi","bye","orevwa"].some(w => t === w || t.startsWith(w + " "))) {
-        // Stop phrases exit BOTH modes.
+      if (["stop", "kanpe", "ase", "mèsi", "mesi", "bye", "orevwa"].some(w => t === w || t.startsWith(w + " "))) {
         conversationMode = false; keepListening = false;
-        try{localStorage.setItem("baz_conversation_mode","false");localStorage.setItem("baz_keep_listening","false");}catch(_){}
-        paint();
+        try { localStorage.setItem("baz_conversation_mode", "false"); localStorage.setItem("baz_keep_listening", "false"); } catch (_) {}
+        paint(); bar.classList.remove("on");
         if (window.NativeBridge && window.NativeBridge.stop) window.NativeBridge.stop();
         if (state.recording) toggleMic();
         if (window.__setBazState) window.__setBazState("idle", "Orevwa!");
@@ -3513,5 +3598,4 @@ console.log(data.backend, data.response, data.audio_url);`;
       return false;
     };
   })();
-
 })();
