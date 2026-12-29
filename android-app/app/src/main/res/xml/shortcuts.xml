@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BAZ 1.6.7 static app shortcuts (long-press launcher icon). Kreyol labels. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pale"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="Pale ak BAZ"
+        android:shortcutLongLabel="Pale ak Baz ou, m'ap tandew!">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="baz://pale"
+            android:targetPackage="com.baz.creole"
+            android:targetClass="com.baz.creole.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="nouvel"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="Nouvèl Ayiti"
+        android:shortcutLongLabel="Ki nouvèl jodi a Ayiti?">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="baz://nouvel"
+            android:targetPackage="com.baz.creole"
+            android:targetClass="com.baz.creole.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="bagay"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="Bagay Nouvo"
+        android:shortcutLongLabel="Bagay nouvo pou ou">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="baz://bagay"
+            android:targetPackage="com.baz.creole"
+            android:targetClass="com.baz.creole.MainActivity" />
+    </shortcut>
+</shortcuts>

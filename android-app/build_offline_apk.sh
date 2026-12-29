@@ -18,8 +18,8 @@ ORT_VERSION="1.20.0"
 ORT_CACHE="$DIR/.ort-cache"
 ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
 ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
-VERSION_CODE=166
-VERSION_NAME="1.6.6-offline"
+VERSION_CODE=167
+VERSION_NAME="1.6.7-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
@@ -37,7 +37,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v1.6.6-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v1.6.7-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -109,7 +109,9 @@ cp "$BUILD/unaligned.apk" "$BUILD/with_dex.apk"
 (cd "$BUILD/dex" && zip -q "$BUILD/with_dex.apk" classes*.dex)
 # Native libs stored uncompressed so the loader can mmap/extract them.
 mkdir -p "$BUILD/lib"
-for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+# 1.6.7 lean: ship arm64 + armeabi-v7a only. x86/x86_64 ORT libs are
+# emulator-only dead weight (~tens of MB) on real Haiti/dyaspora phones.
+for abi in arm64-v8a armeabi-v7a; do
   if [ -d "$BUILD/ort/jni/$abi" ]; then
     mkdir -p "$BUILD/lib/$abi"
     cp "$BUILD/ort/jni/$abi"/*.so "$BUILD/lib/$abi/"
