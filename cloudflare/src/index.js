@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.2";
-const CURRENT_APP_VERSION_CODE = 162;
+const CURRENT_APP_VERSION = "1.6.3";
+const CURRENT_APP_VERSION_CODE = 163;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2153,7 +2153,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1K2zYWMOtaKhzL4DRe5ZNaTAAzmTbzBac/view";
+      "https://drive.google.com/file/d/18MVSv_gMAJ3YuQqeF9R2YtvkvvzDphke/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2185,8 +2185,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.2: Hold glowing B for Hands-free (tap = one turn), no main-screen chips (Paramèt toggles only), Groq Whisper ht forced + Kreyòl correction lexicon, mic state machine, permanent release keystore.",
-        notes_ht: "BAZ v1.6.2: Kenbe B ki klere a pou Hands-free (tape = yon tou), pa gen chip sou ekran prensipal (Paramèt sèlman), Whisper ht fòse + leksik koreksyon kreyòl, machin eta mikwo, kle siyati pèmanan.",
+        notes: "BAZ v1.6.3: Silent wake (on-device recognizer, exponential backoff, beep suppression, side-button opt-in) + connected news, social, and deep research (zero-cost RSS/Wikipedia/Commons, rich source cards, Paramèt toggles).",
+        notes_ht: "BAZ v1.6.3: Reveye an silans (rekonesans sou aparèy la, backoff eksponansyèl, koupe bip, bouton sou kote sèlman si w aktive l) + nouvèl, rezo sosyal ak rechèch pwofon (RSS/Wikipedia/Commons gratis, kat sous rich, Paramèt).",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
