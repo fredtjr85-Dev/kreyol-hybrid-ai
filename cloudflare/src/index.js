@@ -207,6 +207,227 @@ function htDateToWords(day, month, year) {
   return `${dWord} ${mWord} ${yWord}`;
 }
 
+// --- Port of kreyol_normalizer-v2.py ---
+const V2_ONES = [
+  "", "en", "de", "twa", "kat", "senk", "sis", "sèt", "uit", "nèf",
+  "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
+];
+const V2_TENS = [
+  "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis",
+];
+const V2_MONTHS = "janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm";
+const V2_CONSONANT_NOUNS =
+  "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit";
+
+function _v2ElideConsonant(spoken) {
+  return spoken.replace(/\b(sis|uit|dis)$/, (m) => m.slice(0, -1));
+}
+
+function _v2IntToKreyol(nRaw) {
+  let n = Math.trunc(Number(nRaw));
+  if (!Number.isFinite(n)) return String(nRaw);
+  if (n === 0) return "zewo";
+  if (n < 0) return `mwens ${_v2IntToKreyol(-n)}`;
+  const parts = [];
+  if (n >= 1_000_000_000) {
+    const b = Math.floor(n / 1_000_000_000);
+    parts.push(`${b === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(b))} milya`);
+    n %= 1_000_000_000;
+  }
+  if (n >= 1_000_000) {
+    const m = Math.floor(n / 1_000_000);
+    parts.push(`${m === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(m))} milyon`);
+    n %= 1_000_000;
+  }
+  if (n >= 1_000) {
+    const k = Math.floor(n / 1_000);
+    parts.push(k === 1 ? "mil" : `${_v2ElideConsonant(_v2IntToKreyol(k))} mil`);
+    n %= 1_000;
+  }
+  if (n >= 100) {
+    const c = Math.floor(n / 100);
+    parts.push(c === 1 ? "san" : `${_v2ElideConsonant(V2_ONES[c])} san`);
+    n %= 100;
+  }
+  if (n > 0) {
+    if (n < 20) {
+      parts.push(V2_ONES[n]);
+    } else {
+      const t = Math.floor(n / 10);
+      const u = n % 10;
+      if (t === 7 || t === 9) {
+        const rem = 10 + u;
+        if (t === 7) parts.push(rem === 11 ? "swasant-onz" : `swasann-${V2_ONES[rem]}`);
+        else parts.push(`katreven-${V2_ONES[rem]}`);
+      } else if (u === 0) {
+        parts.push(V2_TENS[t]);
+      } else if (u === 1 && t !== 8) {
+        parts.push(`${t === 2 ? "vent" : V2_TENS[t]}eyen`);
+      } else {
+        let stem = V2_TENS[t];
+        if (t === 2) stem = (u === 1 || u === 8 || u === 9) ? "vent" : "venn";
+        else if (t === 6) stem = (u === 1 || u === 8 || u === 9) ? "swasant" : "swasann";
+        parts.push(`${stem}-${V2_ONES[u]}`);
+      }
+    }
+  }
+  return parts.join(" ");
+}
+
+function _v2FormatVowelUnit(numStr, unitBase) {
+  const n = parseInt(String(numStr).replace(/,/g, ""), 10);
+  if (!Number.isFinite(n)) return `${numStr} ${unitBase}`;
+  const lastTwo = n % 100;
+  const lastOne = n % 10;
+  if (n === 1) return (unitBase === "è" || unitBase === "èdtan") ? `in${unitBase}` : `enn${unitBase}`;
+  let spoken = _v2IntToKreyol(n);
+  if (lastOne === 1 && lastTwo !== 11) return `${spoken.replace(/en$/, "in")}${unitBase}`;
+  if (([2, 3, 6].includes(lastOne) && ![12, 13, 16].includes(lastTwo)) || [10, 70, 90].includes(lastTwo)) {
+    spoken = spoken.replace(/(sis|dis)$/, (m) => m.slice(0, -1));
+    return `${spoken}z${unitBase}`;
+  }
+  if (lastOne === 4 && lastTwo !== 14) return `${spoken}r${unitBase}`;
+  if (lastOne === 9) return `${spoken.replace(/nèf$/, "nèv")}${unitBase}`;
+  if ([5, 7, 8].includes(lastOne) || (lastTwo >= 11 && lastTwo <= 18)) return `${spoken}${unitBase}`;
+  return `${spoken} ${unitBase}`;
+}
+
+function _v2FormatOrdinal(numStr) {
+  const n = parseInt(String(numStr).replace(/,/g, ""), 10);
+  if (n === 1) return "premye";
+  const spoken = _v2IntToKreyol(n);
+  if (spoken.endsWith("kat")) return `${spoken}riyèm`;
+  if (spoken.endsWith("nèf")) return `${spoken.slice(0, -3)}nevyèm`;
+  if (spoken.endsWith("de") || spoken.endsWith("twa")) return `${spoken}zyèm`;
+  if (spoken.endsWith("dis")) return `${spoken.slice(0, -1)}zyèm`;
+  if (spoken.endsWith("e")) return `${spoken.slice(0, -1)}yèm`;
+  return `${spoken}yèm`;
+}
+
+function _v2DigitsToKreyol(digits) {
+  return String(digits).split("").map((d) => (d === "0" ? "zewo" : V2_ONES[Number(d)])).join(" ");
+}
+
+function _v2FormatHaitianPhonePairs(digits) {
+  const out = [];
+  for (let i = 0; i < 8; i += 2) {
+    const p = digits.slice(i, i + 2);
+    if (p === "00") out.push("zewo zewo");
+    else if (p.startsWith("0")) out.push(`zewo ${V2_ONES[Number(p[1])]}`);
+    else out.push(_v2IntToKreyol(parseInt(p, 10)));
+  }
+  return out.join(", ");
+}
+
+function normalizeKreyolTextV2(text) {
+  let out = String(text || "");
+
+  // 1a. Haitian phone numbers (+509 + 8 digits as 4 pairs)
+  out = out.replace(/(?<!\d)(\+?509[\s.-]?)?\b([2345]\d)[\s.-]?(\d{2})[\s.-]?(\d{2})[\s.-]?(\d{2})\b(?!\d)/g,
+    (_, cc, a, b, c, d) => `${cc ? "plis senk san nèf, " : ""}${_v2FormatHaitianPhonePairs(`${a}${b}${c}${d}`)}`);
+
+  // 1b. US / North American phone numbers
+  out = out.replace(/(?<!\d)(?:(\+?1)[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-](\d{4})\b(?!\d)/g,
+    (_, cc, area, exch, line) => `${cc ? "plis en, " : ""}${_v2DigitsToKreyol(area)}, ${_v2DigitsToKreyol(exch)}, ${_v2DigitsToKreyol(line)}`);
+
+  // 1c. Other international phone numbers
+  out = out.replace(/(?<!\d)\+(\d{1,3})((?:[\s.-]\(?\d{1,4}\)?){2,5})\b(?!\d)/g, (_, cc, rest) => {
+    const ccSpoken = cc.length <= 2 ? _v2IntToKreyol(parseInt(cc, 10)) : _v2DigitsToKreyol(cc);
+    const groups = rest.match(/\d+/g) || [];
+    return `plis ${ccSpoken}, ${groups.map(_v2DigitsToKreyol).join(", ")}`;
+  });
+
+  // 2. Calendar dates ("1ye janvye 2026", "15 oktòb 1995")
+  out = out.replace(new RegExp(`\\b(\\d{1,2})\\s*(?:ye|yèm|e)?\\s+(${V2_MONTHS})(?:\\s+(\\d{4}))?\\b`, "gi"),
+    (_, d, m, y) => {
+      const dv = parseInt(d, 10);
+      const ds = dv === 1 ? "premye" : _v2IntToKreyol(dv);
+      return y ? `${ds} ${m.toLowerCase()} ${_v2IntToKreyol(parseInt(y, 10))}` : `${ds} ${m.toLowerCase()}`;
+    });
+
+  // 3. Spoken fractions
+  out = out.replace(/\b1\/2\b/g, "mwatye").replace(/\b1\/4\b/g, "yon ka").replace(/\b3\/4\b/g, "twa ka");
+
+  // 4. Ordinals
+  out = out.replace(/\b(\d+)\s*(?:ye|yèm|e)\b/gi, (_, n) => _v2FormatOrdinal(n));
+
+  // 5. Vowel-initial units (an, èdtan, òm, èktar)
+  out = out.replace(/\b(\d{1,3}(?:,\d{3})*|\d+)\s+(an|èdtan|òm|èktar)\b/gi,
+    (_, n, u) => _v2FormatVowelUnit(n, u.toLowerCase()));
+
+  // 6. Clock times ("1h", "1è", "2h15" -> "dezè eka", "2h30" -> "dezè edmi")
+  out = out.replace(/\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{2}))?\b/gi, (_, hr, mn) => {
+    const hv = parseInt(hr, 10);
+    const hs = hv === 0 ? "minwi" : (hv === 12 ? "midi" : _v2FormatVowelUnit(hr, "è"));
+    if (!mn || parseInt(mn, 10) === 0) return hs;
+    const mv = parseInt(mn, 10);
+    if (mv === 15) return `${hs} eka`;
+    if (mv === 30) return `${hs} edmi`;
+    return `${hs} ${_v2IntToKreyol(mv)}`;
+  });
+
+  // 7. Currency w/ kòb & consonant elision
+  const _currency = (rawNum, unit) => {
+    const raw = String(rawNum).replace(/,/g, "");
+    if (raw.includes(".")) {
+      const [whole, frac] = raw.split(".");
+      const wVal = whole ? parseInt(whole, 10) : 0;
+      const wStr = wVal === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(wVal));
+      const fVal = parseInt(frac.padEnd(2, "0").slice(0, 2), 10);
+      if (fVal > 0) {
+        const fStr = fVal === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(fVal));
+        return `${wStr} ${unit} ak ${fStr} kòb`;
+      }
+      return `${wStr} ${unit}`;
+    }
+    const val = parseInt(raw, 10);
+    return `${val === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(val))} ${unit}`;
+  };
+  out = out.replace(/\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/g, (_, n) => _currency(n, "dola"));
+  out = out.replace(/\b(?:HTG|G)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/gi, (_, n) => _currency(n, "goud"));
+
+  // 8. Percentages w/ consonant elision
+  out = out.replace(/(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*%/g, (_, n) => {
+    const raw = String(n).replace(/,/g, "");
+    if (raw.includes(".")) {
+      const [w, f] = raw.split(".");
+      const ws = w ? _v2IntToKreyol(parseInt(w, 10)) : "zewo";
+      const fs = f.split("").map((d) => (d === "0" ? "zewo" : V2_ONES[Number(d)])).join(" ");
+      return `${ws} pwen ${fs} pousan`;
+    }
+    return `${_v2ElideConsonant(_v2IntToKreyol(parseInt(raw, 10)))} pousan`;
+  });
+
+  // 9. Emphatic / pronominal "1" -> "youn"
+  out = out.replace(/\b1\s+(sèlman)\b/gi, "youn $1")
+    .replace(/\b(sèl)\s+1\b/gi, "$1 youn")
+    .replace(/(?<!,)\s+\b1\b(?=[.!?;:]|$)/g, " youn");
+
+  // 10. Consonant elision & "yon" article before common consonant-initial nouns
+  out = out.replace(new RegExp(`\\b(\\d{1,3}(?:,\\d{3})*|\\d+)\\s+(${V2_CONSONANT_NOUNS})\\b`, "gi"),
+    (_, n, noun) => {
+      const v = parseInt(String(n).replace(/,/g, ""), 10);
+      return `${v === 1 ? "yon" : _v2ElideConsonant(_v2IntToKreyol(v))} ${noun}`;
+    });
+
+  // 11. Any remaining "1" before a consonant-initial word -> "yon"
+  out = out.replace(/\b1\s+(?=[bcdfghjklmnpqrstvwxyz])/gi, "yon ");
+
+  // 12. Remaining decimals & counting integers
+  out = out.replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b/g, (rawMatch) => {
+    const raw = rawMatch.replace(/,/g, "");
+    if (raw.includes(".")) {
+      const [w, f] = raw.split(".");
+      const ws = w ? _v2IntToKreyol(parseInt(w, 10)) : "zewo";
+      const fs = f.split("").map((d) => (d === "0" ? "zewo" : V2_ONES[Number(d)])).join(" ");
+      return `${ws} pwen ${fs}`;
+    }
+    return _v2IntToKreyol(parseInt(raw, 10));
+  });
+
+  return out.replace(/\s+/g, " ").trim();
+}
+
 function spellOutNumbersForCreoleTTS(text) {
   let out = String(text || "")
     .replace(/[\u00A0\u202F]/g, " ")
@@ -255,12 +476,9 @@ function spellOutNumbersForCreoleTTS(text) {
     return htDateToWords(nb, na, y) || m;
   });
 
-  // Times: 7:25 AM, 14:05, 7h30, 7h
+  // Times with colon / AM-PM: 7:25 AM, 14:05 (h/è times handled by normalizeKreyolTextV2 below)
   out = out.replace(/\b(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?\b/gi, (_, h, m, mer) =>
     htTimeToWords(h, m, mer)
-  );
-  out = out.replace(/\b(\d{1,2})\s*h\s*(\d{2})?\b/gi, (_, h, m) =>
-    htTimeToWords(h, m || "0", "")
   );
 
   // Temperatures: 85°F / 28°C
@@ -271,7 +489,12 @@ function spellOutNumbersForCreoleTTS(text) {
     `${htIntToWords(Math.round(Number(n)))} degre sèlsiyis`
   );
 
-  // Currencies
+  // Ported from kreyol_normalizer-v2.py: phone numbers, fractions, ordinals,
+  // vowel-unit fusions, clock times (eka/edmi), currency w/ kòb, percentages,
+  // consonant elision (sis/uit/dis -> si/ui/di), relaxed assimilation, emphatic youn/yon.
+  out = normalizeKreyolTextV2(out);
+
+  // Currencies (fallback for trailing "HTG")
   out = out.replace(/\$\s*(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d+))?/g, (_, intPart, dec) => {
     const cleanInt = intPart.replace(/[,\s]/g, "");
     const decPart = dec ? ` ${htIntToWords(parseInt(dec, 10))}` : "";

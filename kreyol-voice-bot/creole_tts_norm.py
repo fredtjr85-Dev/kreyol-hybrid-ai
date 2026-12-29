@@ -11,6 +11,11 @@ from __future__ import annotations
 
 import re
 
+try:
+    from kreyol_normalizer_v2 import normalize_kreyol_text as _normalize_v2
+except Exception:
+    _normalize_v2 = None
+
 HT_ONES = [
     "zewo", "youn", "de", "twa", "kat", "senk", "sis", "sèt", "uit", "nèf",
     "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
@@ -178,12 +183,13 @@ def normalize_for_creole_tts(text: str) -> str:
         out,
         flags=re.IGNORECASE,
     )
-    out = re.sub(
-        r"\b(\d{1,2})\s*h\s*(\d{2})?\b",
-        lambda m: ht_time_to_words(m.group(1), m.group(2), ""),
-        out,
-        flags=re.IGNORECASE,
-    )
+    if _normalize_v2 is None:
+        out = re.sub(
+            r"\b(\d{1,2})\s*h\s*(\d{2})?\b",
+            lambda m: ht_time_to_words(m.group(1), m.group(2), ""),
+            out,
+            flags=re.IGNORECASE,
+        )
 
     # Temperatures
     out = re.sub(
@@ -199,7 +205,12 @@ def normalize_for_creole_tts(text: str) -> str:
         flags=re.IGNORECASE,
     )
 
-    # Currencies
+    # Apply native Haitian Creole normalizer v2 (phones, fractions, ordinals, vowel-unit
+    # fusions, clock times, currency w/ kòb, percentages, consonant elision, assimilation)
+    if _normalize_v2 is not None:
+        out = _normalize_v2(out)
+
+    # Currencies (fallback for trailing "HTG" or standalone symbols)
     def _usd(m: re.Match[str]) -> str:
         int_part = m.group(1).replace(",", "").replace(" ", "")
         dec = m.group(2)

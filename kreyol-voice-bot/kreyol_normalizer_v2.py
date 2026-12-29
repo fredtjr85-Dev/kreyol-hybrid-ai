@@ -1,0 +1,360 @@
+import re
+
+ONES_COUNTING = [
+    "", "en", "de", "twa", "kat", "senk", "sis", "sèt", "uit", "nèf",
+    "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf"
+]
+
+TENS = [
+    "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis"
+]
+
+KREYOL_MONTHS = (
+    r"janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|oktòb|novanm|desanm"
+)
+
+CONSONANT_ELISION_NOUNS = (
+    r"moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit"
+)
+
+def _apply_consonant_elision(spoken_num: str) -> str:
+    """Shortens trailing sis/uit/dis to si/ui/di before consonant-initial words."""
+    return re.sub(r'\b(sis|uit|dis)$', lambda m: m.group(1)[:-1], spoken_num)
+
+def _int_to_kreyol(n: int) -> str:
+    if n == 0:
+        return "zewo"
+    if n < 0:
+        return "mwens " + _int_to_kreyol(-n)
+
+    parts = []
+
+    if n >= 1_000_000_000:
+        b = n // 1_000_000_000
+        prefix = "yon" if b == 1 else _apply_consonant_elision(_int_to_kreyol(b))
+        parts.append(f"{prefix} milya")
+        n %= 1_000_000_000
+
+    if n >= 1_000_000:
+        m = n // 1_000_000
+        prefix = "yon" if m == 1 else _apply_consonant_elision(_int_to_kreyol(m))
+        parts.append(f"{prefix} milyon")
+        n %= 1_000_000
+
+    if n >= 1_000:
+        k = n // 1_000
+        if k == 1:
+            parts.append("mil")
+        else:
+            prefix = _apply_consonant_elision(_int_to_kreyol(k))
+            parts.append(f"{prefix} mil")
+        n %= 1_000
+
+    if n >= 100:
+        c = n // 100
+        if c == 1:
+            parts.append("san")
+        else:
+            # Elides final consonant before 'san': 600 -> si san, 800 -> ui san
+            hundreds_prefix = _apply_consonant_elision(ONES_COUNTING[c])
+            parts.append(f"{hundreds_prefix} san")
+        n %= 100
+
+    if n > 0:
+        if n < 20:
+            parts.append(ONES_COUNTING[n])
+        else:
+            t = n // 10
+            u = n % 10
+            if t in (7, 9):
+                rem = 10 + u
+                if t == 7:
+                    if rem == 11:
+                        parts.append("swasant-onz")
+                    else:
+                        parts.append(f"swasann-{ONES_COUNTING[rem]}")
+                else:
+                    parts.append(f"katreven-{ONES_COUNTING[rem]}")
+            else:
+                if u == 0:
+                    parts.append(TENS[t])
+                elif u == 1 and t != 8:
+                    # 21 -> venteyen, 31 -> tranteyen, 61 -> swasanteyen
+                    stem = "vent" if t == 2 else TENS[t]
+                    parts.append(f"{stem}eyen")
+                else:
+                    # Relaxed Kreyòl assimilation: 20 -> vent/venn, 60 -> swasant/swasann
+                    if t == 2:
+                        stem = "vent" if u in (1, 8, 9) else "venn"
+                    elif t == 6:
+                        stem = "swasant" if u in (1, 8, 9) else "swasann"
+                    else:
+                        stem = TENS[t]
+                    parts.append(f"{stem}-{ONES_COUNTING[u]}")
+
+    return " ".join(parts)
+
+def _format_vowel_unit(num_str: str, unit_base: str) -> str:
+    """Fuses numbers with vowel-initial units ('an', 'è', 'èdtan', 'òm', 'èktar')."""
+    n = int(num_str.replace(",", ""))
+    last_two = n % 100
+    last_one = n % 10
+
+    if n == 1:
+        if unit_base in ("è", "èdtan"):
+            return f"in{unit_base}"
+        return f"enn{unit_base}"
+
+    spoken = _int_to_kreyol(n)
+
+    # Numbers > 1 ending in 1 (except 11): '-en' contracts to '-in' and fuses directly
+    if last_one == 1 and last_two != 11:
+        shifted = re.sub(r'en$', 'in', spoken)
+        return f"{shifted}{unit_base}"
+
+    # Numbers ending in 2, 3, 6 (not 12, 13, 16) or 10, 70, 90 -> fused z-liaison
+    if (last_one in (2, 3, 6) and last_two not in (12, 13, 16)) or last_two in (10, 70, 90):
+        spoken = re.sub(r'(sis|dis)$', lambda m: m.group(1)[:-1], spoken)
+        return f"{spoken}z{unit_base}"
+
+    # Numbers ending in 4 (except 14) -> fused r-liaison
+    if last_one == 4 and last_two != 14:
+        return f"{spoken}r{unit_base}"
+
+    # Numbers ending in 9 (including 19) -> f becomes v
+    if last_one == 9:
+        spoken = re.sub(r'nèf$', 'nèv', spoken)
+        return f"{spoken}{unit_base}"
+
+    # Numbers ending in 5, 7, 8 or 11-18 -> direct fusion
+    if last_one in (5, 7, 8) or (11 <= last_two <= 18):
+        return f"{spoken}{unit_base}"
+
+    return f"{spoken} {unit_base}"
+
+def _format_ordinal(num_str: str) -> str:
+    """Converts 1ye, 2yèm, 3yèm, etc. into spoken Haitian Creole ordinals."""
+    n = int(num_str.replace(",", ""))
+    if n == 1:
+        return "premye"
+    spoken = _int_to_kreyol(n)
+    if spoken.endswith("kat"):
+        return spoken + "riyèm"
+    if spoken.endswith("nèf"):
+        return spoken[:-3] + "nevyèm"
+    if spoken.endswith(("de", "twa")):
+        return spoken + "zyèm"
+    if spoken.endswith("dis"):
+        return spoken[:-1] + "zyèm"
+    if spoken.endswith("e"):
+        return spoken[:-1] + "yèm"
+    return spoken + "yèm"
+
+def _digits_to_kreyol(digits: str) -> str:
+    """Reads a string of digits one-by-one in Haitian Creole using natural 'en' (e.g. '305' -> 'twa zewo senk')."""
+    return " ".join("zewo" if d == "0" else ONES_COUNTING[int(d)] for d in digits)
+
+def _format_haitian_phone_pairs(digits: str) -> str:
+    """Reads an 8-digit Haitian phone number as 4 two-digit pairs."""
+    pairs = [digits[i:i + 2] for i in range(0, 8, 2)]
+    spoken_pairs = []
+    for p in pairs:
+        if p == "00":
+            spoken_pairs.append("zewo zewo")
+        elif p.startswith("0"):
+            spoken_pairs.append(f"zewo {ONES_COUNTING[int(p[1])]}")
+        else:
+            spoken_pairs.append(_int_to_kreyol(int(p)))
+    return ", ".join(spoken_pairs)
+
+def normalize_kreyol_text(text: str) -> str:
+    """Normalizes phone numbers, dates, ordinals, fractions, time/durations, currency, percentages, and numbers into native Haitian Creole."""
+    # 1a. Haitian Phone Numbers: optional +509 followed by 8 digits (2xxx, 3xxx, 4xxx, 5xxx)
+    def _ht_phone_repl(match: re.Match) -> str:
+        prefix = "plis senk san nèf, " if match.group(1) else ""
+        digits = "".join(match.group(2, 3, 4, 5))
+        return f"{prefix}{_format_haitian_phone_pairs(digits)}"
+
+    text = re.sub(
+        r'(?<!\d)(\+?509[\s.-]?)?\b([2345]\d)[\s.-]?(\d{2})[\s.-]?(\d{2})[\s.-]?(\d{2})\b(?!\d)',
+        _ht_phone_repl,
+        text
+    )
+
+    # 1b. US / North American Phone Numbers: e.g. "(305) 555-1234", "772-555-0199", "+1 305 555 1234"
+    def _us_phone_repl(match: re.Match) -> str:
+        has_cc = match.group(1) is not None
+        area, exch, line = match.group(2), match.group(3), match.group(4)
+        spoken = f"{_digits_to_kreyol(area)}, {_digits_to_kreyol(exch)}, {_digits_to_kreyol(line)}"
+        return f"plis en, {spoken}" if has_cc else spoken
+
+    text = re.sub(
+        r'(?<!\d)(?:(\+?1)[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-](\d{4})\b(?!\d)',
+        _us_phone_repl,
+        text
+    )
+
+    # 1c. Other International Phone Numbers: e.g. "+33 1 42 68 55 22"
+    def _intl_phone_repl(match: re.Match) -> str:
+        cc = match.group(1)
+        rest_groups = re.findall(r'\d+', match.group(2))
+        cc_spoken = _int_to_kreyol(int(cc)) if len(cc) <= 2 else _digits_to_kreyol(cc)
+        body_spoken = ", ".join(_digits_to_kreyol(g) for g in rest_groups)
+        return f"plis {cc_spoken}, {body_spoken}"
+
+    text = re.sub(
+        r'(?<!\d)\+(\d{1,3})((?:[\s.-]\(?\d{1,4}\)?){2,5})\b(?!\d)',
+        _intl_phone_repl,
+        text
+    )
+
+    # 2. Calendar Dates: e.g., "1ye janvye 2026", "1 janvye 2026", "15 oktòb 1995"
+    def _date_repl(match: re.Match) -> str:
+        day_val = int(match.group(1))
+        month_str = match.group(2).lower()
+        year_str = match.group(3)
+
+        day_spoken = "premye" if day_val == 1 else _int_to_kreyol(day_val)
+        if year_str:
+            year_spoken = _int_to_kreyol(int(year_str))
+            return f"{day_spoken} {month_str} {year_spoken}"
+        return f"{day_spoken} {month_str}"
+
+    text = re.sub(
+        rf'\b(\d{{1,2}})\s*(?:ye|yèm|e)?\s+({KREYOL_MONTHS})(?:\s+(\d{{4}}))?\b',
+        _date_repl,
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 3. Common spoken fractions (1/2, 1/4, 3/4)
+    fractions = {
+        r'\b1/2\b': 'mwatye',
+        r'\b1/4\b': 'yon ka',
+        r'\b3/4\b': 'twa ka',
+    }
+    for pat, repl in fractions.items():
+        text = re.sub(pat, repl, text)
+
+    # 4. Ordinals (1ye, 1e, 2yèm, 3yèm, 21yèm)
+    text = re.sub(
+        r'\b(\d+)\s*(?:ye|yèm|e)\b',
+        lambda m: _format_ordinal(m.group(1)),
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 5. Vowel-initial units: an, èdtan, òm, èktar
+    text = re.sub(
+        r'\b(\d{1,3}(?:,\d{3})*|\d+)\s+(an|èdtan|òm|èktar)\b',
+        lambda m: _format_vowel_unit(m.group(1), m.group(2).lower()),
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 6. Clock times with optional minutes: "1h", "1è", "2h15", "2h30", "21è"
+    def _clock_repl(match: re.Match) -> str:
+        hr_str = match.group(1)
+        min_str = match.group(2)
+        hr_val = int(hr_str)
+        if hr_val == 0:
+            hr_spoken = "minwi"
+        elif hr_val == 12:
+            hr_spoken = "midi"
+        else:
+            hr_spoken = _format_vowel_unit(hr_str, "è")
+
+        if not min_str or int(min_str) == 0:
+            return hr_spoken
+        min_val = int(min_str)
+        if min_val == 15:
+            return f"{hr_spoken} eka"
+        if min_val == 30:
+            return f"{hr_spoken} edmi"
+        return f"{hr_spoken} {_int_to_kreyol(min_val)}"
+
+    text = re.sub(
+        r'\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{2}))?\b',
+        _clock_repl,
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 7. Currency ($25 -> venn-senk dola, HTG 6 -> si goud, $1 -> yon dola)
+    def _currency_repl(match: re.Match, unit: str) -> str:
+        raw = match.group(1).replace(",", "")
+        if "." in raw:
+            whole, frac = raw.split(".", 1)
+            w_val = int(whole) if whole else 0
+            w_str = "yon" if w_val == 1 else _apply_consonant_elision(_int_to_kreyol(w_val))
+            f_val = int(frac.ljust(2, "0")[:2])
+            if f_val > 0:
+                f_str = "yon" if f_val == 1 else _apply_consonant_elision(_int_to_kreyol(f_val))
+                return f"{w_str} {unit} ak {f_str} kòb"
+            return f"{w_str} {unit}"
+        val = int(raw)
+        spoken = "yon" if val == 1 else _apply_consonant_elision(_int_to_kreyol(val))
+        return f"{spoken} {unit}"
+
+    text = re.sub(
+        r'\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)',
+        lambda m: _currency_repl(m, "dola"),
+        text
+    )
+    text = re.sub(
+        r'\b(?:HTG|G)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)',
+        lambda m: _currency_repl(m, "goud"),
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 8. Percentages (e.g., 6% -> si pousan, 15% -> kenz pousan)
+    def _pct_repl(match: re.Match) -> str:
+        raw = match.group(1).replace(",", "")
+        if "." in raw:
+            whole, frac = raw.split(".", 1)
+            w_words = _int_to_kreyol(int(whole)) if whole else "zewo"
+            f_words = " ".join("zewo" if d == "0" else ONES_COUNTING[int(d)] for d in frac)
+            return f"{w_words} pwen {f_words} pousan"
+        spoken = _apply_consonant_elision(_int_to_kreyol(int(raw)))
+        return f"{spoken} pousan"
+
+    text = re.sub(
+        r'(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*%',
+        _pct_repl,
+        text
+    )
+
+    # 9. Emphatic / pronominal "1" -> "youn" ("1 sèlman", "sèl 1", or "1" at the end of a clause/sentence)
+    text = re.sub(r'\b1\s+(sèlman)\b', r'youn \1', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b(sèl)\s+1\b', r'\1 youn', text, flags=re.IGNORECASE)
+    text = re.sub(r'(?<!,)\s+\b1\b(?=[.!?;:]|$)', ' youn', text)
+
+    # 10. Consonant elision & 'yon' article before common consonant-initial nouns
+    text = re.sub(
+        rf'\b(\d{{1,3}}(?:,\d{{3}})*|\d+)\s+({CONSONANT_ELISION_NOUNS})\b',
+        lambda m: f"{'yon' if int(m.group(1).replace(',', '')) == 1 else _apply_consonant_elision(_int_to_kreyol(int(m.group(1).replace(',', ''))))} {m.group(2)}",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 11. Any remaining "1" before a consonant-initial word (indefinite article "yon")
+    text = re.sub(
+        r'\b1\s+(?=[bcdfghjklmnpqrstvwxyz])',
+        'yon ',
+        text,
+        flags=re.IGNORECASE
+    )
+
+    # 12. Remaining decimals & counting integers ("1, 2, 3" -> "en, de, twa")
+    def _replace_number(match: re.Match) -> str:
+        raw = match.group(0).replace(",", "")
+        if "." in raw:
+            whole, frac = raw.split(".", 1)
+            whole_words = _int_to_kreyol(int(whole)) if whole else "zewo"
+            frac_words = " ".join("zewo" if d == "0" else ONES_COUNTING[int(d)] for d in frac)
+            return f"{whole_words} pwen {frac_words}"
+        return _int_to_kreyol(int(raw))
+
+    text = re.sub(r'\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b', _replace_number, text)
+    return re.sub(r'\s+', ' ', text).strip()
