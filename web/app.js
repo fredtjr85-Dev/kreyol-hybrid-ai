@@ -3453,20 +3453,30 @@ console.log(data.backend, data.response, data.audio_url);`;
       b.textContent = "Mòd offline — vwa Fatiman aktif";
       document.body.appendChild(b);
     }
-    // Feature C exact (DeviceProof MD): mic OFF idle; active turn-taking only.
-    // Hands-free / Keep Listening toggle OFF by default (opt-in continuous).
+    // Split controls: Konvèsasyon default ON (? follow-up only) +
+    // Hands-free default OFF (continuous). Separate localStorage keys.
+    // Mic OFF idle either way; stop phrases exit both.
+    let conversationMode = true; try { const v = localStorage.getItem("baz_conversation_mode"); conversationMode = v === null ? true : v === "true"; } catch (_) {}
     let keepListening = false; try { keepListening = localStorage.getItem("baz_keep_listening") === "true"; } catch (_) {}
     let emptyListens = 0;
-    const chip = document.createElement("button");
-    chip.id = "baz-conversation-chip"; chip.type = "button"; chip.className = "baz-conversation-chip";
-    const paint = () => { chip.textContent = keepListening ? "Hands-free: ON" : "Hands-free: OFF"; chip.setAttribute("aria-pressed", String(keepListening)); chip.title = "Keep Listening (opt-in)"; };
-    chip.addEventListener("click", () => { keepListening = !keepListening; try{localStorage.setItem("baz_keep_listening",String(keepListening));}catch(_){} paint(); if(!keepListening && state.recording) toggleMic(); });
-    paint(); document.body.appendChild(chip);
+    const mkChip = (id, title) => { const c = document.createElement("button"); c.id = id; c.type = "button"; c.className = "baz-conversation-chip"; c.title = title; document.body.appendChild(c); return c; };
+    const convChip = mkChip("baz-conversation-chip", "Konvèsasyon: apre yon kesyon, Baz koute repons ou");
+    const hfChip = mkChip("baz-handsfree-chip", "Hands-free / Keep Listening (opt-in continuous)");
+    const paint = () => {
+      convChip.textContent = conversationMode ? "Konvèsasyon: ON" : "Konvèsasyon: OFF";
+      convChip.setAttribute("aria-pressed", String(conversationMode));
+      hfChip.textContent = keepListening ? "Hands-free: ON" : "Hands-free: OFF";
+      hfChip.setAttribute("aria-pressed", String(keepListening));
+    };
+    convChip.addEventListener("click", () => { conversationMode = !conversationMode; try{localStorage.setItem("baz_conversation_mode",String(conversationMode));}catch(_){} paint(); if(!conversationMode && !keepListening && state.recording) toggleMic(); });
+    hfChip.addEventListener("click", () => { keepListening = !keepListening; try{localStorage.setItem("baz_keep_listening",String(keepListening));}catch(_){} paint(); if(!keepListening && state.recording) toggleMic(); });
+    paint();
     window.__bazConversationFollowUp = (spokenText) => {
-      // Default turn-taking: after BAZ asks a question, one listen window.
-      // Hands-free ON: also listen after any finished reply.
+      // Konvèsasyon ON: after BAZ asks a question, one listen window
+      // (350ms echo guard; 1.8s silence process / 5.5s no-answer close in VAD).
+      // Hands-free ON: also listen after any finished reply (continuous).
       const isQuestion = /\?\s*$/.test(String(spokenText || "").trim());
-      if (!isQuestion && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); return; }
+      if (!(conversationMode && isQuestion) && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); return; }
       setTimeout(() => { // 300-400ms echo guard, AudioFocus TTS->recognizer via mic path
         if (!state.busy && !state.recording) toggleMic();
       }, 350);
@@ -3476,6 +3486,10 @@ console.log(data.backend, data.response, data.audio_url);`;
       if (!t) { if (++emptyListens >= 2 && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); } return true; }
       emptyListens = 0;
       if (["stop","kanpe","ase","mèsi","mesi","bye","orevwa"].some(w => t === w || t.startsWith(w + " "))) {
+        // Stop phrases exit BOTH modes.
+        conversationMode = false; keepListening = false;
+        try{localStorage.setItem("baz_conversation_mode","false");localStorage.setItem("baz_keep_listening","false");}catch(_){}
+        paint();
         if (window.NativeBridge && window.NativeBridge.stop) window.NativeBridge.stop();
         if (state.recording) toggleMic();
         if (window.__setBazState) window.__setBazState("idle", "Orevwa!");
