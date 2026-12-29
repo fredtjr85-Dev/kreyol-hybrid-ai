@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.1";
-  const APP_VERSION_CODE = 161;
+  const APP_VERSION = "1.6.2";
+  const APP_VERSION_CODE = 162;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1310,7 +1310,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.1";
+  const CURRENT_APP_VERSION = "1.6.2";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1505,7 +1505,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.1`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.2`;
             done(false);
           }
         };
@@ -1911,9 +1911,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.1.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.2.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.1`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.2`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -1922,7 +1922,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.1`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.2`;
         }
       }
       if (!st.supported) {
@@ -3447,11 +3447,26 @@ console.log(data.backend, data.response, data.audio_url);`;
   // Phase 2.1 C+D: conversation mode + intentional offline state.
   (function bazPhase21() {
     const offline = new URLSearchParams(location.search).get("offline") === "1" || !navigator.onLine;
+    // Docked controls: pill row lives inside .composer-wrap (sticky,
+    // safe-area aware) so it moves with the composer/keyboard and
+    // never floats over messages. No position:fixed anywhere here.
+    const composerWrap = document.querySelector(".composer-wrap");
+    const composerBox = document.getElementById("chat-form");
+    let chipRow = document.getElementById("baz-chip-row");
+    if (!chipRow) {
+      chipRow = document.createElement("div");
+      chipRow.id = "baz-chip-row"; chipRow.className = "baz-chip-row";
+      chipRow.setAttribute("role", "group");
+      chipRow.setAttribute("aria-label", "Konvèsasyon ak Hands-free");
+      if (composerWrap && composerBox) composerWrap.insertBefore(chipRow, composerBox);
+      else if (composerWrap) composerWrap.appendChild(chipRow);
+      else document.body.appendChild(chipRow);
+    }
     if (offline && !document.getElementById("baz-offline-banner")) {
       const b = document.createElement("div");
       b.id = "baz-offline-banner"; b.className = "baz-offline-banner"; b.setAttribute("role","status");
       b.textContent = "Mòd offline — vwa Fatiman aktif";
-      document.body.appendChild(b);
+      chipRow.parentNode.insertBefore(b, chipRow);
     }
     // Split controls: Konvèsasyon default ON (? follow-up only) +
     // Hands-free default OFF (continuous). Separate localStorage keys.
@@ -3459,7 +3474,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     let conversationMode = true; try { const v = localStorage.getItem("baz_conversation_mode"); conversationMode = v === null ? true : v === "true"; } catch (_) {}
     let keepListening = false; try { keepListening = localStorage.getItem("baz_keep_listening") === "true"; } catch (_) {}
     let emptyListens = 0;
-    const mkChip = (id, title) => { const c = document.createElement("button"); c.id = id; c.type = "button"; c.className = "baz-conversation-chip"; c.title = title; document.body.appendChild(c); return c; };
+    const mkChip = (id, title) => { const c = document.createElement("button"); c.id = id; c.type = "button"; c.className = "baz-conversation-chip"; c.title = title; chipRow.appendChild(c); return c; };
     const convChip = mkChip("baz-conversation-chip", "Konvèsasyon: apre yon kesyon, Baz koute repons ou");
     const hfChip = mkChip("baz-handsfree-chip", "Hands-free / Keep Listening (opt-in continuous)");
     const paint = () => {
