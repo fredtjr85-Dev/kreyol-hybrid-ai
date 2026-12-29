@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen vennde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots.",
+  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots.",
   "vectors": [
     {
       "bug": 1,
@@ -25,7 +25,7 @@
     {
       "bug": 2,
       "input": "7:25 AM",
-      "expected": "sètè vennsenk nan maten"
+      "expected": "sètè ventsenk nan maten"
     },
     {
       "bug": 3,
@@ -295,42 +295,42 @@
     {
       "bug": 17,
       "input": "22",
-      "expected": "vennde"
+      "expected": "ventde"
     },
     {
       "bug": 17,
       "input": "23",
-      "expected": "venntwa"
+      "expected": "venttwa"
     },
     {
       "bug": 17,
       "input": "24",
-      "expected": "vennkat"
+      "expected": "ventkat"
     },
     {
       "bug": 17,
       "input": "25",
-      "expected": "vennsenk"
+      "expected": "ventsenk"
     },
     {
       "bug": 17,
       "input": "26",
-      "expected": "vennsis"
+      "expected": "ventsis"
     },
     {
       "bug": 17,
       "input": "27",
-      "expected": "vennset"
+      "expected": "ventset"
     },
     {
       "bug": 17,
       "input": "28",
-      "expected": "venntuit"
+      "expected": "ventuit"
     },
     {
       "bug": 17,
       "input": "29",
-      "expected": "vennnef"
+      "expected": "ventnef"
     },
     {
       "bug": 17,
@@ -715,7 +715,7 @@
     {
       "bug": 17,
       "input": "2026",
-      "expected": "de mil vennsis"
+      "expected": "de mil ventsis"
     },
     {
       "bug": 17,
@@ -825,7 +825,7 @@
     {
       "bug": 17,
       "input": "21 janvye 2026",
-      "expected": "venteyen janvye de mil vennsis"
+      "expected": "venteyen janvye de mil ventsis"
     },
     {
       "bug": 17,
@@ -860,7 +860,7 @@
     {
       "bug": 17,
       "input": "venn-senk moun",
-      "expected": "vennsenk moun"
+      "expected": "ventsenk moun"
     },
     {
       "bug": 17,
@@ -880,7 +880,7 @@
     {
       "bug": 17,
       "input": "21-22",
-      "expected": "venteyen a vennde"
+      "expected": "venteyen a ventde"
     },
     {
       "bug": 17,

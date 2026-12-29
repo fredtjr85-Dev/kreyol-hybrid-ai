@@ -148,7 +148,7 @@ _MMS_CHAR_MAP = str.maketrans(
 _MMS_ALLOWED_RE = re.compile(r"[^a-zàèò'\-— ]+")
 
 
-_STEM = {2: "venn", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven"}
+_STEM = {2: "vent", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven"}
 _UNIT_SUFFIX = {1: "en", 2: "de", 3: "twa", 4: "kat", 5: "senk", 6: "sis", 7: "set", 8: "tuit", 9: "nef"}
 _TEEN_SUFFIX = {0: "dis", 1: "onz", 2: "douz", 3: "trez", 4: "katoz", 5: "kenz",
                 6: "sez", 7: "diset", 8: "dizuit", 9: "diznef"}
@@ -157,7 +157,7 @@ def _elide(s: str) -> str:
     return re.sub(r"(sis|uit|dis)$", lambda m: m.group(1)[:-1], s)
 
 def number_to_creole(n: int) -> str:
-    """Integer -> spoken Kreyòl, MD fused spellings (venteyen, vennde,
+    """Integer -> spoken Kreyòl, MD fused spellings (venteyen, ventde,
     swasannonz, katrevenen, katrevendiznef), mil/milyon/milya. 1 = youn."""
     if n < 0:
         return f"mwens {number_to_creole(-n)}"
@@ -171,7 +171,7 @@ def number_to_creole(n: int) -> str:
             return ("swasann" if t == 7 else "katreven") + _TEEN_SUFFIX[u]
         if u == 1:
             return "katrevenen" if t == 8 else ("vent" if t == 2 else _CREOLE_TENS[t * 10]) + "eyen"
-        return _STEM[t] + _UNIT_SUFFIX[u]
+        return "ventuit" if (t,u)==(2,8) else _STEM[t]+_UNIT_SUFFIX[u]
     for scale, word in ((1_000_000_000, "milya"), (1_000_000, "milyon"), (1_000, "mil")):
         if n >= scale:
             q, r = n // scale, n % scale

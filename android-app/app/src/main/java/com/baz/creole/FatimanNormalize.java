@@ -16,8 +16,8 @@ public final class FatimanNormalize {
         "dis","onz","douz","trèz","katòz","kenz","sèz","disèt","dizuit","diznèf"};
     private static final String[] TENS = {"","","ven","trant","karant","senkant","swasant","swasanndis",
         "katreven","katrevendis"};
-    // MD fused compounds, NO hyphen: venteyen vennde venntuit swasannonz katrevenen
-    private static final String[] STEM = {"","","venn","trann","karann","senkann","swasann","","katreven",""};
+    // MD fused compounds, NO hyphen: venteyen ventde ventuit swasannonz katrevenen
+    private static final String[] STEM = {"","","vent","trann","karann","senkann","swasann","","katreven",""};
     private static final String[] UNIT_SUFFIX = {"","en","de","twa","kat","senk","sis","set","tuit","nef"};
     private static final String[] TEEN_SUFFIX = {"dis","onz","douz","trez","katoz","kenz","sez","diset","dizuit","diznef"};
 
@@ -29,7 +29,7 @@ public final class FatimanNormalize {
             if (u == 0) return TENS[t];
             if (t == 7 || t == 9) return (t == 7 ? "swasann" : "katreven") + TEEN_SUFFIX[u];
             if (u == 1) return t == 8 ? "katrevenen" : (t == 2 ? "vent" : TENS[t]) + "eyen";
-            return STEM[t] + UNIT_SUFFIX[u];
+            return (t==2&&u==8)?"ventuit":STEM[t]+UNIT_SUFFIX[u];
         }
         if (n < 1000) {
             long h = n / 100, r = n % 100;
@@ -275,7 +275,7 @@ public final class FatimanNormalize {
         return sub(in, "\\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|set|uit|tuit|nèf|nef|dis|onz|douz|trèz|trez|katòz|katoz|kenz|sèz|sez|disèt|diset|dizuit|diznèf|diznef)\\b", m -> {
             String stem = m.group(1).toLowerCase(Locale.ROOT);
             String suf = sufMap.getOrDefault(m.group(2).toLowerCase(Locale.ROOT), m.group(2).toLowerCase(Locale.ROOT));
-            if (stem.equals("vent")) return suf.equals("en") ? "venteyen" : "venn" + suf;
+            if (stem.equals("vent") || stem.equals("venn")) return suf.equals("en")?"venteyen":(suf.equals("tuit")||suf.equals("uit"))?"ventuit":"vent"+suf;
             if (stem.equals("swasant")) return suf.equals("en") ? "swasanteyen" : "swasann" + suf;
             if (!suf.equals("en")) {
                 if (stem.equals("trant")) stem = "trann";

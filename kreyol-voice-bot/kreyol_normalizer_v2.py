@@ -9,7 +9,7 @@ TENS = [
     "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis"
 ]
 # Compound stems/suffixes per MD NUMBERS (fused, unaccented suffix):
-STEM = {2: "venn", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven"}
+STEM = {2: "vent", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven"}
 UNIT_SUFFIX = {1: "en", 2: "de", 3: "twa", 4: "kat", 5: "senk", 6: "sis", 7: "set", 8: "tuit", 9: "nef"}
 TEEN_SUFFIX = {0: "dis", 1: "onz", 2: "douz", 3: "trez", 4: "katoz", 5: "kenz",
                6: "sez", 7: "diset", 8: "dizuit", 9: "diznef"}
@@ -24,7 +24,7 @@ CONSONANT_ELISION_NOUNS = (
 
 def _apply_consonant_elision(spoken_num: str) -> str:
     """Shortens trailing sis/uit/dis to si/ui/di before consonant-initial words."""
-    # no \b: fused compounds end in sis/tuit/dis too (vennsis->vennsi moun)
+    # no \b: fused compounds end in sis/tuit/dis too (ventsis->vennsi moun)
     return re.sub(r'(sis|uit|dis)$', lambda m: m.group(1)[:-1], spoken_num)
 
 def _int_to_kreyol(n: int) -> str:
@@ -72,7 +72,7 @@ def _int_to_kreyol(n: int) -> str:
         else:
             t = n // 10
             u = n % 10
-            # MD fused spellings, NO hyphen: 21 venteyen 22 vennde 28 venntuit
+            # MD fused spellings, NO hyphen: 21 venteyen 22 ventde 28 ventuit
             # 71 swasannonz 81 katrevenen 91 katrevenonz 99 katrevendiznef.
             if u == 0:
                 parts.append(TENS[t])
@@ -85,7 +85,7 @@ def _int_to_kreyol(n: int) -> str:
                 else:  # venteyen / tranteyen / karanteyen / senkanteyen / swasanteyen
                     parts.append(("vent" if t == 2 else TENS[t]) + "eyen")
             else:
-                parts.append(STEM[t] + UNIT_SUFFIX[u])
+                parts.append("ventuit" if (t,u)==(2,8) else STEM[t]+UNIT_SUFFIX[u])
 
     return " ".join(parts)
 
@@ -243,13 +243,13 @@ def _kreyol_post_fix(text, _map):
 _HYPH_SUFFIX = {"sèt": "set", "nèf": "nef", "trèz": "trez", "katòz": "katoz",
                 "sèz": "sez", "disèt": "diset", "diznèf": "diznef", "uit": "tuit"}
 def _fuse_hyphen_compounds(text):
-    """LLM/display hyphenated compounds -> MD fused: venn-senk->vennsenk,
+    """LLM/display hyphenated compounds -> MD fused: venn-senk->ventsenk,
     swasant-onz->swasannonz, vent-en->venteyen, katreven-en->katrevenen."""
     def rep(m):
         stem, suf = m.group(1).lower(), m.group(2).lower()
         suf = _HYPH_SUFFIX.get(suf, suf)
-        if stem == "vent":
-            return "venteyen" if suf == "en" else "venn" + suf
+        if stem in ("vent","venn"):
+            return "venteyen" if suf=="en" else "ventuit" if suf in ("tuit","uit") else "vent"+suf
         if stem == "swasant":
             return "swasanteyen" if suf == "en" else "swasann" + suf
         if stem in ("trant", "karant", "senkant") and suf != "en":

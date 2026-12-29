@@ -42,7 +42,7 @@ def test_mms_vocab_projection_preserves_ipn_diacritics() -> None:
     assert "èske" in mms_text
     assert "kreyòl" in mms_text
     assert "mèsi" in mms_text
-    assert "vennsenk" in mms_text
+    assert "ventsenk" in mms_text
     assert "san pousan" in mms_text
     invalid_chars = set(mms_text) - MMS_HAT_VOCAB
     assert not invalid_chars, f"Found non-MMS characters: {invalid_chars}"
@@ -54,7 +54,7 @@ def test_number_to_creole_basics() -> None:
     assert number_to_creole(15) == "kenz"
     assert number_to_creole(21) == "venteyen"
     assert number_to_creole(100) == "san"
-    assert number_to_creole(2026) == "de mil vennsis"
+    assert number_to_creole(2026) == "de mil ventsis"
 
 
 def test_normalize_for_display_collapses_extra_newlines() -> None:

@@ -27,7 +27,7 @@
     "eka":"quarter past","edmi":"half past","mwens_ka":"quarter to (confirm with Fred)",
     "plus509_spoken":"plis senk san nèf + pairs (confirm with Fred)",
     "numeric_date_ambiguous":"US month-first when both <=12; HT day-first when first >12 (confirm with Fred)",
-    "year_reading":"full cardinal, e.g. 2026 = de mil vennsis (confirm with Fred)"
+    "year_reading":"full cardinal, e.g. 2026 = de mil ventsis (confirm with Fred)"
   },
   "test_corpus": [
     {"id":1,"spoken":"Bonjou Baz, kijan ou ye jodi a?","simulated_raw":"Bonjour Bas, comment ou ye jodi a?","corrected":"Bonjou Baz, kijan ou ye jodi a?","response_example":"Bonjou! M anfòm, mèsi. E ou menm, kijan w ye?"},

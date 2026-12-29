@@ -177,7 +177,7 @@ const V2_ONES = [
 const V2_TENS = [
   "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis",
 ];
-const V2_STEM = { 2: "venn", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven" };
+const V2_STEM = { 2: "vent", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven" };
 const V2_UNIT_SUFFIX = { 1: "en", 2: "de", 3: "twa", 4: "kat", 5: "senk", 6: "sis", 7: "set", 8: "tuit", 9: "nef" };
 const V2_TEEN_SUFFIX = ["dis", "onz", "douz", "trez", "katoz", "kenz", "sez", "diset", "dizuit", "diznef"];
 function fuseHyphenCompounds(text) {
@@ -185,7 +185,7 @@ function fuseHyphenCompounds(text) {
   return String(text || "").replace(/\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|set|uit|tuit|nèf|nef|dis|onz|douz|trèz|trez|katòz|katoz|kenz|sèz|sez|disèt|diset|dizuit|diznèf|diznef)\b/gi,
     (_, stem0, suf0) => {
       let stem = stem0.toLowerCase(); const suf = sufMap[suf0.toLowerCase()] || suf0.toLowerCase();
-      if (stem === "vent") return suf === "en" ? "venteyen" : "venn" + suf;
+      if (stem === "vent" || stem === "venn") return suf==="en"?"venteyen":(suf==="tuit"||suf==="uit")?"ventuit":"vent"+suf;
       if (stem === "swasant") return suf === "en" ? "swasanteyen" : "swasann" + suf;
       if (suf !== "en") stem = { trant: "trann", karant: "karann", senkant: "senkann" }[stem] || stem;
       if (suf === "en" && stem !== "katreven") return stem + "eyen";
@@ -232,11 +232,11 @@ function _v2IntToKreyol(nRaw) {
     } else {
       const t = Math.floor(n / 10);
       const u = n % 10;
-      // MD fused, NO hyphen: venteyen vennde venntuit swasannonz katrevenen
+      // MD fused, NO hyphen: venteyen ventde ventuit swasannonz katrevenen
       if (u === 0) parts.push(V2_TENS[t]);
       else if (t === 7 || t === 9) parts.push((t === 7 ? "swasann" : "katreven") + V2_TEEN_SUFFIX[u]);
       else if (u === 1) parts.push(t === 8 ? "katrevenen" : `${t === 2 ? "vent" : V2_TENS[t]}eyen`);
-      else parts.push(V2_STEM[t] + V2_UNIT_SUFFIX[u]);
+      else parts.push(t===2&&u===8?"ventuit":V2_STEM[t]+V2_UNIT_SUFFIX[u]);
     }
   }
   return parts.join(" ");
