@@ -11,8 +11,8 @@ android {
         applicationId = "com.baz.creole"
         minSdk = 24
         targetSdk = 35
-        versionCode = 181
-        versionName = "1.8.1"
+        versionCode = 190
+        versionName = "1.9.0"
         // 1.6.7 lean: no x86/x86_64 native libs in the shipped APK.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

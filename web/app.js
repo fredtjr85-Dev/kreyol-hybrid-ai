@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.8.1";
-  const APP_VERSION_CODE = 181;
+  const APP_VERSION = "1.9.0";
+  const APP_VERSION_CODE = 190;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1114,7 +1114,7 @@
       [/\bdeux ans\b/gi,"de zan"],[/\bet quart\b/gi,"eka"],[/\bet demie\b/gi,"edmi"],
       [/\bsa\s*k\s*pas[eé]\b/gi,"sak pase"],[/\bpas\s*ke\b/gi,"paske"],[/\bkon\s*sa\b/gi,"konsa"],[/\ban\s*pil\b/gi,"anpil"],[/\bti\s*moun\b/gi,"timoun"],[/\bgran\s*moun\b/gi,"granmoun"],[/\bme\s*zan\s*mi\b/gi,"mezami"],[/\bmon\s*ch[eè]\b/gi,"monchè"],[/\bma\s*ch[eè]\b/gi,"machè"],[/\ben\s*ben\b/gi,"enben"],[/\ba\s*yi\s*bo\s*bo\b/gi,"ayibobo"],[/\bprobl[eè]m\b/gi,"pwoblèm"],[/\bjam[eè]\b/gi,"jamè"],[/\bkom[ae]n\s+(ou|w)\s+y[eé]\b/gi,"kòman $1 ye"]];
     for (const [re, rep] of rules) out = out.replace(re, rep);
-    // 1.8.1 STT reverse: heard loanword -> original, spoken money -> $3 000
+    // 1.9.0 STT reverse: heard loanword -> original, spoken money -> $3 000
     out = out.replace(/\byouzd\s+ka\b/gi, "used car").replace(/\byouzd\b/gi, "used")
       .replace(/\bdjòb\b/gi, "job").replace(/\briyel esteyt\b/gi, "real estate");
     const _ONES_ITN = {yon:1,de:2,twa:3,kat:4,senk:5,sis:6,"sèt":7,uit:8,"nèf":9,dis:10,ven:20,trant:30,karant:40,senkant:50,swasant:60,katreven:80,san:100};
@@ -1130,7 +1130,7 @@
   // refine+LLM). Server path remains fallback (upload / native error).
   // Stage timings: window.__bazSttTimings + BAZ_STT_TIMING log + diag.
   const _stt = { active: false, t0: 0, firstPartialMs: 0, partial: "", watchdog: null, gen: 0, silenceTimer: null, rmsPeak: -99, engine: "native-ht", lastError: 0 };
-  let _forceRecordOnce = false; // 1.8.1: native empty/error -> recording fallback
+  let _forceRecordOnce = false; // 1.9.0: native empty/error -> recording fallback
   window.__bazMicDiag = { engine: "?", lang: "ht-HT", rmsPeak: null, threshold: null, sampleRate: null, error: 0, route: "" };
   function _silenceMs(text) { let base = 1200; try { base = Math.min(2500, Math.max(800, Number(localStorage.getItem("baz_silence_ms")) || 1200)); } catch (_) {}
     return /\b(e|ak|pou|nan|ki|se|ap|te|pral|men|oswa|paske)\s*$/i.test(String(text || "")) ? Math.round(base * 1.5) : base; }
@@ -1162,7 +1162,7 @@
     console.log(`BAZ_STT_TIMING ${JSON.stringify(rec)}`);
     if (promptInput) promptInput.value = "";
     if (!cleaned) {
-      // 1.8.1 regression fix: native recognizer heard nothing/errored ->
+      // 1.9.0 regression fix: native recognizer heard nothing/errored ->
       // fall back ONCE to the recording+server path (1.6.8 behavior)
       // instead of dead-ending. Permission errors (9) do not fallback.
       if (err !== 9 && !_forceRecordOnce) { _forceRecordOnce = true;
@@ -1172,7 +1172,7 @@
       if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
       setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
-    // 1.8.1 gibberish gate: reject noise/nonsense, edit-before-send.
+    // 1.9.0 gibberish gate: reject noise/nonsense, edit-before-send.
     const _gib = window.__bazGibberishScore ? window.__bazGibberishScore(cleaned) : 0;
     if (_gib >= 2 || (typeof conf === "number" && conf >= 0 && conf < 0.6 && cleaned.length >= 3)) {
       if (promptInput) { promptInput.value = cleaned; autoResizeInput(); promptInput.focus(); }
@@ -1188,7 +1188,7 @@
   }
   window.__bazSttEvent = function (ev) {
     if (!_stt.active || !ev) return;
-    if (ev.type === "rms") { // 1.8.1 mic level: B bars + diag peak
+    if (ev.type === "rms") { // 1.9.0 mic level: B bars + diag peak
       const rms = Number(ev.confidence); if (rms > _stt.rmsPeak) _stt.rmsPeak = rms;
       const logo = $("baz-header-logo");
       if (logo) { const lvl = Math.max(0, Math.min(1, (rms + 2) / 12));
@@ -1204,7 +1204,7 @@
       _stt.partial = ev.text;
       if (promptInput) { promptInput.value = ev.text; autoResizeInput(); }
       if (window.__setBazState) window.__setBazState("listening", "M ap koute w... " + ev.text.slice(-60));
-      // 1.8.1 flow: silence ~1.2s (1.8s if sentence looks incomplete)
+      // 1.9.0 flow: silence ~1.2s (1.8s if sentence looks incomplete)
       // after last partial -> finalize now, processing starts at silence.
       clearTimeout(_stt.silenceTimer);
       _stt.silenceTimer = setTimeout(() => { if (!_stt.active) return;
@@ -1267,7 +1267,7 @@
         const _ds = (() => { const r = state.sampleRate || 16000; if (r <= 16000) return { d: merged, r };
           const ratio = r / 16000, n = Math.floor(merged.length / ratio), out = new Float32Array(n);
           for (let i = 0; i < n; i++) out[i] = merged[Math.floor(i * ratio)]; return { d: out, r: 16000 }; })();
-        // 1.8.1 safe gain: peak-normalize quiet/distant speech (cap 8x, soft clip)
+        // 1.9.0 safe gain: peak-normalize quiet/distant speech (cap 8x, soft clip)
         let _pk = 0; for (let i = 0; i < _ds.d.length; i++) _pk = Math.max(_pk, Math.abs(_ds.d[i]));
         let _rms = 0; for (let i = 0; i < _ds.d.length; i++) _rms += _ds.d[i] * _ds.d[i];
         _rms = Math.sqrt(_rms / Math.max(1, _ds.d.length));
@@ -1298,8 +1298,8 @@
     try {
       state.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: false, // 1.8.1: EC suppressed quiet/distant voice; TTS already stopped
-          noiseSuppression: false, // 1.8.1: NS ate arm-length quiet voice
+          echoCancellation: false, // 1.9.0: EC suppressed quiet/distant voice; TTS already stopped
+          noiseSuppression: false, // 1.9.0: NS ate arm-length quiet voice
           autoGainControl: true,
           channelCount: 1,
           sampleRate: { ideal: 16000 },
@@ -1328,7 +1328,7 @@
         for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
         const rms = Math.sqrt(sum / samples.length);
         if (rms > _peakRms) _peakRms = rms;
-        // 1.8.1 adaptive VAD: was fixed rms>0.02 (shout needed at distance)
+        // 1.9.0 adaptive VAD: was fixed rms>0.02 (shout needed at distance)
         const thresh = Math.max(0.006, _noiseFloor * 2.5);
         window.__bazMicDiag.threshold = Number(thresh.toFixed(4));
         window.__bazMicDiag.rmsPeak = Number(_peakRms.toFixed(4));
@@ -1601,7 +1601,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.8.1";
+  const CURRENT_APP_VERSION = "1.9.0";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1797,7 +1797,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.8.1`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.9.0`;
             done(false);
           }
         };
@@ -2203,9 +2203,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.8.1.
+          // Gate diag: "native loaded=true" (not wasm), app=1.9.0.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.8.1`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.9.0`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2214,7 +2214,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.8.1`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.9.0`;
         }
       }
       if (!st.supported) {
@@ -3963,8 +3963,8 @@ console.log(data.backend, data.response, data.audio_url);`;
        .forEach(([label,fn])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);nav.appendChild(b);});
       shell.insertBefore(nav,shell.firstChild);
       const right=document.createElement("aside"); right.className="baz-desktop-right";
-      right.style.display=(function(){try{return JSON.parse(localStorage.getItem('baz_bagay_enabled')||'false')===true?'':'none';}catch(_){return 'none';}})(); right.innerHTML='<h3>Bagay nouvo</h3><p><small>Nouvèl, tandans ak Pou ou — san Wikipedia. Li chaje sèlman lè w peze.</small></p>';
-      const rb=document.createElement("button"); rb.type="button"; rb.textContent="Louvri Bagay nouvo";
+      right.style.display=(function(){try{return JSON.parse(localStorage.getItem('baz_bagay_enabled')||'false')===true?'':'none';}catch(_){return 'none';}})(); right.innerHTML='<h3>Bagay nèf</h3><p><small>Nouvèl, tandans ak Pou ou — san Wikipedia. Li chaje sèlman lè w peze.</small></p>';
+      const rb=document.createElement("button"); rb.type="button"; rb.textContent="Louvri Bagay nèf";
       rb.addEventListener("click",()=>{ if(window.__bazDiscovery) window.__bazDiscovery.open(); });
       right.appendChild(rb);
       shell.appendChild(right);
@@ -4150,7 +4150,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   window.__bazSfx=playSfx;
 
-  /* ---------- Bagay Nouvo v2 (1.6.6): collapsed inline, lazy, max 3 ----------
+  /* ---------- Bagay Nèf v2 (1.6.6): collapsed inline, lazy, max 3 ----------
      Popup-freeze fix: NEVER popup/overlay/auto-expand/auto-fetch on chat
      open. One collapsed row in normal flow above the composer; fetch only
      on user tap, async + abortable, renders max 3 compact cards first. */
@@ -4306,7 +4306,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     }else if(disc.ctrl){try{disc.ctrl.abort();}catch(_){} disc.loading=false;}
   }
   function renderDiscovery(){
-    if(LS.get("baz_bagay_enabled",false)!==true){const p0=document.getElementById("baz-discovery");if(p0)p0.remove();return;} // 1.8.1 shelved OFF default
+    if(LS.get("baz_bagay_enabled",true)!==true){const p0=document.getElementById("baz-discovery");if(p0)p0.remove();return;} // 1.9.0 shelved OFF default
     let panel=document.getElementById("baz-discovery");
     const main=document.getElementById("chat-main"); if(!main)return;
     if(!pluginOn("nouvel")){if(panel)panel.remove();return;}
@@ -4315,7 +4315,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     panel.className="baz165-discovery baz166-discovery";
     panel.innerHTML="<button type='button' id='baz-discovery-head' class='baz166-disc-head' "+
       "aria-expanded='false' aria-controls='baz-discovery-body'>"+
-      "<span>Bagay nouvo</span><small>Nouvèl · Tandans · Pou ou</small>"+
+      "<span>Bagay nèf</span><small>Nouvèl · Tandans · Pou ou</small>"+
       "<span id='baz-discovery-chev' aria-hidden='true'>▸</span></button>"+
       "<div id='baz-discovery-body' class='baz166-disc-body' hidden>"+
       "<div id='baz-discovery-cards'></div>"+
@@ -4357,7 +4357,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       "<label><input type='checkbox' id='baz165-sfx'> Efè son (SFX)</label>"+
       "<label>Volim SFX <input type='range' id='baz165-sfx-vol' min='0' max='100'></label>"+
       "<h4>Sa BAZ konnen sou enterè mwen</h4><div id='baz166-interests'></div>"+
-      "<label><input type='checkbox' id='baz166-personal'> Pèsonalizasyon Bagay Nouvo (sou aparèy la sèlman)</label>"+
+      "<label><input type='checkbox' id='baz166-personal'> Pèsonalizasyon Bagay Nèf (sou aparèy la sèlman)</label>"+
       "<button type='button' id='baz166-clear-interests'>Efase enterè mwen yo</button>"+
       "<h4>Plugins</h4><div id='baz165-plugins'></div>"+
       "<small>Plugins ofisyèl sèlman pou kounye a. Pèmisyon yo parèt anvan w aktive.</small>";
@@ -4417,7 +4417,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.8.1";
+  var VERSION = "1.9.0";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -4680,9 +4680,9 @@ console.log(data.backend, data.response, data.audio_url);`;
     settingsRendered = true;
     var s = document.createElement("div");
     s.id = "baz168-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.8.1)</h3>" +
+    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.9.0)</h3>" +
       "<label><input type='checkbox' id='baz168-saver'> Ekonomi done (data-saver) — " +
-      "mwens blur, Bagay Nouvo soti nan kach, tèks anvan</label>" +
+      "mwens blur, Bagay Nèf soti nan kach, tèks anvan</label>" +
       "<small>Otomatik sou 2G / save-data si w pa chwazi. Kounye a: " +
       (dataSaver() ? "ON" : "OFF") + " · " + esc(diag()) + "</small>" +
       "<h4>Ke offline</h4><div id='baz168-queue'></div>" +
@@ -4788,7 +4788,7 @@ console.log(data.backend, data.response, data.audio_url);`;
          (typeof last.confidence === "number" && last.confidence >= 0 ? Math.round(last.confidence * 100) + "%" : "?") +
          " · " + last.engine + " (sib: premye <500ms, final <1500ms)")
       : "Pokò gen mezi pale. Pale ak BAZ, mezi yo ap parèt isit la.";
-    s.innerHTML = "<h3>Vwa &amp; Pale (1.8.1)</h3>" +
+    s.innerHTML = "<h3>Vwa &amp; Pale (1.9.0)</h3>" +
       "<p><small>" + timingTxt + "</small></p>" +
       "<h4>Leksik pwononsyasyon pa w</h4>" +
       "<p><small>Non kote/moun BAZ pwononse mal: ekri mo a, jan w vle l sonnen. " +
@@ -4851,7 +4851,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   };
 })();
 
-/* ===== BAZ 1.8.1: long-article reader, sources/media, mic diag =====
+/* ===== BAZ 1.9.0: long-article reader, sources/media, mic diag =====
    Safe-win upgrades only (ranked list + rejects in docs handoff):
    continuous read with progress/pause/resume/speed/highlight, sources
    collapsed with tappable superscript numbers, media inline tap-to-play
@@ -5009,7 +5009,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   scan();
 
-  /* Paramèt 1.8.1: mic diag, silence, review mode, Teste vwa */
+  /* Paramèt 1.9.0: mic diag, silence, review mode, Teste vwa */
   var rendered = false;
   function renderSettings() {
     if (rendered) return;
@@ -5023,8 +5023,8 @@ console.log(data.backend, data.response, data.audio_url);`;
           review = localStorage.getItem("baz_voice_review") === "1"; } catch (_) {}
     var s = document.createElement("div");
     s.id = "baz180-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.8.1)</h3>" +
-      "<label><input type='checkbox' id='baz181-bagay'> Bagay Nouvo (sou etajè — aktive sèlman si w vle)</label><br>" +
+    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.9.0)</h3>" +
+      "<label><input type='checkbox' id='baz181-bagay'> Bagay Nèf (sou etajè — aktive sèlman si w vle)</label><br>" +
       "<p><small>Dyagnostik mikwo: motè=" + esc(d.engine || "?") + " lang=" + esc(d.lang || "ht-HT") +
       " nivo max=" + esc(d.rmsPeak == null ? "?" : d.rmsPeak) + " papòt=" + esc(d.threshold == null ? "?" : d.threshold) +
       " echantiyon=" + esc(d.sampleRate || "?") + " erè=" + esc(d.error || 0) +
@@ -5062,7 +5062,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz180 = { renderSettings: renderSettings, chunksOf: chunksOf };
 })();
 
-/* ===== BAZ 1.8.1b (MD __5__): declutter menu, + menu, favorites/
+/* ===== BAZ 1.9.0b (MD __5__): declutter menu, + menu, favorites/
    collections/notebook, prosody moods. Local-only, private default. ===== */
 (function () {
   "use strict";
@@ -5233,7 +5233,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     try { mood = localStorage.getItem("baz_mood") || mood; } catch (_) {}
     var s = document.createElement("div");
     s.className = "group settings-card";
-    s.innerHTML = "<h3>Delivrans Vwa (1.8.1)</h3>" +
+    s.innerHTML = "<h3>Delivrans Vwa (1.9.0)</h3>" +
       "<label>Ambyans <select id='baz180-mood'>" +
       Object.keys(MOODS).map(function (m) {
         return "<option value='" + m + "'" + (m === mood ? " selected" : "") + ">" + m + "</option>";
@@ -5257,3 +5257,276 @@ console.log(data.backend, data.response, data.audio_url);`;
   if (btn) btn.addEventListener("click", function () { setTimeout(renderSettings, 100); });
   window.__baz180b = { addFavorite: addFavorite, renderPanel: renderPanel, renderSettings: renderSettings };
 })();
+
+/* ================================================================
+   BAZ 1.9.0 — multilingual read-original, upload+send, mute/pause,
+   Bagay Nèf baked-in, clean Gemini-style home, Chat/Rechèch split
+   with visual search (DDG instant + free RSS/commons chain).
+   ================================================================ */
+(function () {
+  "use strict";
+  var LANGS = {
+    ht: { bcp: "ht-HT", words: " mwen ou li nou yo pa ap te pral fin deja se ye gen ka vle dwe kijan ki kote poukisa konbyen mèsi bonjou ayiti kreyòl zanmi " },
+    fr: { bcp: "fr-FR", words: " je tu il elle nous vous ils les des une est dans que qui pour avec sur pas plus merci bonjour français maison " },
+    es: { bcp: "es-ES", words: " yo tú él ella nosotros los las una está en que por para con gracias hola español casa mañana " },
+    en: { bcp: "en-US", words: " the and you are with for this that have from thank hello english house morning " },
+    pt: { bcp: "pt-BR", words: " eu você ele ela nós os as uma está em que por para com obrigado olá português casa manhã " }
+  };
+  function detectLang(text) {
+    var t = " " + String(text || "").toLowerCase().replace(/[^\p{L}\s']/gu, " ") + " ";
+    var best = "ht", bestScore = 0;
+    Object.keys(LANGS).forEach(function (k) {
+      var s = 0;
+      LANGS[k].words.trim().split(/\s+/).forEach(function (w) { if (t.indexOf(" " + w + " ") >= 0) s++; });
+      if (k === "ht" && /[òè]/.test(t)) s += 2;
+      if (k === "pt" && /[ãõç]/.test(t)) s += 2;
+      if (k === "es" && /[ñ¡¿]/.test(String(text))) s += 2;
+      if (s > bestScore) { bestScore = s; best = k; }
+    });
+    return best;
+  }
+  window.__bazDetectLang = detectLang;
+  var readToken = 0, paused = false;
+  function pickVoice(bcp) {
+    try {
+      var vs = speechSynthesis.getVoices() || [];
+      return vs.find(function (v) { return v.lang && v.lang.toLowerCase() === bcp.toLowerCase(); })
+        || vs.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf(bcp.slice(0, 2)) === 0; }) || null;
+    } catch (_) { return null; }
+  }
+  /* Read ORIGINAL language, never translate: per-paragraph detect,
+     native voice per segment (ht/fr/es/en/pt-BR), sequential. */
+  window.__bazReadOriginal = function (text) {
+    var clean = String(text || "").replace(/\[[0-9]+\]/g, "").replace(/https?:\/\/\S+/g, "").trim();
+    if (!clean) return;
+    if (window.bazVoiceController) window.bazVoiceController.stopAll();
+    var my = ++readToken; paused = false;
+    var segs = clean.split(/\n{2,}|(?<=[.!?])\s+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var i = 0;
+    var stopBtn = document.getElementById("stop-voice-btn");
+    if (stopBtn) stopBtn.hidden = false;
+    (function next() {
+      if (my !== readToken || i >= segs.length) {
+        if (stopBtn && my === readToken) stopBtn.hidden = true;
+        if (window.__setBazState) window.__setBazState("idle", "");
+        return;
+      }
+      var seg = segs[i++], lang = detectLang(seg);
+      if (lang === "ht" && window.__bazSpeakBazText) { /* Kreyòl = Fatiman path */
+        window.__bazSpeakBazText(seg, { onEnd: next, onError: next });
+        return;
+      }
+      try {
+        var u = new SpeechSynthesisUtterance(seg);
+        u.lang = LANGS[lang].bcp; u.rate = 0.95;
+        var v = pickVoice(u.lang); if (v) u.voice = v;
+        u.onend = next; u.onerror = next;
+        if (window.__setBazState) window.__setBazState("speaking", "M ap li l nan lang orijinal la (" + lang + ")...");
+        speechSynthesis.speak(u);
+      } catch (_) { next(); }
+    })();
+  };
+  window.__bazMuteToggle = function () {
+    try {
+      if (paused) { speechSynthesis.resume(); paused = false; }
+      else if (speechSynthesis.speaking) { speechSynthesis.pause(); paused = true; }
+      var a = window.bazVoiceController && window.bazVoiceController.activeAudio;
+      if (a) { if (a.paused) a.play().catch(function () {}); else a.pause(); }
+    } catch (_) {}
+    return paused;
+  };
+  /* Inject: Li orijinal + pause buttons, upload Voye, mode toggle, home */
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; }
+  function injectMsgButtons() {
+    document.querySelectorAll(".msg-actions").forEach(function (bar) {
+      if (bar.dataset.baz190) return; bar.dataset.baz190 = "1";
+      var b = el("button", "action-chip", "🌐 Li orijinal"); b.type = "button";
+      b.title = "Li nan lang orijinal la, san tradui";
+      b.addEventListener("click", function () {
+        var bubble = bar.closest(".msg, .message, article, div");
+        var txt = bubble ? bubble.innerText.replace(/🌐 Li orijinal/g, "").trim() : "";
+        window.__bazReadOriginal(txt);
+      });
+      bar.appendChild(b);
+    });
+  }
+  function injectComposer() {
+    var bar = document.getElementById("attachment-bar");
+    if (bar && !document.getElementById("baz190-attach-send")) {
+      var s = el("button", "btn-send", "Voye fichye a"); s.type = "button"; s.id = "baz190-attach-send";
+      s.addEventListener("click", function () {
+        var f = document.getElementById("chat-form"); if (f) f.requestSubmit();
+      });
+      bar.appendChild(s);
+      var hint = el("small", "", "Ajoute kesyon w nan bwat la (opsyonèl), apre peze Voye.");
+      bar.appendChild(hint);
+    }
+    var stop = document.getElementById("stop-voice-btn");
+    if (stop && stop.parentNode && !document.getElementById("baz190-pause")) {
+      var p = el("button", "icon-square", "⏸"); p.type = "button"; p.id = "baz190-pause";
+      p.title = "Poz / Kontinye"; p.setAttribute("aria-label", "Poz oswa kontinye vwa a");
+      p.addEventListener("click", function () { p.textContent = window.__bazMuteToggle() ? "▶" : "⏸"; });
+      stop.parentNode.insertBefore(p, stop.nextSibling);
+    }
+  }
+  /* Chat / Rechèch split: visual search panel, results NOT in chat */
+  var searchPanel = null, searchTab = "tout", lastQuery = "";
+  function apiBase() {
+    try { return (localStorage.getItem("baz_api_url") || location.origin).replace(/\/+$/, ""); }
+    catch (_) { return location.origin; }
+  }
+  function renderSearch(data) {
+    var grid = document.getElementById("baz190-results"); if (!grid) return;
+    grid.innerHTML = "";
+    var items = (data && data.results) || [];
+    if (!items.length) { grid.textContent = "M pa jwenn rezilta serye pou rechèch sa a kounye a."; return; }
+    items.forEach(function (r) {
+      var card = el("div", "baz190-card");
+      if (r.image) { var img = el("img"); img.src = r.image; img.alt = ""; img.loading = "lazy"; card.appendChild(img); }
+      var a = el("a", "", r.title || r.url); a.href = r.url; a.target = "_blank"; a.rel = "noopener";
+      card.appendChild(a);
+      card.appendChild(el("small", "", [r.source, r.published_at ? String(r.published_at).slice(0, 10) : "", r.type].filter(Boolean).join(" · ")));
+      if (r.snippet) card.appendChild(el("p", "", String(r.snippet).slice(0, 180)));
+      var ask = el("button", "action-chip", "Mande BAZ sou sa"); ask.type = "button";
+      ask.addEventListener("click", function () {
+        toggleMode("chat");
+        var input = document.getElementById("prompt-input");
+        if (input) { input.value = "Eksplike m sa an kreyòl: " + (r.title || "") + " " + r.url; input.focus(); }
+      });
+      card.appendChild(ask);
+      grid.appendChild(card);
+    });
+    var sp = el("div", "baz190-sponsor", "Sponsor — espas rezève, dezaktive (pa gen piblisite kounye a).");
+    grid.appendChild(sp);
+  }
+  function doSearch(q) {
+    lastQuery = q;
+    var grid = document.getElementById("baz190-results");
+    if (grid) grid.textContent = "M ap chèche pou ou...";
+    fetch(apiBase() + "/api/search", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: q, tab: searchTab })
+    }).then(function (r) { return r.json(); }).then(renderSearch)
+      .catch(function () { if (grid) grid.textContent = "M pa ka chèche kounye a — verifye koneksyon w, apre eseye ankò."; });
+  }
+  function buildSearchPanel() {
+    if (searchPanel) return searchPanel;
+    searchPanel = el("section", "baz190-search"); searchPanel.id = "baz190-search"; searchPanel.hidden = true;
+    searchPanel.innerHTML = "<h3>Rechèch</h3>";
+    var row = el("div", "baz190-tabs");
+    [["tout", "Tout"], ["imaj", "Imaj"], ["videyo", "Videyo"], ["sit", "Sit"], ["nouvel", "Nouvèl"], ["tandans", "Tandans"]]
+      .forEach(function (t) {
+        var b = el("button", "action-chip", t[1]); b.type = "button"; b.dataset.tab = t[0];
+        if (t[0] === searchTab) b.setAttribute("aria-pressed", "true");
+        b.addEventListener("click", function () {
+          searchTab = t[0];
+          row.querySelectorAll("button").forEach(function (x) { x.removeAttribute("aria-pressed"); });
+          b.setAttribute("aria-pressed", "true");
+          if (lastQuery) doSearch(lastQuery);
+        });
+        row.appendChild(b);
+      });
+    searchPanel.appendChild(row);
+    var form = el("form", "baz190-searchform");
+    var input = el("input"); input.type = "search"; input.placeholder = "Chèche sou entènèt..."; input.id = "baz190-q";
+    var go = el("button", "btn-send", "Chèche"); go.type = "submit";
+    form.appendChild(input); form.appendChild(go);
+    form.addEventListener("submit", function (e) { e.preventDefault(); if (input.value.trim()) doSearch(input.value.trim()); });
+    searchPanel.appendChild(form);
+    var grid = el("div", "baz190-grid"); grid.id = "baz190-results";
+    grid.textContent = "Ekri sa w ap chèche a — rezilta yo ap parèt isit la, pa nan chat la.";
+    searchPanel.appendChild(grid);
+    var stream = document.getElementById("chat-stream");
+    if (stream && stream.parentNode) stream.parentNode.insertBefore(searchPanel, stream);
+    return searchPanel;
+  }
+  function toggleMode(mode) {
+    var panel = buildSearchPanel();
+    var stream = document.getElementById("chat-stream");
+    var isSearch = mode === "rechech";
+    panel.hidden = !isSearch;
+    if (stream) stream.style.display = isSearch ? "none" : "";
+    document.querySelectorAll(".baz190-mode button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+    });
+    try { localStorage.setItem("baz190_mode", mode); } catch (_) {}
+  }
+  function injectModeToggle() {
+    if (document.querySelector(".baz190-mode")) return;
+    var wrap = document.querySelector(".composer-wrap"); if (!wrap) return;
+    var row = el("div", "baz190-mode");
+    [["chat", "💬 Chat"], ["rechech", "🔎 Rechèch"]].forEach(function (m) {
+      var b = el("button", "action-chip", m[1]); b.type = "button"; b.dataset.mode = m[0];
+      b.setAttribute("aria-pressed", String(m[0] === "chat"));
+      b.addEventListener("click", function () { toggleMode(m[0]); });
+      row.appendChild(b);
+    });
+    wrap.insertBefore(row, wrap.firstChild);
+  }
+  /* Clean home + Bagay Nèf brief (only when chat empty, tap to load) */
+  function injectHome() {
+    var stream = document.getElementById("chat-stream"); if (!stream) return;
+    if (document.getElementById("baz190-home")) return;
+    if (stream.querySelector(".msg, .message")) return;
+    var h = new Date().getHours();
+    var greet = h < 12 ? "Bonjou" : h < 18 ? "Bon apre midi" : "Bonswa";
+    var home = el("section", "baz190-home"); home.id = "baz190-home";
+    home.innerHTML = "<h2>" + greet + ", se tou pa w!</h2><p>Kisa n ap fè jodi a?</p>";
+    var list = el("div", "baz190-suggest");
+    ["📰 Ki nouvèl sou Ayiti jodi a?", "🎙 Pale ak mwen an kreyòl", "🔎 Rechèch pwofon sou yon sijè"]
+      .forEach(function (s) {
+        var b = el("button", "baz190-suggest-item", s); b.type = "button";
+        b.addEventListener("click", function () {
+          var input = document.getElementById("prompt-input");
+          if (input) { input.value = s.replace(/^[^ ]+ /, ""); }
+          var f = document.getElementById("chat-form"); if (f) f.requestSubmit();
+        });
+        list.appendChild(b);
+      });
+    home.appendChild(list);
+    var nef = el("div", "baz190-nef");
+    nef.innerHTML = "<h3>Bagay Nèf</h3><p><small>Sa k ap pase kounye a — peze pou w wè 3 dènye yo.</small></p>";
+    var load = el("button", "action-chip", "Wè Bagay Nèf"); load.type = "button";
+    var nefList = el("div", "baz190-nef-list");
+    load.addEventListener("click", function () {
+      nefList.textContent = "M ap chèche sa k nèf...";
+      fetch(apiBase() + "/api/discovery", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          nefList.innerHTML = "";
+          ((d && d.cards) || []).slice(0, 3).forEach(function (c) {
+            var item = el("div", "baz190-nef-item");
+            var a = el("a", "", c.title || ""); a.href = c.url || "#"; a.target = "_blank"; a.rel = "noopener";
+            item.appendChild(a);
+            item.appendChild(el("small", "", [c.source, c.why || c.poukisa || ""].filter(Boolean).join(" · ")));
+            var read = el("button", "action-chip", "🔊 Li l"); read.type = "button";
+            read.addEventListener("click", function () { window.__bazReadOriginal((c.title || "") + ". " + (c.snippet || c.summary || "")); });
+            item.appendChild(read);
+            nefList.appendChild(item);
+          });
+          if (!nefList.children.length) nefList.textContent = "Pa gen bagay nèf ki vo lapenn kounye a.";
+        })
+        .catch(function () { nefList.textContent = "M pa ka chaje Bagay Nèf kounye a."; });
+    });
+    nef.appendChild(load); nef.appendChild(nefList);
+    home.appendChild(nef);
+    stream.appendChild(home);
+  }
+  var style = el("style");
+  style.textContent = ".baz190-mode{display:flex;gap:8px;justify-content:center;padding:6px}" +
+    ".baz190-mode button[aria-pressed=true]{outline:2px solid currentColor;font-weight:700}" +
+    ".baz190-search{padding:12px;overflow:auto}.baz190-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}" +
+    ".baz190-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}" +
+    ".baz190-card{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid rgba(127,127,127,.35);border-radius:14px}" +
+    ".baz190-card img{width:100%;height:110px;object-fit:cover;border-radius:10px}" +
+    ".baz190-home{text-align:center;padding:28px 16px}.baz190-suggest{display:flex;flex-direction:column;gap:8px;max-width:420px;margin:14px auto}" +
+    ".baz190-suggest-item{text-align:left;padding:12px 16px;border-radius:14px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit}" +
+    ".baz190-nef{max-width:520px;margin:18px auto;text-align:left}.baz190-nef-item{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid rgba(127,127,127,.25)}" +
+    ".baz190-sponsor{opacity:.65;font-size:.85em;padding:10px}";
+  document.head.appendChild(style);
+  function boot() { injectComposer(); injectModeToggle(); injectHome(); injectMsgButtons(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+  new MutationObserver(function () { injectMsgButtons(); }).observe(document.body, { childList: true, subtree: true });
+  window.__baz190 = { detectLang: detectLang, toggleMode: toggleMode, doSearch: doSearch };
+})();
+

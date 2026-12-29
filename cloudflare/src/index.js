@@ -2710,6 +2710,38 @@ export default {
         generated_at: new Date().toISOString(), note: "Pa gen nouvo ki vo lapenn kounye a." }); }
     }
 
+
+    if (pathname === "/api/search" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const query = String(body.query || "").trim().slice(0, 200);
+      const tab = ["tout","imaj","videyo","sit","nouvel","tandans"].includes(body.tab) ? body.tab : "tout";
+      if (!query) return json({ error: "query required" }, 400);
+      const mode = tab === "nouvel" ? "news" : tab === "tandans" ? "social" : "deep";
+      const [connected, ddg] = await Promise.all([
+        gatherConnectedSources(query, mode, body.user_location || "").catch(() => []),
+        searchWebZeroCost(query, false).catch(() => []),
+      ]);
+      const seen = new Set(), all = [];
+      for (const s of [...connected, ...ddg.map((d) => ({ ...d, type: "web", source: "DuckDuckGo" }))]) {
+        if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
+        const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+        all.push({ title: String(s.title || query).slice(0, 140), url: s.url,
+          snippet: String(s.snippet || "").slice(0, 320), source: s.source || "",
+          type: s.type || "web", image: s.image || "", published_at: s.published_at || "" });
+      }
+      const byTab = {
+        tout: all,
+        imaj: all.filter((s) => s.image || s.type === "image"),
+        videyo: all.filter((s) => s.type === "video" || /youtube\.com/.test(s.url)),
+        sit: all.filter((s) => ["web", "context", "seo"].includes(s.type)),
+        nouvel: all.filter((s) => ["local", "regional", "news"].includes(s.type)),
+        tandans: all.filter((s) => s.type === "social"),
+      };
+      return json({ query, tab, results: (byTab[tab] || all).slice(0, 24),
+        providers: ["DuckDuckGo Instant Answers", "Google/Bing News RSS", "GDELT", "AlterPresse/HaitiLibre/VOA", "Wikimedia Commons", "Reddit/Bluesky/HN"],
+        sponsor: { enabled: false, note: "Sponsor slot reserved, disabled; no pay-to-rank." },
+        generated_at: new Date().toISOString() });
+    }
     if (pathname === "/api/research" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
       const query = String(body.query || body.message || "").trim();
