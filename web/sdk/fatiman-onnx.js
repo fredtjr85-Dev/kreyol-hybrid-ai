@@ -679,31 +679,40 @@
     if (state.loadingPromise) return state.loadingPromise;
 
     state.loadingPromise = (async () => {
+      if (onStatus) onStatus("1/5 Ap chaje ONNX Runtime...");
       const ort = await _ensureOrt();
-      const cache = await _openCache();
-      if (onStatus) onStatus("Ap chaje modèl Kreyòl la...");
+      const cache = _isEmbedded() ? null : await _openCache();
+      const opts = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
 
-      const [bundleBuf, tokBuf, bosBuf, tcBuf, lmBuf, fhBuf, mimiBuf] = await Promise.all([
-        _fetchAndCache(cache, "bundle.json"),
-        _fetchAndCache(cache, "tokenizer.json"),
-        _fetchAndCache(cache, "bos_before_voice.f32"),
-        _fetchAndCache(cache, "text_conditioner_int8.onnx"),
-        _fetchAndCache(cache, "flow_lm_main_kv_q4.onnx"),
-        _fetchAndCache(cache, "flow_lm_flow_int8.onnx"),
-        _fetchAndCache(cache, "mimi_decoder_int8.onnx"),
-      ]);
-
+      // Load metadata first
+      const bundleBuf = await _fetchAndCache(cache, "bundle.json");
       state.bundle = JSON.parse(new TextDecoder().decode(bundleBuf));
+      const tokBuf = await _fetchAndCache(cache, "tokenizer.json");
       state.tokenizerVocab = _buildUnigramVocab(JSON.parse(new TextDecoder().decode(tokBuf)));
+      const bosBuf = await _fetchAndCache(cache, "bos_before_voice.f32");
       state.bosBeforeVoice = new Float32Array(bosBuf);
 
-      const opts = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
-      const [textCond, flowLm, flowHead, mimi] = await Promise.all([
-        ort.InferenceSession.create(tcBuf, opts),
-        ort.InferenceSession.create(lmBuf, opts),
-        ort.InferenceSession.create(fhBuf, opts),
-        ort.InferenceSession.create(mimiBuf, opts),
-      ]);
+      // Load 4 ONNX models sequentially & drop raw ArrayBuffers immediately to minimize WebView RAM
+      if (onStatus) onStatus("2/5 Ap chaje text_conditioner...");
+      let tcBuf = await _fetchAndCache(cache, "text_conditioner_int8.onnx");
+      const textCond = await ort.InferenceSession.create(tcBuf, opts);
+      tcBuf = null;
+
+      if (onStatus) onStatus("3/5 Ap chaje flow_lm_flow...");
+      let fhBuf = await _fetchAndCache(cache, "flow_lm_flow_int8.onnx");
+      const flowHead = await ort.InferenceSession.create(fhBuf, opts);
+      fhBuf = null;
+
+      if (onStatus) onStatus("4/5 Ap chaje mimi_decoder...");
+      let mimiBuf = await _fetchAndCache(cache, "mimi_decoder_int8.onnx");
+      const mimi = await ort.InferenceSession.create(mimiBuf, opts);
+      mimiBuf = null;
+
+      if (onStatus) onStatus("5/5 Ap chaje flow_lm_main (182 MB)...");
+      let lmBuf = await _fetchAndCache(cache, "flow_lm_main_kv_q4.onnx");
+      const flowLm = await ort.InferenceSession.create(lmBuf, opts);
+      lmBuf = null;
+
       state.sessions = { textCond, flowLm, flowHead, mimi };
       return state.sessions;
     })();

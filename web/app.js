@@ -1452,11 +1452,13 @@
         await playWavBlob(wavBlob, `Vwa: Fatiman Sou Aparèy (${voiceId})`, "Fatiman Offline");
         return true;
       } catch (err) {
-        const msg = String(err?.message || err || "erè").slice(0, 70);
+        const msg = String(err?.message || err || "erè").slice(0, 120);
         fallbackReason = `ONNX erè: ${msg}`;
         if (voiceStatus && !isStale()) {
           voiceStatus.textContent = `Erè vwa sou aparèy la: ${msg}`;
         }
+        const onnxStEl = $("onnx-status");
+        if (onnxStEl) onnxStEl.textContent = `Erè ONNX: ${msg}`;
         return false;
       }
     };
