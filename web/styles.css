@@ -2211,3 +2211,189 @@ html[data-theme="ve-lannwit"] body{background:radial-gradient(520px 520px at 85%
 }
 @media(min-width:768px) and (max-width:1023px){.app-shell{max-width:860px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* === Giant Animated BAZ Wallpaper Background (working/thinking/listening/speaking) === */
+.chat-main {
+  position: relative;
+  isolation: isolate;
+}
+
+.baz-bg-watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  opacity: 0.03;
+  transform: scale(0.94);
+  transition: opacity 0.48s var(--baz-ease), transform 0.65s var(--baz-ease);
+}
+
+.baz-bg-halo {
+  position: absolute;
+  width: min(88vw, 560px);
+  height: min(88vw, 560px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.22) 0%, rgba(27, 122, 67, 0.14) 38%, rgba(210, 16, 52, 0.10) 64%, transparent 76%);
+  filter: blur(28px);
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.5s var(--baz-ease), transform 0.7s var(--baz-ease);
+}
+
+.baz-bg-svg {
+  width: min(74vw, 440px);
+  height: min(74vw, 440px);
+  max-width: 100%;
+  max-height: 70%;
+  position: relative;
+  z-index: 1;
+}
+
+.baz-bg-watermark .baz-shell {
+  fill: var(--baz-shell-color, var(--fg));
+}
+
+.baz-bg-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Active states: thinking, wake, listening, speaking */
+.baz-bg-watermark[data-baz-state="thinking"],
+.baz-bg-watermark[data-baz-state="wake"],
+.baz-bg-watermark[data-baz-state="listening"],
+.baz-bg-watermark[data-baz-state="speaking"] {
+  opacity: 0.15;
+  transform: scale(1);
+  animation: bazBgBreathe 3.2s ease-in-out infinite;
+}
+
+.baz-bg-watermark[data-baz-state="thinking"] .baz-bg-halo,
+.baz-bg-watermark[data-baz-state="wake"] .baz-bg-halo,
+.baz-bg-watermark[data-baz-state="listening"] .baz-bg-halo,
+.baz-bg-watermark[data-baz-state="speaking"] .baz-bg-halo {
+  opacity: 0.95;
+  transform: scale(1.06);
+  animation: bazHaloPulse 2.8s ease-in-out infinite;
+}
+
+.baz-bg-watermark[data-baz-state="thinking"] .baz-bg-bar {
+  animation: bazBgWave 1.15s ease-in-out infinite;
+}
+
+.baz-bg-watermark[data-baz-state="listening"] .baz-bg-bar,
+.baz-bg-watermark[data-baz-state="speaking"] .baz-bg-bar,
+.baz-bg-watermark[data-baz-state="wake"] .baz-bg-bar {
+  animation: bazBgWave 0.78s ease-in-out infinite;
+}
+
+.baz-bg-watermark .baz-bar-2 { animation-delay: 0.08s; }
+.baz-bg-watermark .baz-bar-3 { animation-delay: 0.16s; }
+.baz-bg-watermark .baz-bar-4 { animation-delay: 0.24s; }
+.baz-bg-watermark .baz-bar-5 { animation-delay: 0.12s; }
+.baz-bg-watermark .baz-bar-6 { animation-delay: 0.20s; }
+.baz-bg-watermark .baz-bar-7 { animation-delay: 0.28s; }
+.baz-bg-watermark .baz-bar-8 { animation-delay: 0.36s; }
+
+@keyframes bazBgBreathe {
+  0%, 100% { transform: scale(0.97); opacity: 0.13; }
+  50% { transform: scale(1.04); opacity: 0.21; }
+}
+
+@keyframes bazHaloPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.65; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+
+@keyframes bazBgWave {
+  0%, 100% { transform: scaleY(0.55); }
+  50% { transform: scaleY(1.22); }
+}
+
+/* === Gemini-style Full-Width Centered Chat Canvas === */
+.chat-stream,
+.composer-wrap,
+.update-banner,
+.baz-status-banner {
+  position: relative;
+  z-index: 1;
+}
+
+.chat-stream {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px clamp(14px, 3.5vw, 28px) 16px;
+}
+
+.composer-wrap {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 8px clamp(12px, 3vw, 24px) calc(12px + env(safe-area-inset-bottom));
+}
+
+.msg-assistant {
+  align-self: center;
+  width: 100%;
+  max-width: 100%;
+  align-items: flex-start;
+}
+
+.msg-assistant .msg-bubble {
+  width: 100%;
+  max-width: 100%;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 6px 2px 10px;
+  font-size: 16px;
+  line-height: 1.62;
+}
+
+.msg-report .msg-bubble {
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 16px 18px;
+}
+
+.msg-user {
+  max-width: min(84%, 640px);
+}
+
+.baz-source-cards {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+.baz-further-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.baz-card-type[data-t="local"] { color: #34d399; }
+.baz-card-type[data-t="regional"] { color: #60a5fa; }
+.baz-card-type[data-t="social"] { color: #f472b6; }
+.baz-card-type[data-t="seo"] { color: #a78bfa; }
+.baz-card-type[data-t="video"] { color: #f87171; }
+.baz-card-type[data-t="audio"] { color: #fb923c; }
+.baz-card-type[data-t="image"] { color: #2dd4bf; }
+
+/* Keep background watermark subtle and crisp in light themes */
+html[data-theme="light"] .baz-bg-watermark[data-baz-state="thinking"],
+html[data-theme="light"] .baz-bg-watermark[data-baz-state="wake"],
+html[data-theme="light"] .baz-bg-watermark[data-baz-state="listening"],
+html[data-theme="light"] .baz-bg-watermark[data-baz-state="speaking"],
+html[data-theme="lavann-kle"] .baz-bg-watermark[data-baz-state="thinking"],
+html[data-theme="lavann-kle"] .baz-bg-watermark[data-baz-state="wake"],
+html[data-theme="lavann-kle"] .baz-bg-watermark[data-baz-state="listening"],
+html[data-theme="lavann-kle"] .baz-bg-watermark[data-baz-state="speaking"] {
+  opacity: 0.11;
+}

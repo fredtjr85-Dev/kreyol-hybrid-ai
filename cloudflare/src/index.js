@@ -1849,8 +1849,9 @@ const NEWS_CATEGORIES={ayiti:"Ayiti OR Haiti",florida:"Haiti diaspora Florida OR
 function detectConnectedIntent(text){
   const q=String(text||"").toLowerCase();
   if(/(rechèch pwofon|rechech pwofon|deep research|fè rechèch|fe rechech|rechèch elaji|eksplike an detay|fè atik|konpare|istwa)/.test(q)) return "deep";
+  if(/(seo|mot-clé|mo kle|keyword|ranking|google search|analytics|backlink|schema markup|meta description|trafik sit)/.test(q)) return "seo";
   if(/(nouvèl|nouvel|news|aktyalite|actualit|ki sa k ap pase|ki sa k pase|dènye|tit jodi|jodi a)/.test(q)) return "news";
-  if(/(sosyal|social|twitter|facebook|instagram|tiktok|tandans|trending|sa moun ap di)/.test(q)) return "social";
+  if(/(sosyal|social|twitter|facebook|instagram|tiktok|reddit|bluesky|tandans|trending|sa moun ap di)/.test(q)) return "social";
   if(/(imaj|foto|image|picture|videyo|video|youtube)/.test(q)) return "media";
   return "";
 }
@@ -1869,59 +1870,148 @@ async function fetchGdelt(query,signal){
       .filter(s=>/^https?:\/\//i.test(s.url));
   }catch{return[];}
 }
-async function gatherConnectedSources(query,mode){
-  const q=String(query||"").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi,"").trim()||String(query||"");
-  const ac=new AbortController(); const timer=setTimeout(()=>ac.abort(),9000);
-  const enc=encodeURIComponent;
-  try{
-    const jobs=[];
-    if(mode==="news"||mode==="deep"){
-      const cat=Object.keys(NEWS_CATEGORIES).find(k=>q.toLowerCase().includes(k));
-      const nq=cat?NEWS_CATEGORIES[cat]:q;
-      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq)}&hl=fr&gl=HT&ceid=HT:fr`,"news",ac.signal));
-      jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(nq)}&format=rss`,"news",ac.signal));
+async function fetchRedditPublic(query, signal) {
+  try {
+    const u = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&sort=relevance&t=month&limit=5`;
+    const r = await fetch(u, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d?.data?.children || []).map((c) => c?.data).filter((p) => p && p.title && p.permalink).map((p) => ({
+      title: String(p.title).slice(0, 140),
+      url: `https://www.reddit.com${p.permalink}`,
+      snippet: String(p.selftext || "").replace(/\s+/g, " ").slice(0, 260) || `Reddit · r/${p.subreddit} · ${p.score || 0} votes`,
+      published_at: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : "",
+      source: `Reddit r/${p.subreddit || "all"}`,
+      type: "social",
+      image: "",
+    }));
+  } catch { return []; }
+}
+async function fetchBlueskyPublic(query, signal) {
+  try {
+    const u = `https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(query)}&limit=5&sort=latest`;
+    const r = await fetch(u, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d?.posts || []).map((p) => {
+      const handle = p?.author?.handle || "";
+      const rkey = String(p?.uri || "").split("/").pop() || "";
+      const text = String(p?.record?.text || "").replace(/\s+/g, " ").trim();
+      if (!handle || !rkey || !text) return null;
+      return {
+        title: text.slice(0, 120),
+        url: `https://bsky.app/profile/${handle}/post/${rkey}`,
+        snippet: text.slice(0, 280),
+        published_at: p?.record?.createdAt || "",
+        source: `Bluesky @${handle}`,
+        type: "social",
+        image: "",
+      };
+    }).filter(Boolean);
+  } catch { return []; }
+}
+async function fetchHackerNewsPublic(query, signal) {
+  try {
+    const u = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(query)}&tags=story&hitsPerPage=4`;
+    const r = await fetch(u, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d?.hits || []).filter((h) => h && h.title && (h.url || h.objectID)).map((h) => ({
+      title: String(h.title).slice(0, 140),
+      url: /^https?:\/\//i.test(h.url || "") ? h.url : `https://news.ycombinator.com/item?id=${h.objectID}`,
+      snippet: `Hacker News · ${h.points || 0} pts · ${h.num_comments || 0} comments`,
+      published_at: h.created_at || "",
+      source: "Hacker News",
+      type: "social",
+      image: "",
+    }));
+  } catch { return []; }
+}
+async function gatherConnectedSources(query, mode, userLocation = "") {
+  const q = String(query || "").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi, "").trim() || String(query || "");
+  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 9500);
+  const enc = encodeURIComponent;
+  const loc = String(userLocation || "").trim();
+  try {
+    const jobs = [];
+    if (mode === "news" || mode === "deep") {
+      const cat = Object.keys(NEWS_CATEGORIES).find((k) => q.toLowerCase().includes(k));
+      const nq = cat ? NEWS_CATEGORIES[cat] : q;
+      const eq = expandQueryHT(nq);
+      // Local & Haiti news
+      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq)}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
+      jobs.push(_fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
+      jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
+      jobs.push(_fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
+      if (loc) {
+        jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(loc + " news")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
+      }
+      // Regional news (Caribbean / Florida / Diaspora / World)
+      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(eq + " (Caribbean OR Florida OR Miami OR diaspora OR Haiti)")}&hl=en&gl=US&ceid=US:en`, "regional", ac.signal));
+      jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(nq)}&format=rss`, "regional", ac.signal));
+      jobs.push(fetchGdelt(eq, ac.signal));
     }
-    if(mode==="social"||mode==="deep"){
-      jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(q+" (site:x.com OR site:facebook.com OR site:instagram.com OR site:tiktok.com)")}&format=rss`,"social",ac.signal));
+    if (mode === "social" || mode === "deep" || mode === "news") {
+      jobs.push(fetchRedditPublic(q, ac.signal));
+      jobs.push(fetchBlueskyPublic(q, ac.signal));
+      if (mode === "social" || mode === "deep") {
+        jobs.push(fetchHackerNewsPublic(q, ac.signal));
+        jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(q + " (site:x.com OR site:facebook.com OR site:instagram.com OR site:tiktok.com)")}&format=rss`, "social", ac.signal));
+      }
     }
-    if(mode==="deep"||mode==="media"||mode==="news"){
-      jobs.push(searchWebZeroCost(q,true));
+    if (mode === "deep" || mode === "media" || mode === "news" || mode === "seo") {
+      jobs.push(searchWebZeroCost(q, true));
     }
-    if(mode==="media"||mode==="deep"){
-      jobs.push((async()=>{try{
-        const u=`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc(q)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=400&format=json`;
-        const r=await fetch(u,{signal:ac.signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
-        if(!r.ok) return []; const d=await r.json(); const pages=Object.values(d?.query?.pages||{});
-        return pages.map(p=>{const ii=(p.imageinfo||[])[0]||{};return{title:String(p.title||"").replace(/^File:/,""),
-          url:ii.descriptionurl||"",image:ii.thumburl||ii.url||"",snippet:"Wikimedia Commons",
-          source:"Wikimedia Commons",type:"image",published_at:""};}).filter(s=>s.url&&s.image);
-      }catch{return[];}})());
+    if (mode === "seo") {
+      jobs.push(fetchHackerNewsPublic(q, ac.signal));
+      jobs.push(fetchRedditPublic(q, ac.signal));
+      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(q + " SEO guide strategy")}&hl=en&gl=US&ceid=US:en`, "seo", ac.signal));
     }
-    if(mode==="news"||mode==="deep"){
-      const eq=expandQueryHT(q);
-      jobs.push(fetchGdelt(eq,ac.signal));
-      jobs.push(_fetchRss("https://www.alterpresse.org/spip.php?page=backend","news",ac.signal));
-      jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml","news",ac.signal));
-      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(eq)}&hl=en&gl=US&ceid=US:en`,"news",ac.signal));
+    if (mode === "media" || mode === "deep") {
+      jobs.push((async () => {
+        try {
+          const u = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc(q)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=400&format=json`;
+          const r = await fetch(u, { signal: ac.signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
+          if (!r.ok) return []; const d = await r.json(); const pages = Object.values(d?.query?.pages || {});
+          return pages.map((p) => {
+            const ii = (p.imageinfo || [])[0] || {}; return {
+              title: String(p.title || "").replace(/^File:/, ""),
+              url: ii.descriptionurl || "", image: ii.thumburl || ii.url || "", snippet: "Wikimedia Commons",
+              source: "Wikimedia Commons", type: "image", published_at: "",
+            };
+          }).filter((s) => s.url && s.image);
+        } catch { return []; }
+      })());
     }
-    const lists=await Promise.all(jobs);
-    gatherConnectedSources.lastDiag=lists.map(l=>l.length).join(",");
-    const seen=new Set(),out=[];
-    for(const s of lists.flat()){
-      if(!s||!/^https?:\/\//i.test(s.url||"")) continue;
-      const k=s.url.split("#")[0].toLowerCase(); if(seen.has(k)) continue; seen.add(k);
-      out.push({title:String(s.title||q).slice(0,140),url:s.url,snippet:String(s.snippet||"").slice(0,500),
-        published_at:s.published_at||"",source:s.source||"",type:s.type||"web",image:s.image||""});
-      if(out.length>=18) break;
+    const lists = await Promise.all(jobs);
+    gatherConnectedSources.lastDiag = lists.map((l) => l.length).join(",");
+    const seen = new Set(), out = [];
+    // Interleave sources across feeds for better diversity (local + regional + social + web/seo)
+    const maxLen = Math.max(0, ...lists.map((l) => l.length));
+    for (let i = 0; i < maxLen && out.length < 22; i++) {
+      for (const l of lists) {
+        const s = l[i];
+        if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
+        const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+        out.push({
+          title: String(s.title || q).slice(0, 140), url: s.url, snippet: String(s.snippet || "").slice(0, 500),
+          published_at: s.published_at || "", source: s.source || "", type: s.type || "web", image: s.image || "",
+        });
+        if (out.length >= 22) break;
+      }
     }
-    if(mode==="media"||mode==="deep"){
-      out.push({title:`Videyo: ${q}`,url:`https://www.youtube.com/results?search_query=${enc(q)}`,
-        snippet:"Rezilta rechèch YouTube (lyen rechèch, pa yon videyo chwazi)",source:"YouTube",type:"video",published_at:"",image:""});
-      out.push({title:`Odyo: ${q}`,url:`https://soundcloud.com/search?q=${enc(q)}`,
-        snippet:"Rezilta rechèch SoundCloud",source:"SoundCloud",type:"audio",published_at:"",image:""});
+    if (mode === "media" || mode === "deep" || mode === "seo") {
+      out.push({
+        title: `Videyo: ${q}`, url: `https://www.youtube.com/results?search_query=${enc(q)}`,
+        snippet: "Rezilta rechèch YouTube (lyen rechèch, pa yon videyo chwazi)", source: "YouTube", type: "video", published_at: "", image: "",
+      });
+      out.push({
+        title: `Odyo: ${q}`, url: `https://soundcloud.com/search?q=${enc(q)}`,
+        snippet: "Rezilta rechèch SoundCloud", source: "SoundCloud", type: "audio", published_at: "", image: "",
+      });
     }
     return out;
-  }finally{clearTimeout(timer);}
+  } finally { clearTimeout(timer); }
 }
 
 async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "", expandSearch = false, connected = {}) {
@@ -1953,18 +2043,18 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   let sources = [];
   let searchContext = "";
   let searchQuery = "";
-  if (connectedMode && !(connectedMode==="news"&&connected.news===false)
-      && !(connectedMode==="social"&&connected.social===false)
-      && !(connectedMode==="deep"&&connected.deep===false)) {
+  if (connectedMode && !(connectedMode === "news" && connected.news === false)
+      && !(connectedMode === "social" && connected.social === false)
+      && !(connectedMode === "deep" && connected.deep === false)) {
     searchQuery = buildContextualSearchQuery(cleaned, history, userLocation);
-    sources = await gatherConnectedSources(searchQuery, connectedMode);
+    sources = await gatherConnectedSources(searchQuery, connectedMode, userLocation);
     if (sources.length) {
       searchContext = "SOUS KONEKTE (site [n] apre chak enfòmasyon, dat eksplisit, separe fè/opinyon/rezaksyon sosyal, "
-        + "pa envante lyen; si sous yo fèb di 'm pa jwenn sous serye'):\n"
-        + sources.map((s,i)=>`[${i+1}] (${s.type}${s.source?", "+s.source:""}${s.published_at?", "+s.published_at:""}) ${s.title}: ${s.snippet} (${s.url})`).join("\n");
-      if (deepMode) searchContext += "\nEKRI yon atik konplè 800+ mo: tit, rezime, seksyon, konklizyon, sitasyon [1][2].";
-      if (connectedMode==="news") searchContext += "\nBay tit nouvèl yo ak dat/è, sous, rezime kout an Kreyòl natirèl, epi pwopoze swivi.";
-      if (connectedMode==="social") searchContext += "\nEtikete platfòm/dat, distenge pòs/kòmantè/rimè, verifye ak 2 sous anvan w afime.";
+        + "bay sijesyon rechèch ak SEO si sa aplikab, pa envante lyen; si sous yo fèb di 'm pa jwenn sous serye'):\n"
+        + sources.map((s, i) => `[${i + 1}] (${s.type}${s.source ? ", " + s.source : ""}${s.published_at ? ", " + s.published_at : ""}) ${s.title}: ${s.snippet} (${s.url})`).join("\n");
+      if (deepMode) searchContext += "\nEKRI yon atik konplè 800+ mo: tit, rezime, seksyon, konklizyon, sitasyon [1][2], plis sijesyon pou rechèch pi lwen.";
+      if (connectedMode === "news") searchContext += "\nBay tit nouvèl lokal/rejyonal ak tandans sosyal yo ak dat/è, sous, rezime kout an Kreyòl natirèl, epi pwopoze swivi.";
+      if (connectedMode === "social") searchContext += "\nEtikete platfòm/dat, distenge pòs/kòmantè/rimè, verifye ak 2 sous anvan w afime.";
     } else {
       searchContext = "REMAK: rechèch konekte pa jwenn sous serye. Di 'm pa jwenn sous serye' an Kreyòl, pa envante nouvèl ni lyen.";
     }

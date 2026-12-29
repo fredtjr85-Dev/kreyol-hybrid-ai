@@ -65,7 +65,22 @@
     </header>
 
     <!-- Clean, voice-first chat area -->
-    <main class="chat-main">
+    <main id="chat-main" class="chat-main" data-baz-state="idle">
+      <div id="baz-bg-watermark" class="baz-bg-watermark" data-baz-state="idle" aria-hidden="true">
+        <div class="baz-bg-halo"></div>
+        <svg class="baz-bg-svg" viewBox="0 0 120 120" width="420" height="420" role="presentation">
+          <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
+          <path class="baz-shell" d="M20 34 C20 29 24 25 29 25 H33 V92 L20 105 Z" />
+          <rect class="baz-bg-bar baz-bar-1" x="40" y="30" width="7" height="22" rx="3.5" fill="#D21034" />
+          <rect class="baz-bg-bar baz-bar-2" x="51" y="25" width="7" height="28" rx="3.5" fill="#F59E0B" />
+          <rect class="baz-bg-bar baz-bar-3" x="62" y="28" width="7" height="22" rx="3.5" fill="#F59E0B" />
+          <rect class="baz-bg-bar baz-bar-4" x="73" y="33" width="6.5" height="12" rx="3.25" fill="#1B7A43" />
+          <rect class="baz-bg-bar baz-bar-5" x="40" y="68" width="6.5" height="18" rx="3.25" fill="#1B7A43" />
+          <rect class="baz-bg-bar baz-bar-6" x="50" y="62" width="7.5" height="32" rx="3.75" fill="#D21034" />
+          <rect class="baz-bg-bar baz-bar-7" x="61.5" y="65" width="7" height="25" rx="3.5" fill="#F59E0B" />
+          <rect class="baz-bg-bar baz-bar-8" x="73" y="69" width="6.5" height="16" rx="3.25" fill="#1B7A43" />
+        </svg>
+      </div>
       <div id="update-banner" class="update-banner glass-panel" hidden role="status" aria-live="polite">
         <span id="update-banner-text">Mizajou BAZ v1.6.4 disponib!</span>
         <div class="update-banner-actions">

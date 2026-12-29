@@ -417,8 +417,11 @@
           }
           const span = document.createElement("span");
           const typeEl = document.createElement("span");
+          const rawType = String(src.type || "web").toLowerCase();
+          const typeLabels = { local: "Lokal", regional: "Rejyonal", social: "Sosyal", seo: "SEO", news: "Nouvèl", video: "Videyo", audio: "Odyo", image: "Imaj", web: "Web", wiki: "Wiki" };
           typeEl.className = "baz-card-type";
-          typeEl.textContent = String(src.type || "web");
+          typeEl.setAttribute("data-t", rawType);
+          typeEl.textContent = typeLabels[rawType] || rawType;
           const titleEl = document.createElement("strong");
           titleEl.textContent = String(src.title || src.url).slice(0, 110);
           const metaEl = document.createElement("small");
@@ -613,19 +616,34 @@
         el.appendChild(actions);
 
         const isLastMsg = msg === state.messages[state.messages.length - 1];
-        if (isLastMsg && Array.isArray(msg.suggestions) && msg.suggestions.length > 0) {
+        if (isLastMsg) {
           const chipsWrap = document.createElement("div");
           chipsWrap.className = "suggestion-chips";
-          msg.suggestions.slice(0, 4).forEach((s) => {
-            const txt = String(s || "").trim();
-            if (!txt) return;
+          const seenChips = new Set();
+          const addChip = (label, promptText, opts = {}) => {
+            const key = String(promptText || label).trim().toLowerCase();
+            if (!key || seenChips.has(key)) return;
+            seenChips.add(key);
             const chip = document.createElement("button");
             chip.type = "button";
             chip.className = "suggestion-chip";
-            chip.textContent = txt;
-            chip.addEventListener("click", () => submitText(txt));
+            chip.textContent = label;
+            chip.addEventListener("click", () => submitText(promptText, opts));
             chipsWrap.appendChild(chip);
-          });
+          };
+          if (Array.isArray(msg.suggestions)) {
+            msg.suggestions.slice(0, 4).forEach((s) => {
+              const txt = String(s || "").trim();
+              if (txt) addChip(txt, txt);
+            });
+          }
+          const topic = String(msg.userText || "").trim().slice(0, 90);
+          if (topic && topic.length > 3) {
+            addChip("🔎 Rechèch pwofon", `Fè rechèch pwofon sou ${topic}`, { expandSearch: true });
+            if (!/sosyal|trending|reddit|bluesky/i.test(topic)) {
+              addChip("💬 Sa moun ap di", `Sa moun ap di sou rezo sosyal yo sou ${topic}`);
+            }
+          }
           if (chipsWrap.children.length) el.appendChild(chipsWrap);
         }
       }
@@ -2420,6 +2438,8 @@ console.log(data.backend, data.response, data.audio_url);`;
 
   // BAZ Logo state controller & Navy/Off-White theme toggle
   const bazLogo = $("baz-header-logo");
+  const bazBgWatermark = $("baz-bg-watermark");
+  const chatMainEl = $("chat-main");
   const bazStatusBanner = $("baz-status-banner");
   const bazStatusText = $("baz-status-text");
   const bazHomeBtn = $("baz-home-btn");
@@ -2427,7 +2447,10 @@ console.log(data.backend, data.response, data.audio_url);`;
   const themeQuickBtn = $("theme-quick-btn");
 
   window.__setBazState = function setBazState(mode, statusMsg) {
-    if (bazLogo) bazLogo.setAttribute("data-baz-state", mode || "idle");
+    const nextState = mode || "idle";
+    if (bazLogo) bazLogo.setAttribute("data-baz-state", nextState);
+    if (bazBgWatermark) bazBgWatermark.setAttribute("data-baz-state", nextState);
+    if (chatMainEl) chatMainEl.setAttribute("data-baz-state", nextState);
     if (bazStatusBanner && bazStatusText) {
       if (statusMsg) {
         bazStatusText.textContent = statusMsg;
