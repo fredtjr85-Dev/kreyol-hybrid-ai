@@ -90,9 +90,11 @@ public final class FatimanNativeEngine {
         try (InputStream is = ctx.getAssets().open(ASSET_DIR + "/bundle.json")) { return is != null; }
         catch (Exception e) { Log.w(TAG, "hasEmbeddedModel=false: " + e); return false; }
     }
+    /** Gate format (Handoff 1/2): must read "native loaded=true" once the
+     *  native sessions are up — never a wasm field on the native path. */
     public String diag() {
-        return "native=true loaded=" + loaded + " loading=" + loading
-            + " embedded=" + hasEmbeddedModel()
+        return "native loaded=" + loaded + " loading=" + loading
+            + " embedded=" + hasEmbeddedModel() + " voice=" + DEFAULT_VOICE
             + (lastError.isEmpty() ? "" : " error=" + lastError);
     }
 

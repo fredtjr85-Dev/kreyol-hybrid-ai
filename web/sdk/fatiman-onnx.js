@@ -3,7 +3,8 @@
  *
  * Zero-server, zero-cost, 100% offline-capable 24 kHz Haitian Creole speech.
  * Web: ONNX Runtime Web + Cache API. Android APK (Phase 2): native
- * onnxruntime-android via AndroidTTS.speakNative — WASM path is NOT used
+ * onnxruntime-android via NativeBridge.speak(text,voiceId,rate,pitch)
+ * (AndroidTTS.speakNative = backward-compatible alias) — WASM path is NOT used
  * in the APK (dynamic import via shouldInterceptRequest failed on device:
  * APK=offline-embedded cached=8/8 loaded=false wasm=true app=1.5.15).
  *
@@ -154,8 +155,8 @@
         downloaded: true,
         embedded: true,
         loaded: Boolean(state.sessions),
-        native: Boolean(global.AndroidTTS && global.AndroidTTS.hasNativeModel && global.AndroidTTS.hasNativeModel()),
-        nativeLoaded: Boolean(global.AndroidTTS && global.AndroidTTS.isNativeLoaded && global.AndroidTTS.isNativeLoaded()),
+        native: Boolean((global.NativeBridge || global.AndroidTTS) && (global.NativeBridge || global.AndroidTTS).hasNativeModel && (global.NativeBridge || global.AndroidTTS).hasNativeModel()),
+        nativeLoaded: Boolean((global.NativeBridge || global.AndroidTTS) && (global.NativeBridge || global.AndroidTTS).isNativeLoaded && (global.NativeBridge || global.AndroidTTS).isNativeLoaded()),
         cachedCount: CORE_FILES.length,
         totalCore: CORE_FILES.length,
       };

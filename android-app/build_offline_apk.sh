@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# OWNERSHIP (Handoff 1/2): APK packaging/signing, model asset copying,
+# Drive upload and the final build belong to ANTIGRAVITY, not Muse.
+# This script is delivered as build instructions for Antigravity to run
+# on its machine; Muse did not build/sign/upload any APK from it.
 # Builds the full offline BAZ Android APK: Fatiman-TTS-v2-onnx (9 voices)
 # in assets/fatiman-onnx/ + NATIVE onnxruntime-android (Phase 2).
 # No WebView WASM: ort/ web assets are excluded from the APK.
@@ -23,8 +27,10 @@ if [ ! -f "$MODEL_DIR/bundle.json" ]; then
   exit 1
 fi
 for f in text_conditioner_int8.onnx flow_lm_flow_int8.onnx mimi_decoder_int8.onnx \
-         flow_lm_main_kv_q4.onnx tokenizer.json bos_before_voice.f32 \
-         voices/female2.f32 voices/man1.f32; do
+         flow_lm_main_kv_q4.onnx tokenizer.json bos_before_voice.f32 voices/voices.json \
+         voices/female1.f32 voices/female2.f32 voices/female3.f32 voices/female4.f32 \
+         voices/female5.f32 voices/female6.f32 \
+         voices/man1.f32 voices/man2.f32 voices/man3.f32; do
   [ -f "$MODEL_DIR/$f" ] || { echo "ERROR: missing $MODEL_DIR/$f"; exit 1; }
 done
 

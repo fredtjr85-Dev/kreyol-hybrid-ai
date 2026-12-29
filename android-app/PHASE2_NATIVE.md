@@ -18,9 +18,21 @@ known ASR/TTS graphs, not this custom 4-model KV-cache flow graph).
   full JS `normalizeForOfflineTTS()` before the bridge.
 - `BazTextToSpeechService.java` — real ht-HT system engine, 9 voices
   (female1–6/man1–3), native only, error logged not hidden.
-- Bridge `AndroidTTS.speakNative(text, voiceId, rate, pitch)` →
+- Bridge (shared contract, Handoff 1/2): JS →
+  `NativeBridge.speak(text, voiceId, rate, pitch)`; native →
   `window.__bazNativeTtsEvent({id,type:started|finished|error,voiceId,error})`.
+  `AndroidTTS.speakNative(...)` is the backward-compatible alias (same
+  bridge instance registered under both names). Native present ⇒ native
+  or a visible error: no WebView WASM, no silent fr-HT fallthrough.
   Defaults: Fanm 2 (`female2`), rate 0.95, pitch 0.90.
+- Gate diag (Settings): `APK=offline-embedded | cached=8/8 | native
+  loaded=true loading=false embedded=true voice=female2 | app=1.6.0`
+  — version != 1.5.15, `native loaded=true` (no wasm field), voice label
+  not fr-HT. All 3 or do not ship to Fred.
+- Ownership: APK packaging/signing, model asset copying, Drive upload
+  and the final build are Antigravity's, not Muse's. See
+  `HANDOFF_TO_ANTIGRAVITY.md` + `FATIMAN_CONTRACT.md` at repo root.
+  Muse did not build/sign/upload any APK.
 - Bug 2: no city priming in prompt (asks instead); `location_coords`
   reverse-geocoded on `/api/chat`, `/api/chat/audio`, `/api/analyze`;
   native location permission + last-known + single-shot, persisted to
@@ -30,7 +42,7 @@ known ASR/TTS graphs, not this custom 4-model KV-cache flow graph).
 - Bug 4: native `SpeechRecognizer` "Hey Baz" + AudioFocus in MainActivity;
   JS wake code is UI toggle only when native bridge present.
 
-## Build (exact commands; no Java/Gradle/Android SDK on the Muse VM)
+## Build — ANTIGRAVITY runs this (instructions only; no Java/Gradle/Android SDK on the Muse VM, APK not built by Muse)
 ```bash
 # Machine with JDK 17 + Android SDK 35 (ANDROID_HOME set), model bundle present:
 ls Fatiman-TTS-v2-onnx/bundle.json

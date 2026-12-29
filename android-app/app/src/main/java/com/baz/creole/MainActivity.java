@@ -102,8 +102,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         s.setBuiltInZoomControls(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
 
-        // Native on-system bridges required by Master Spec
-        webView.addJavascriptInterface(new AndroidTTSBridge(), "AndroidTTS");
+        // Native on-system bridges required by Master Spec.
+        // Shared contract (Handoff 1/2): JS -> NativeBridge.speak(text,voiceId,rate,pitch);
+        // native -> window.__bazNativeTtsEvent({id,type:started|finished|error,voiceId,error}).
+        // "AndroidTTS" is the backward-compatible alias (same instance) for
+        // speakNative/stop/getVoiceInfo/system-TTS calls from older web builds.
+        AndroidTTSBridge ttsBridge = new AndroidTTSBridge();
+        webView.addJavascriptInterface(ttsBridge, "NativeBridge");
+        webView.addJavascriptInterface(ttsBridge, "AndroidTTS");
         webView.addJavascriptInterface(new AndroidSystemBridge(), "AndroidSystem");
         webView.addJavascriptInterface(new AndroidModelBridge(), "AndroidModel");
 
@@ -132,7 +138,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 return super.shouldInterceptRequest(view, request);
             }
 
-            @Override
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
@@ -284,8 +289,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return activeVoiceInfo;
         }
 
-        /** Phase 2: native Fatiman speak(text, voiceId, rate, pitch).
-         *  Events dispatched to window.__bazNativeTtsEvent({id,type,voiceId,error}). */
+        /** Shared-contract entry point: NativeBridge.speak(text, voiceId, rate, pitch).
+         *  Events dispatched to window.__bazNativeTtsEvent({id,type:started|finished|error,voiceId,error}).
+         *  No silent fr-HT fallback: failure arrives as type=error with reason. */
+        @JavascriptInterface
+        public String speak(String text, String voiceId, float rate, float pitch) {
+            return speakNative(text, voiceId, rate, pitch);
+        }
+
+        /** Backward-compatible alias (AndroidTTS.speakNative) — same path. */
         @JavascriptInterface
         public String speakNative(String text, String voiceId, float rate, float pitch) {
             return fatiman.speakAsync(text, voiceId, rate, pitch, new FatimanNativeEngine.Listener() {
@@ -333,9 +345,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private String getInstalledVersionName() {
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pInfo.versionName != null ? pInfo.versionName : "1.5.0";
+            return pInfo.versionName != null ? pInfo.versionName : "1.6.0";
         } catch (Exception e) {
-            return "1.5.0";
+            return "1.6.0";
         }
     }
 
@@ -347,7 +359,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
             return pInfo.versionCode;
         } catch (Exception e) {
-            return 150;
+            return 160;
         }
     }
 

@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.5.0";
-  const APP_VERSION_CODE = 150;
+  const APP_VERSION = "1.6.0";
+  const APP_VERSION_CODE = 160;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -97,6 +97,7 @@
           a.currentTime = 0;
         });
       } catch (_) {}
+      try { window.NativeBridge && typeof window.NativeBridge.stop === "function" && window.NativeBridge.stop(); } catch (_) {}
       try { window.AndroidTTS && typeof window.AndroidTTS.stop === "function" && window.AndroidTTS.stop(); } catch (_) {}
       try { if (SDK && typeof SDK.stopBrowserSpeech === "function") SDK.stopBrowserSpeech(); } catch (_) {}
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
@@ -1297,7 +1298,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.4.0";
+  const CURRENT_APP_VERSION = "1.6.0";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1442,10 +1443,16 @@
     // Phase 2 Tier 0: native Fatiman (onnxruntime-android) inside the APK.
     // WebView WASM is never attempted when the native bridge + embedded
     // model are present; native errors surface visibly, never silently.
+    // Shared contract: JS -> NativeBridge.speak(text,voiceId,rate,pitch);
+    // native -> __bazNativeTtsEvent started/finished/error(reason).
+    // AndroidTTS.speakNative is the backward-compatible alias only.
+    const nativeBridge = (window.NativeBridge && typeof window.NativeBridge.speak === "function")
+      ? window.NativeBridge
+      : (window.AndroidTTS && typeof window.AndroidTTS.speakNative === "function" ? window.AndroidTTS : null);
+    const nativePresent = Boolean(nativeBridge
+      && typeof nativeBridge.hasNativeModel === "function" && nativeBridge.hasNativeModel());
     const tryNativeFatiman = async () => {
-      if (!(window.AndroidTTS && typeof window.AndroidTTS.speakNative === "function"
-          && typeof window.AndroidTTS.hasNativeModel === "function"
-          && window.AndroidTTS.hasNativeModel())) return false;
+      if (!nativePresent) return false;
       const spoken = window.BazFatimanOnnx && typeof window.BazFatimanOnnx.normalizeText === "function"
         ? window.BazFatimanOnnx.normalizeText(ttsText) : ttsText;
       if (voiceStatus) voiceStatus.textContent = `Ap jenere vwa Kreyòl natif sou aparèy la (${voiceId})...`;
@@ -1477,12 +1484,16 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && window.AndroidTTS.getNativeDiag) diagEl.textContent += ` | ${window.AndroidTTS.getNativeDiag()}`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent += ` | ${nativeBridge.getNativeDiag()}`;
             done(false);
           }
         };
         try {
-          window.AndroidTTS.speakNative(spoken, voiceId, rate, pitch);
+          if (window.NativeBridge && typeof window.NativeBridge.speak === "function") {
+            window.NativeBridge.speak(spoken, voiceId, rate, pitch);
+          } else {
+            window.AndroidTTS.speakNative(spoken, voiceId, rate, pitch);
+          }
         } catch (err) {
           clearTimeout(timer);
           fallbackReason = `Fatiman natif erè: ${String(err?.message || err).slice(0, 120)}`;
@@ -1568,8 +1579,17 @@
       if (savedPref === "false") preferOnDevice = false;
     } catch (_) {}
 
-    if (await tryNativeFatiman()) return;
-    if (isStale()) return;
+    if (nativePresent) {
+      // Native APK: native Fatiman or a visible error. Never WebView WASM,
+      // never silent fr-HT/system fallback (Handoff 1/2 gate).
+      if (await tryNativeFatiman()) return;
+      if (isStale()) return;
+      voiceController.markSpeakingUi(false);
+      if (window.__setBazState) window.__setBazState("idle", "");
+      if (voiceStatus) voiceStatus.textContent = fallbackReason || "Fatiman natif erè: enkoni";
+      callbacks.onError && callbacks.onError(fallbackReason || "native-tts-error");
+      return;
+    }
     if (preferOnDevice) {
       if (await tryOnDeviceFatiman()) return;
       if (isStale()) return;
@@ -1866,9 +1886,23 @@
       if (diagEl) {
         const hasBridge = Boolean(window.AndroidModel && typeof window.AndroidModel.hasEmbeddedModel === "function");
         const isEmb = Boolean(st.embedded);
-        const nativeDiag = window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function"
-          ? window.AndroidTTS.getNativeDiag() : "native=false";
-        diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | ${nativeDiag} | app=1.6.0`;
+        const nb = (window.NativeBridge && typeof window.NativeBridge.getNativeDiag === "function")
+          ? window.NativeBridge
+          : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
+        if (nb) {
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.0.
+          const nd = String(nb.getNativeDiag() || "");
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.0`;
+          // Preload is async: keep refreshing until loaded=true (or error)
+          // so the gate diag never sticks on a stale loaded=false.
+          const polls = Number(diagEl.dataset.nativePolls || 0);
+          if (!nd.includes("loaded=true") && !nd.includes("error=") && polls < 40) {
+            diagEl.dataset.nativePolls = String(polls + 1);
+            setTimeout(refreshOnnxStatus, 3000);
+          }
+        } else {
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.0`;
+        }
       }
       if (!st.supported) {
         onnxStatus.textContent = "Aparèy sa a pa sipòte WebAssembly pou modèl offline.";
