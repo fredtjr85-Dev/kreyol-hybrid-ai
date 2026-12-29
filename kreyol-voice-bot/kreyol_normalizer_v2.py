@@ -8,6 +8,11 @@ ONES_COUNTING = [
 TENS = [
     "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis"
 ]
+# Compound stems/suffixes per MD NUMBERS (fused, unaccented suffix):
+STEM = {2: "venn", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven"}
+UNIT_SUFFIX = {1: "en", 2: "de", 3: "twa", 4: "kat", 5: "senk", 6: "sis", 7: "set", 8: "tuit", 9: "nef"}
+TEEN_SUFFIX = {0: "dis", 1: "onz", 2: "douz", 3: "trez", 4: "katoz", 5: "kenz",
+               6: "sez", 7: "diset", 8: "dizuit", 9: "diznef"}
 
 KREYOL_MONTHS = (
     r"janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|oktòb|novanm|desanm"
@@ -19,7 +24,8 @@ CONSONANT_ELISION_NOUNS = (
 
 def _apply_consonant_elision(spoken_num: str) -> str:
     """Shortens trailing sis/uit/dis to si/ui/di before consonant-initial words."""
-    return re.sub(r'\b(sis|uit|dis)$', lambda m: m.group(1)[:-1], spoken_num)
+    # no \b: fused compounds end in sis/tuit/dis too (vennsis->vennsi moun)
+    return re.sub(r'(sis|uit|dis)$', lambda m: m.group(1)[:-1], spoken_num)
 
 def _int_to_kreyol(n: int) -> str:
     if n == 0:
@@ -66,31 +72,20 @@ def _int_to_kreyol(n: int) -> str:
         else:
             t = n // 10
             u = n % 10
-            if t in (7, 9):
-                rem = 10 + u
-                if t == 7:
-                    if rem == 11:
-                        parts.append("swasant-onz")
-                    else:
-                        parts.append(f"swasann-{ONES_COUNTING[rem]}")
-                else:
-                    parts.append(f"katreven-{ONES_COUNTING[rem]}")
+            # MD fused spellings, NO hyphen: 21 venteyen 22 vennde 28 venntuit
+            # 71 swasannonz 81 katrevenen 91 katrevenonz 99 katrevendiznef.
+            if u == 0:
+                parts.append(TENS[t])
+            elif t in (7, 9):
+                stem = "swasann" if t == 7 else "katreven"
+                parts.append(stem + TEEN_SUFFIX[u])
+            elif u == 1:
+                if t == 8:
+                    parts.append("katrevenen")  # NOT katreven eyen (MD)
+                else:  # venteyen / tranteyen / karanteyen / senkanteyen / swasanteyen
+                    parts.append(("vent" if t == 2 else TENS[t]) + "eyen")
             else:
-                if u == 0:
-                    parts.append(TENS[t])
-                elif u == 1 and t != 8:
-                    # 21 -> venteyen, 31 -> tranteyen, 61 -> swasanteyen
-                    stem = "vent" if t == 2 else TENS[t]
-                    parts.append(f"{stem}eyen")
-                else:
-                    # Relaxed Kreyòl assimilation: 20 -> vent/venn, 60 -> swasant/swasann
-                    if t == 2:
-                        stem = "vent" if u in (1, 8, 9) else "venn"
-                    elif t == 6:
-                        stem = "swasant" if u in (1, 8, 9) else "swasann"
-                    else:
-                        stem = TENS[t]
-                    parts.append(f"{stem}-{ONES_COUNTING[u]}")
+                parts.append(STEM[t] + UNIT_SUFFIX[u])
 
     return " ".join(parts)
 
@@ -114,7 +109,7 @@ def _format_vowel_unit(num_str: str, unit_base: str) -> str:
 
     # Numbers ending in 2, 3, 6 (not 12, 13, 16) or 10, 70, 90 -> fused z-liaison
     if (last_one in (2, 3, 6) and last_two not in (12, 13, 16)) or last_two in (10, 70, 90):
-        spoken = re.sub(r'(sis|dis)$', lambda m: m.group(1)[:-1], spoken)
+        spoken = re.sub(r'(sis|dis)$', lambda m: m.group(1)[:-1], spoken)  # fused-safe
         return f"{spoken}z{unit_base}"
 
     # Numbers ending in 4 (except 14) -> fused r-liaison
@@ -123,7 +118,7 @@ def _format_vowel_unit(num_str: str, unit_base: str) -> str:
 
     # Numbers ending in 9 (including 19) -> f becomes v
     if last_one == 9:
-        spoken = re.sub(r'nèf$', 'nèv', spoken)
+        spoken = re.sub(r'(nèf|nef)$', lambda m: m.group(1)[:-1] + 'v', spoken)
         return f"{spoken}{unit_base}"
 
     # Numbers ending in 5, 7, 8 or 11-18 -> direct fusion
@@ -140,7 +135,7 @@ def _format_ordinal(num_str: str) -> str:
     spoken = _int_to_kreyol(n)
     if spoken.endswith("kat"):
         return spoken + "riyèm"
-    if spoken.endswith("nèf"):
+    if spoken.endswith(("nèf", "nef")):
         return spoken[:-3] + "nevyèm"
     if spoken.endswith(("de", "twa")):
         return spoken + "zyèm"
@@ -245,8 +240,31 @@ def _kreyol_post_fix(text, _map):
     return out
 
 
+_HYPH_SUFFIX = {"sèt": "set", "nèf": "nef", "trèz": "trez", "katòz": "katoz",
+                "sèz": "sez", "disèt": "diset", "diznèf": "diznef", "uit": "tuit"}
+def _fuse_hyphen_compounds(text):
+    """LLM/display hyphenated compounds -> MD fused: venn-senk->vennsenk,
+    swasant-onz->swasannonz, vent-en->venteyen, katreven-en->katrevenen."""
+    def rep(m):
+        stem, suf = m.group(1).lower(), m.group(2).lower()
+        suf = _HYPH_SUFFIX.get(suf, suf)
+        if stem == "vent":
+            return "venteyen" if suf == "en" else "venn" + suf
+        if stem == "swasant":
+            return "swasanteyen" if suf == "en" else "swasann" + suf
+        if stem in ("trant", "karant", "senkant") and suf != "en":
+            stem = stem[:-1] + "nn" if stem == "trant" else stem[:-2] + "ann"
+            stem = {"trann": "trann", "karaann": "karann", "senkaann": "senkann"}.get(stem, stem)
+        if suf == "en" and stem != "katreven":
+            return stem + "eyen"
+        return stem + suf
+    return re.sub(r"\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-"
+                  r"(en|de|twa|kat|senk|sis|sèt|set|uit|tuit|nèf|nef|dis|onz|douz|trèz|trez|katòz|katoz|kenz|sèz|sez|disèt|diset|dizuit|diznèf|diznef)\b",
+                  rep, text, flags=re.I)
+
 def normalize_kreyol_text(text: str) -> str:
     """Normalizes phone numbers, dates, ordinals, fractions, time/durations, currency, percentages, and numbers into native Haitian Creole."""
+    text = _fuse_hyphen_compounds(str(text or ""))
     text, _pre_map = _kreyol_pre_fix(text)
     # 1a. Haitian Phone Numbers: optional +509 followed by 8 digits (2xxx, 3xxx, 4xxx, 5xxx)
     def _ht_phone_repl(match: re.Match) -> str:

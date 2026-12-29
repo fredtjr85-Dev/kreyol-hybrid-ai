@@ -16,32 +16,24 @@ public final class FatimanNormalize {
         "dis","onz","douz","trèz","katòz","kenz","sèz","disèt","dizuit","diznèf"};
     private static final String[] TENS = {"","","ven","trant","karant","senkant","swasant","swasanndis",
         "katreven","katrevendis"};
+    // MD fused compounds, NO hyphen: venteyen vennde venntuit swasannonz katrevenen
+    private static final String[] STEM = {"","","venn","trann","karann","senkann","swasann","","katreven",""};
+    private static final String[] UNIT_SUFFIX = {"","en","de","twa","kat","senk","sis","set","tuit","nef"};
+    private static final String[] TEEN_SUFFIX = {"dis","onz","douz","trez","katoz","kenz","sez","diset","dizuit","diznef"};
 
     public static String intWords(long n) {
         if (n < 0) return "mwens " + intWords(-n);
         if (n < 20) return ONES[(int) n];
         if (n < 100) {
             int t = (int) (n / 10), u = (int) (n % 10);
-            // 70-79 / 90-99 are 60/80 + 10-19, never tens-word + teen
-            // double-count: 99 = katreven-diznèf, 71 = swasant-onz.
-            if (t == 7 || t == 9) {
-                int rem = 10 + u;
-                return t == 7
-                    ? (rem == 11 ? "swasant-onz" : "swasann-" + ONES[rem])
-                    : "katreven-" + ONES[rem];
-            }
             if (u == 0) return TENS[t];
-            // Assimilation parity with JS/Python: 21 venteyen, 25 venn-senk,
-            // 61 swasanteyen, 68 swasant-uit. Compound hyphens preserved in cleanup.
-            if (u == 1 && t != 8) return (t == 2 ? "vent" : TENS[t]) + "eyen";
-            String stem = TENS[t];
-            if (t == 2) stem = (u == 8 || u == 9) ? "vent" : "venn";
-            else if (t == 6) stem = (u == 8 || u == 9) ? "swasant" : "swasann";
-            return stem + "-" + ONES[u];
+            if (t == 7 || t == 9) return (t == 7 ? "swasann" : "katreven") + TEEN_SUFFIX[u];
+            if (u == 1) return t == 8 ? "katrevenen" : (t == 2 ? "vent" : TENS[t]) + "eyen";
+            return STEM[t] + UNIT_SUFFIX[u];
         }
         if (n < 1000) {
             long h = n / 100, r = n % 100;
-            String hs = h == 1 ? "san" : intWords(h) + " san";
+            String hs = h == 1 ? "san" : elide(intWords(h)) + " san";
             return r == 0 ? hs : hs + " " + intWords(r);
         }
         if (n < 1000000) {
@@ -49,9 +41,14 @@ public final class FatimanNormalize {
             String ks = k == 1 ? "mil" : intWords(k) + " mil";
             return r == 0 ? ks : ks + " " + intWords(r);
         }
-        long m = n / 1000000, r = n % 1000000;
-        String ms = (m == 1 ? "yon" : intWords(m)) + " milyon";
-        return r == 0 ? ms : ms + " " + intWords(r);
+        if (n < 1000000000L) {
+            long m = n / 1000000, r = n % 1000000;
+            String ms = (m == 1 ? "yon" : elide(intWords(m))) + " milyon";
+            return r == 0 ? ms : ms + " " + intWords(r);
+        }
+        long b = n / 1000000000L, r = n % 1000000000L;
+        String bs = (b == 1 ? "yon" : elide(intWords(b))) + " milya";
+        return r == 0 ? bs : bs + " " + intWords(r);
     }
     private static String pair(String p) {
         if (p.equals("00")) return "zewo zewo";
@@ -65,7 +62,7 @@ public final class FatimanNormalize {
         if (n == 1) return "premye";
         String w = intWords(n);
         if (w.endsWith("kat")) return w + "riyèm";
-        if (w.endsWith("nèf")) return w.substring(0, w.length() - 3) + "nevyèm";
+        if (w.endsWith("nèf") || w.endsWith("nef")) return w.substring(0, w.length() - 3) + "nevyèm";
         if (w.endsWith("de") || w.endsWith("twa")) return w + "zyèm";
         if (w.endsWith("dis")) return w.substring(0, w.length() - 1) + "zyèm";
         return w.endsWith("e") ? w.substring(0, w.length() - 1) + "yèm" : w + "yèm";
@@ -248,7 +245,7 @@ public final class FatimanNormalize {
         num.appendTail(sb); out = sb.toString();
         // Hard g before front vowels: ge/gi/gè... -> gue/gui/guè (TTS only)
         out = out.replaceAll("([gG])(?=[eèéêiyEÈÉÊIY])", "$1u");
-        out = out.replaceAll("(?i)\\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|uit|nèf|dis|onz|douz|trèz|katòz|kenz|sèz|disèt|dizuit|diznèf|di|si|ui)\\b", "$1\u0001$2")
+        out = fuseHyphenCompounds(out); // MD fused, never hyphen-preserved
                  .replaceAll("([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", "$1 $2")
                  .replace("\u0001", "-")
                  .replaceAll("&", " ak ").replaceAll("\\+", " plis ").replaceAll("=", " egal ")
@@ -264,6 +261,25 @@ public final class FatimanNormalize {
             out = out.replaceAll("zzpwoteksyon[a-z]{2}", " ").replaceAll("\\s+", " ").trim();
         return out;
     }
+    private static String fuseHyphenCompounds(String in) {
+        java.util.Map<String, String> sufMap = new java.util.HashMap<>();
+        sufMap.put("sèt","set"); sufMap.put("nèf","nef"); sufMap.put("trèz","trez");
+        sufMap.put("katòz","katoz"); sufMap.put("sèz","sez"); sufMap.put("disèt","diset");
+        sufMap.put("diznèf","diznef"); sufMap.put("uit","tuit");
+        return sub(in, "\\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|set|uit|tuit|nèf|nef|dis|onz|douz|trèz|trez|katòz|katoz|kenz|sèz|sez|disèt|diset|dizuit|diznèf|diznef)\\b", m -> {
+            String stem = m.group(1).toLowerCase(Locale.ROOT);
+            String suf = sufMap.getOrDefault(m.group(2).toLowerCase(Locale.ROOT), m.group(2).toLowerCase(Locale.ROOT));
+            if (stem.equals("vent")) return suf.equals("en") ? "venteyen" : "venn" + suf;
+            if (stem.equals("swasant")) return suf.equals("en") ? "swasanteyen" : "swasann" + suf;
+            if (!suf.equals("en")) {
+                if (stem.equals("trant")) stem = "trann";
+                else if (stem.equals("karant")) stem = "karann";
+                else if (stem.equals("senkant")) stem = "senkann";
+            }
+            if (suf.equals("en") && !stem.equals("katreven")) return stem + "eyen";
+            return stem + suf;
+        });
+    }
     static String vowelUnit(int n, String unit) {
         if (n == 1) return (unit.equals("è") || unit.equals("èdtan")) ? "in" + unit : "enn" + unit;
         String spoken = intWords(n);
@@ -276,7 +292,7 @@ public final class FatimanNormalize {
             return spoken + "z" + unit; // de+an -> dezan, twa+an -> twazan
         }
         if (lastOne == 4 && lastTwo != 14) return spoken + "r" + unit; // kat+an -> katran
-        if (lastOne == 9) return spoken.replaceAll("nèf$", "nèv") + unit;
+        if (lastOne == 9) return spoken.replaceAll("(nèf|nef)$", "$1").replaceAll("f$", "v") + unit;
         return spoken + unit;
     }
     private static String replaceMoney(String out, String regex, String unit) {

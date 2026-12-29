@@ -148,39 +148,39 @@ _MMS_CHAR_MAP = str.maketrans(
 _MMS_ALLOWED_RE = re.compile(r"[^a-zàèò'\-— ]+")
 
 
+_STEM = {2: "venn", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven"}
+_UNIT_SUFFIX = {1: "en", 2: "de", 3: "twa", 4: "kat", 5: "senk", 6: "sis", 7: "set", 8: "tuit", 9: "nef"}
+_TEEN_SUFFIX = {0: "dis", 1: "onz", 2: "douz", 3: "trez", 4: "katoz", 5: "kenz",
+                6: "sez", 7: "diset", 8: "dizuit", 9: "diznef"}
+
+def _elide(s: str) -> str:
+    return re.sub(r"(sis|uit|dis)$", lambda m: m.group(1)[:-1], s)
+
 def number_to_creole(n: int) -> str:
-    """Convert a non-negative integer (0..9999) into spoken Kreyòl Ayisyen."""
+    """Integer -> spoken Kreyòl, MD fused spellings (venteyen, vennde,
+    swasannonz, katrevenen, katrevendiznef), mil/milyon/milya. 1 = youn."""
     if n < 0:
         return f"mwens {number_to_creole(-n)}"
     if n < 20:
         return _CREOLE_UNITS[n]
     if n < 100:
-        tens = (n // 10) * 10
-        rem = n % 10
-        if rem == 0:
-            return _CREOLE_TENS[tens]
-        if tens == 70:
-            return f"swasann {_CREOLE_UNITS[10 + rem]}"
-        if tens == 90:
-            return f"katreven {_CREOLE_UNITS[10 + rem]}"
-        if tens == 20 and rem == 1:
-            return "venteyen"
-        if tens == 20:
-            return f"venn{_CREOLE_UNITS[rem]}"
-        if rem == 1 and tens in (30, 40, 50, 60):
-            return f"{_CREOLE_TENS[tens]} e en"
-        return f"{_CREOLE_TENS[tens]} {_CREOLE_UNITS[rem]}"
-    if n < 1000:
-        hundreds = n // 100
-        rem = n % 100
-        prefix = "san" if hundreds == 1 else f"{_CREOLE_UNITS[hundreds]} san"
-        return prefix if rem == 0 else f"{prefix} {number_to_creole(rem)}"
-    if n < 10000:
-        thousands = n // 1000
-        rem = n % 1000
-        prefix = "mil" if thousands == 1 else f"{_CREOLE_UNITS[thousands]} mil"
-        return prefix if rem == 0 else f"{prefix} {number_to_creole(rem)}"
-    return " ".join(_CREOLE_UNITS[int(d)] for d in str(n))
+        t, u = n // 10, n % 10
+        if u == 0:
+            return _CREOLE_TENS[n]
+        if t in (7, 9):
+            return ("swasann" if t == 7 else "katreven") + _TEEN_SUFFIX[u]
+        if u == 1:
+            return "katrevenen" if t == 8 else ("vent" if t == 2 else _CREOLE_TENS[t * 10]) + "eyen"
+        return _STEM[t] + _UNIT_SUFFIX[u]
+    for scale, word in ((1_000_000_000, "milya"), (1_000_000, "milyon"), (1_000, "mil")):
+        if n >= scale:
+            q, r = n // scale, n % scale
+            head = ("mil" if scale == 1000 and q == 1
+                    else f"{'yon' if q == 1 else _elide(number_to_creole(q))} {word}")
+            return head if r == 0 else f"{head} {number_to_creole(r)}"
+    hundreds, rem = n // 100, n % 100
+    prefix = "san" if hundreds == 1 else f"{_elide(_CREOLE_UNITS[hundreds])} san"
+    return prefix if rem == 0 else f"{prefix} {number_to_creole(rem)}"
 
 
 def _expand_numbers(text: str) -> str:

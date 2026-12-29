@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "note": "tts_text vectors; compare lowercased, whitespace-collapsed, hyphens exact (compound numbers hyphenated all layers). Run: node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java: Antigravity compile harness (no javac in Muse VM).",
+  "version": "2.0.0",
+  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen vennde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots.",
   "vectors": [
     {
       "bug": 1,
@@ -25,7 +25,7 @@
     {
       "bug": 2,
       "input": "7:25 AM",
-      "expected": "sètè venn-senk nan maten"
+      "expected": "sètè vennsenk nan maten"
     },
     {
       "bug": 3,
@@ -85,7 +85,7 @@
     {
       "bug": 7,
       "input": "$0.99",
-      "expected": "katreven-diznèf kòb"
+      "expected": "katrevendiznef kòb"
     },
     {
       "bug": 7,
@@ -115,7 +115,7 @@
     {
       "bug": 9,
       "input": "+50937123456",
-      "expected": "plis senk san nèf, trant-sèt, douz, trant-kat, senkant-sis"
+      "expected": "plis senk san nèf, trannset, douz, trannkat, senkannsis"
     },
     {
       "bug": 10,
@@ -175,12 +175,722 @@
     {
       "bug": 0,
       "input": "70 moun",
-      "expected": "swasann-di moun"
+      "expected": "swasanndi moun"
     },
     {
       "bug": 0,
       "input": "21 moun",
       "expected": "venteyen moun"
+    },
+    {
+      "bug": 17,
+      "input": "0",
+      "expected": "zewo"
+    },
+    {
+      "bug": 17,
+      "input": "1",
+      "expected": "en"
+    },
+    {
+      "bug": 17,
+      "input": "2",
+      "expected": "de"
+    },
+    {
+      "bug": 17,
+      "input": "3",
+      "expected": "twa"
+    },
+    {
+      "bug": 17,
+      "input": "4",
+      "expected": "kat"
+    },
+    {
+      "bug": 17,
+      "input": "5",
+      "expected": "senk"
+    },
+    {
+      "bug": 17,
+      "input": "6",
+      "expected": "sis"
+    },
+    {
+      "bug": 17,
+      "input": "7",
+      "expected": "sèt"
+    },
+    {
+      "bug": 17,
+      "input": "8",
+      "expected": "uit"
+    },
+    {
+      "bug": 17,
+      "input": "9",
+      "expected": "nèf"
+    },
+    {
+      "bug": 17,
+      "input": "10",
+      "expected": "dis"
+    },
+    {
+      "bug": 17,
+      "input": "11",
+      "expected": "onz"
+    },
+    {
+      "bug": 17,
+      "input": "12",
+      "expected": "douz"
+    },
+    {
+      "bug": 17,
+      "input": "13",
+      "expected": "trèz"
+    },
+    {
+      "bug": 17,
+      "input": "14",
+      "expected": "katòz"
+    },
+    {
+      "bug": 17,
+      "input": "15",
+      "expected": "kenz"
+    },
+    {
+      "bug": 17,
+      "input": "16",
+      "expected": "sèz"
+    },
+    {
+      "bug": 17,
+      "input": "17",
+      "expected": "disèt"
+    },
+    {
+      "bug": 17,
+      "input": "18",
+      "expected": "dizuit"
+    },
+    {
+      "bug": 17,
+      "input": "19",
+      "expected": "diznèf"
+    },
+    {
+      "bug": 17,
+      "input": "20",
+      "expected": "ven"
+    },
+    {
+      "bug": 17,
+      "input": "21",
+      "expected": "venteyen"
+    },
+    {
+      "bug": 17,
+      "input": "22",
+      "expected": "vennde"
+    },
+    {
+      "bug": 17,
+      "input": "23",
+      "expected": "venntwa"
+    },
+    {
+      "bug": 17,
+      "input": "24",
+      "expected": "vennkat"
+    },
+    {
+      "bug": 17,
+      "input": "25",
+      "expected": "vennsenk"
+    },
+    {
+      "bug": 17,
+      "input": "26",
+      "expected": "vennsis"
+    },
+    {
+      "bug": 17,
+      "input": "27",
+      "expected": "vennset"
+    },
+    {
+      "bug": 17,
+      "input": "28",
+      "expected": "venntuit"
+    },
+    {
+      "bug": 17,
+      "input": "29",
+      "expected": "vennnef"
+    },
+    {
+      "bug": 17,
+      "input": "30",
+      "expected": "trant"
+    },
+    {
+      "bug": 17,
+      "input": "31",
+      "expected": "tranteyen"
+    },
+    {
+      "bug": 17,
+      "input": "32",
+      "expected": "trannde"
+    },
+    {
+      "bug": 17,
+      "input": "33",
+      "expected": "tranntwa"
+    },
+    {
+      "bug": 17,
+      "input": "34",
+      "expected": "trannkat"
+    },
+    {
+      "bug": 17,
+      "input": "35",
+      "expected": "trannsenk"
+    },
+    {
+      "bug": 17,
+      "input": "36",
+      "expected": "trannsis"
+    },
+    {
+      "bug": 17,
+      "input": "37",
+      "expected": "trannset"
+    },
+    {
+      "bug": 17,
+      "input": "38",
+      "expected": "tranntuit"
+    },
+    {
+      "bug": 17,
+      "input": "39",
+      "expected": "trannnef"
+    },
+    {
+      "bug": 17,
+      "input": "40",
+      "expected": "karant"
+    },
+    {
+      "bug": 17,
+      "input": "41",
+      "expected": "karanteyen"
+    },
+    {
+      "bug": 17,
+      "input": "42",
+      "expected": "karannde"
+    },
+    {
+      "bug": 17,
+      "input": "43",
+      "expected": "karanntwa"
+    },
+    {
+      "bug": 17,
+      "input": "44",
+      "expected": "karannkat"
+    },
+    {
+      "bug": 17,
+      "input": "45",
+      "expected": "karannsenk"
+    },
+    {
+      "bug": 17,
+      "input": "46",
+      "expected": "karannsis"
+    },
+    {
+      "bug": 17,
+      "input": "47",
+      "expected": "karannset"
+    },
+    {
+      "bug": 17,
+      "input": "48",
+      "expected": "karanntuit"
+    },
+    {
+      "bug": 17,
+      "input": "49",
+      "expected": "karannnef"
+    },
+    {
+      "bug": 17,
+      "input": "50",
+      "expected": "senkant"
+    },
+    {
+      "bug": 17,
+      "input": "51",
+      "expected": "senkanteyen"
+    },
+    {
+      "bug": 17,
+      "input": "52",
+      "expected": "senkannde"
+    },
+    {
+      "bug": 17,
+      "input": "53",
+      "expected": "senkanntwa"
+    },
+    {
+      "bug": 17,
+      "input": "54",
+      "expected": "senkannkat"
+    },
+    {
+      "bug": 17,
+      "input": "55",
+      "expected": "senkannsenk"
+    },
+    {
+      "bug": 17,
+      "input": "56",
+      "expected": "senkannsis"
+    },
+    {
+      "bug": 17,
+      "input": "57",
+      "expected": "senkannset"
+    },
+    {
+      "bug": 17,
+      "input": "58",
+      "expected": "senkanntuit"
+    },
+    {
+      "bug": 17,
+      "input": "59",
+      "expected": "senkannnef"
+    },
+    {
+      "bug": 17,
+      "input": "60",
+      "expected": "swasant"
+    },
+    {
+      "bug": 17,
+      "input": "61",
+      "expected": "swasanteyen"
+    },
+    {
+      "bug": 17,
+      "input": "62",
+      "expected": "swasannde"
+    },
+    {
+      "bug": 17,
+      "input": "63",
+      "expected": "swasanntwa"
+    },
+    {
+      "bug": 17,
+      "input": "64",
+      "expected": "swasannkat"
+    },
+    {
+      "bug": 17,
+      "input": "65",
+      "expected": "swasannsenk"
+    },
+    {
+      "bug": 17,
+      "input": "66",
+      "expected": "swasannsis"
+    },
+    {
+      "bug": 17,
+      "input": "67",
+      "expected": "swasannset"
+    },
+    {
+      "bug": 17,
+      "input": "68",
+      "expected": "swasanntuit"
+    },
+    {
+      "bug": 17,
+      "input": "69",
+      "expected": "swasannnef"
+    },
+    {
+      "bug": 17,
+      "input": "70",
+      "expected": "swasanndis"
+    },
+    {
+      "bug": 17,
+      "input": "71",
+      "expected": "swasannonz"
+    },
+    {
+      "bug": 17,
+      "input": "72",
+      "expected": "swasanndouz"
+    },
+    {
+      "bug": 17,
+      "input": "73",
+      "expected": "swasanntrez"
+    },
+    {
+      "bug": 17,
+      "input": "74",
+      "expected": "swasannkatoz"
+    },
+    {
+      "bug": 17,
+      "input": "75",
+      "expected": "swasannkenz"
+    },
+    {
+      "bug": 17,
+      "input": "76",
+      "expected": "swasannsez"
+    },
+    {
+      "bug": 17,
+      "input": "77",
+      "expected": "swasanndiset"
+    },
+    {
+      "bug": 17,
+      "input": "78",
+      "expected": "swasanndizuit"
+    },
+    {
+      "bug": 17,
+      "input": "79",
+      "expected": "swasanndiznef"
+    },
+    {
+      "bug": 17,
+      "input": "80",
+      "expected": "katreven"
+    },
+    {
+      "bug": 17,
+      "input": "81",
+      "expected": "katrevenen"
+    },
+    {
+      "bug": 17,
+      "input": "82",
+      "expected": "katrevende"
+    },
+    {
+      "bug": 17,
+      "input": "83",
+      "expected": "katreventwa"
+    },
+    {
+      "bug": 17,
+      "input": "84",
+      "expected": "katrevenkat"
+    },
+    {
+      "bug": 17,
+      "input": "85",
+      "expected": "katrevensenk"
+    },
+    {
+      "bug": 17,
+      "input": "86",
+      "expected": "katrevensis"
+    },
+    {
+      "bug": 17,
+      "input": "87",
+      "expected": "katrevenset"
+    },
+    {
+      "bug": 17,
+      "input": "88",
+      "expected": "katreventuit"
+    },
+    {
+      "bug": 17,
+      "input": "89",
+      "expected": "katrevennef"
+    },
+    {
+      "bug": 17,
+      "input": "90",
+      "expected": "katrevendis"
+    },
+    {
+      "bug": 17,
+      "input": "91",
+      "expected": "katrevenonz"
+    },
+    {
+      "bug": 17,
+      "input": "92",
+      "expected": "katrevendouz"
+    },
+    {
+      "bug": 17,
+      "input": "93",
+      "expected": "katreventrez"
+    },
+    {
+      "bug": 17,
+      "input": "94",
+      "expected": "katrevenkatoz"
+    },
+    {
+      "bug": 17,
+      "input": "95",
+      "expected": "katrevenkenz"
+    },
+    {
+      "bug": 17,
+      "input": "96",
+      "expected": "katrevensez"
+    },
+    {
+      "bug": 17,
+      "input": "97",
+      "expected": "katrevendiset"
+    },
+    {
+      "bug": 17,
+      "input": "98",
+      "expected": "katrevendizuit"
+    },
+    {
+      "bug": 17,
+      "input": "99",
+      "expected": "katrevendiznef"
+    },
+    {
+      "bug": 17,
+      "input": "100",
+      "expected": "san"
+    },
+    {
+      "bug": 17,
+      "input": "101",
+      "expected": "san en"
+    },
+    {
+      "bug": 17,
+      "input": "200",
+      "expected": "de san"
+    },
+    {
+      "bug": 17,
+      "input": "600",
+      "expected": "si san"
+    },
+    {
+      "bug": 17,
+      "input": "1000",
+      "expected": "mil"
+    },
+    {
+      "bug": 17,
+      "input": "2000",
+      "expected": "de mil"
+    },
+    {
+      "bug": 17,
+      "input": "2026",
+      "expected": "de mil vennsis"
+    },
+    {
+      "bug": 17,
+      "input": "1000000",
+      "expected": "yon milyon"
+    },
+    {
+      "bug": 17,
+      "input": "2500000",
+      "expected": "de milyon senk san mil"
+    },
+    {
+      "bug": 17,
+      "input": "1000000000",
+      "expected": "yon milya"
+    },
+    {
+      "bug": 17,
+      "input": "3000000000",
+      "expected": "twa milya"
+    },
+    {
+      "bug": 17,
+      "input": "$21",
+      "expected": "venteyen dola"
+    },
+    {
+      "bug": 17,
+      "input": "$71.50",
+      "expected": "swasannonz dola ak senkant kòb"
+    },
+    {
+      "bug": 17,
+      "input": "$81",
+      "expected": "katrevenen dola"
+    },
+    {
+      "bug": 17,
+      "input": "100 goud",
+      "expected": "san goud"
+    },
+    {
+      "bug": 17,
+      "input": "HTG 250",
+      "expected": "de san senkant goud"
+    },
+    {
+      "bug": 17,
+      "input": "21%",
+      "expected": "venteyen pousan"
+    },
+    {
+      "bug": 17,
+      "input": "71%",
+      "expected": "swasannonz pousan"
+    },
+    {
+      "bug": 17,
+      "input": "99%",
+      "expected": "katrevendiznef pousan"
+    },
+    {
+      "bug": 17,
+      "input": "1/2",
+      "expected": "mwatye"
+    },
+    {
+      "bug": 17,
+      "input": "3/4",
+      "expected": "twa ka"
+    },
+    {
+      "bug": 17,
+      "input": "21 an",
+      "expected": "venteyinan"
+    },
+    {
+      "bug": 17,
+      "input": "71 an",
+      "expected": "swasannonzan"
+    },
+    {
+      "bug": 17,
+      "input": "21yèm",
+      "expected": "venteyenyèm"
+    },
+    {
+      "bug": 17,
+      "input": "71yèm",
+      "expected": "swasannonzyèm"
+    },
+    {
+      "bug": 17,
+      "input": "81yèm",
+      "expected": "katrevenenyèm"
+    },
+    {
+      "bug": 17,
+      "input": "99yèm",
+      "expected": "katrevendiznevyèm"
+    },
+    {
+      "bug": 17,
+      "input": "1ye",
+      "expected": "premye"
+    },
+    {
+      "bug": 17,
+      "input": "21 janvye 2026",
+      "expected": "venteyen janvye de mil vennsis"
+    },
+    {
+      "bug": 17,
+      "input": "31 desanm 1999",
+      "expected": "tranteyen desanm mil nèf san katrevendiznef"
+    },
+    {
+      "bug": 17,
+      "input": "9:21 PM",
+      "expected": "nèvè venteyen aswè"
+    },
+    {
+      "bug": 17,
+      "input": "21:45",
+      "expected": "dizè mwens ka aswè"
+    },
+    {
+      "bug": 17,
+      "input": "8:81",
+      "expected": "8:81"
+    },
+    {
+      "bug": 17,
+      "input": "+509 37 12 34 56",
+      "expected": "plis senk san nèf, trannset, douz, trannkat, senkannsis"
+    },
+    {
+      "bug": 17,
+      "input": "305-555-0199",
+      "expected": "twa zewo senk, senk senk senk, zewo en nèf nèf"
+    },
+    {
+      "bug": 17,
+      "input": "venn-senk moun",
+      "expected": "vennsenk moun"
+    },
+    {
+      "bug": 17,
+      "input": "swasant-onz",
+      "expected": "swasannonz"
+    },
+    {
+      "bug": 17,
+      "input": "katreven-en",
+      "expected": "katrevenen"
+    },
+    {
+      "bug": 17,
+      "input": "-21",
+      "expected": "mwens venteyen"
+    },
+    {
+      "bug": 17,
+      "input": "21-22",
+      "expected": "venteyen a vennde"
+    },
+    {
+      "bug": 17,
+      "input": "21.5",
+      "expected": "venteyen pwen senk"
+    },
+    {
+      "bug": 17,
+      "input": "0.5",
+      "expected": "zewo pwen senk"
     }
   ]
 }

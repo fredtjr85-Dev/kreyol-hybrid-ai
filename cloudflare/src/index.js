@@ -113,48 +113,12 @@ const HT_MONTHS = [
 ];
 
 function htIntToWords(n) {
+  // ONE number system: delegate to V2 (MD fused). Was a second hyphenated
+  // system (ven-de, swasann-dis, no milya, digits >=1e9). Keep youn for 1.
   const num = Math.floor(Number(n));
   if (!Number.isFinite(num)) return String(n);
-  if (num < 0) return `mwens ${htIntToWords(Math.abs(num))}`;
-  if (num < 20) return HT_ONES[num];
-  if (num < 70) {
-    const tens = Math.floor(num / 10);
-    const rem = num % 10;
-    const base = { 2: "ven", 3: "trant", 4: "karant", 5: "senkant", 6: "swasant" }[tens];
-    const join = { 2: "ven", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann" }[tens];
-    if (rem === 0) return base;
-    if (rem === 1) return `${base}teyen`;
-    return `${join}-${HT_ONES[rem]}`;
-  }
-  if (num < 80) {
-    const rem = num - 60;
-    if (rem === 10) return "swasann-dis";
-    return rem === 11 ? "swasant-onz" : `swasann-${HT_ONES[rem]}`;
-  }
-  if (num < 100) {
-    const rem = num - 80;
-    if (rem === 0) return "katreven";
-    return `katreven-${HT_ONES[rem]}`;
-  }
-  if (num < 1000) {
-    const hundreds = Math.floor(num / 100);
-    const rem = num % 100;
-    const head = hundreds === 1 ? "san" : `${HT_ONES[hundreds]} san`;
-    return rem === 0 ? head : `${head} ${htIntToWords(rem)}`;
-  }
-  if (num < 1000000) {
-    const thousands = Math.floor(num / 1000);
-    const rem = num % 1000;
-    const head = thousands === 1 ? "mil" : `${htIntToWords(thousands)} mil`;
-    return rem === 0 ? head : `${head} ${htIntToWords(rem)}`;
-  }
-  if (num < 1000000000) {
-    const millions = Math.floor(num / 1000000);
-    const rem = num % 1000000;
-    const head = millions === 1 ? "yon milyon" : `${htIntToWords(millions)} milyon`;
-    return rem === 0 ? head : `${head} ${htIntToWords(rem)}`;
-  }
-  return String(n);
+  if (num === 1) return "youn";
+  return _v2IntToKreyol(num);
 }
 
 function htTimeToWords(hourStr, minStr, ampm) {
@@ -213,12 +177,27 @@ const V2_ONES = [
 const V2_TENS = [
   "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis",
 ];
+const V2_STEM = { 2: "venn", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann", 8: "katreven" };
+const V2_UNIT_SUFFIX = { 1: "en", 2: "de", 3: "twa", 4: "kat", 5: "senk", 6: "sis", 7: "set", 8: "tuit", 9: "nef" };
+const V2_TEEN_SUFFIX = ["dis", "onz", "douz", "trez", "katoz", "kenz", "sez", "diset", "dizuit", "diznef"];
+function fuseHyphenCompounds(text) {
+  const sufMap = { "sèt": "set", "nèf": "nef", "trèz": "trez", "katòz": "katoz", "sèz": "sez", "disèt": "diset", "diznèf": "diznef", "uit": "tuit" };
+  return String(text || "").replace(/\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|set|uit|tuit|nèf|nef|dis|onz|douz|trèz|trez|katòz|katoz|kenz|sèz|sez|disèt|diset|dizuit|diznèf|diznef)\b/gi,
+    (_, stem0, suf0) => {
+      let stem = stem0.toLowerCase(); const suf = sufMap[suf0.toLowerCase()] || suf0.toLowerCase();
+      if (stem === "vent") return suf === "en" ? "venteyen" : "venn" + suf;
+      if (stem === "swasant") return suf === "en" ? "swasanteyen" : "swasann" + suf;
+      if (suf !== "en") stem = { trant: "trann", karant: "karann", senkant: "senkann" }[stem] || stem;
+      if (suf === "en" && stem !== "katreven") return stem + "eyen";
+      return stem + suf;
+    });
+}
 const V2_MONTHS = "janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm";
 const V2_CONSONANT_NOUNS =
   "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè";
 
 function _v2ElideConsonant(spoken) {
-  return spoken.replace(/\b(sis|uit|dis)$/, (m) => m.slice(0, -1));
+  return spoken.replace(/(sis|uit|dis)$/, (m) => m.slice(0, -1)); // fused-safe
 }
 
 function _v2IntToKreyol(nRaw) {
@@ -253,20 +232,11 @@ function _v2IntToKreyol(nRaw) {
     } else {
       const t = Math.floor(n / 10);
       const u = n % 10;
-      if (t === 7 || t === 9) {
-        const rem = 10 + u;
-        if (t === 7) parts.push(rem === 11 ? "swasant-onz" : `swasann-${V2_ONES[rem]}`);
-        else parts.push(`katreven-${V2_ONES[rem]}`);
-      } else if (u === 0) {
-        parts.push(V2_TENS[t]);
-      } else if (u === 1 && t !== 8) {
-        parts.push(`${t === 2 ? "vent" : V2_TENS[t]}eyen`);
-      } else {
-        let stem = V2_TENS[t];
-        if (t === 2) stem = (u === 1 || u === 8 || u === 9) ? "vent" : "venn";
-        else if (t === 6) stem = (u === 1 || u === 8 || u === 9) ? "swasant" : "swasann";
-        parts.push(`${stem}-${V2_ONES[u]}`);
-      }
+      // MD fused, NO hyphen: venteyen vennde venntuit swasannonz katrevenen
+      if (u === 0) parts.push(V2_TENS[t]);
+      else if (t === 7 || t === 9) parts.push((t === 7 ? "swasann" : "katreven") + V2_TEEN_SUFFIX[u]);
+      else if (u === 1) parts.push(t === 8 ? "katrevenen" : `${t === 2 ? "vent" : V2_TENS[t]}eyen`);
+      else parts.push(V2_STEM[t] + V2_UNIT_SUFFIX[u]);
     }
   }
   return parts.join(" ");
@@ -285,7 +255,7 @@ function _v2FormatVowelUnit(numStr, unitBase) {
     return `${spoken}z${unitBase}`;
   }
   if (lastOne === 4 && lastTwo !== 14) return `${spoken}r${unitBase}`;
-  if (lastOne === 9) return `${spoken.replace(/nèf$/, "nèv")}${unitBase}`;
+  if (lastOne === 9) return `${spoken.replace(/(nèf|nef)$/, (m) => m.slice(0, -1) + "v")}${unitBase}`;
   if ([5, 7, 8].includes(lastOne) || (lastTwo >= 11 && lastTwo <= 18)) return `${spoken}${unitBase}`;
   return `${spoken} ${unitBase}`;
 }
@@ -295,7 +265,7 @@ function _v2FormatOrdinal(numStr) {
   if (n === 1) return "premye";
   const spoken = _v2IntToKreyol(n);
   if (spoken.endsWith("kat")) return `${spoken}riyèm`;
-  if (spoken.endsWith("nèf")) return `${spoken.slice(0, -3)}nevyèm`;
+  if (spoken.endsWith("nèf") || spoken.endsWith("nef")) return `${spoken.slice(0, -3)}nevyèm`;
   if (spoken.endsWith("de") || spoken.endsWith("twa")) return `${spoken}zyèm`;
   if (spoken.endsWith("dis")) return `${spoken.slice(0, -1)}zyèm`;
   if (spoken.endsWith("e")) return `${spoken.slice(0, -1)}yèm`;
@@ -760,7 +730,7 @@ function spellOutNumbersForCreoleTTS(text) {
 
   // Clean stray hyphens & dotted letter spelling (e.g. "B.A.Z" -> "Baz", "P-A-U-L" -> "paul")
   out = out.replace(/\b([A-Za-z])\.([A-Za-z])\.([A-Za-z])\.?/g, "$1$2$3");
-  out = out.replace(/\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|uit|nèf|dis|onz|douz|trèz|katòz|kenz|sèz|disèt|dizuit|diznèf|di|si|ui)\b/gi, "$1\u0001$2");
+  out = fuseHyphenCompounds(out); // MD fused, never hyphen-preserved
   out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
   out = out.replace(/\u0001/g, "-");
 

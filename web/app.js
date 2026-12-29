@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.6";
-  const APP_VERSION_CODE = 166;
+  const APP_VERSION = "1.6.7";
+  const APP_VERSION_CODE = 167;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1451,7 +1451,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.6";
+  const CURRENT_APP_VERSION = "1.6.7";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1646,7 +1646,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.6`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.7`;
             done(false);
           }
         };
@@ -2052,9 +2052,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.6.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.7.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.6`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.7`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2063,7 +2063,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.6`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.7`;
         }
       }
       if (!st.supported) {
@@ -2153,8 +2153,41 @@
 
   const testVoiceBtn = $("test-voice-btn");
   if (testVoiceBtn) {
+    // Teste vwa dynamic (MD): current device date/time every tap, rotating
+    // content, modes Rapid/Nimewo/Nuans/Emosyon. Display text shown verbatim;
+    // digits go through the normalizer (venteyen/swasannonz/katrevenen...).
+    const TV_JOU = ["dimanch", "lendi", "madi", "mèkredi", "jedi", "vandredi", "samdi"];
+    const TV_MWA = ["janvye", "fevriye", "mas", "avril", "me", "jen", "jiyè", "out", "septanm", "oktòb", "novanm", "desanm"];
+    const TV_ROT = {
+      rapid: ["Mwen se Baz, e vwa m ap mache byen!", "Kijan ou ye jodi a? Mwen pare pou m ede w.",
+        "Pwovèb jodi a: ti pa ti pa, zwazo fè nich li.", "Devinèt: kisa ki gen dan men ki pa janm mòde? Yon peny!"],
+      nimewo: ["Konte avè m: 21, 22, 27, 28, 29, 31, 61, 70, 71, 77, 80, 81, 90, 91, 99, 100.",
+        "Sa koute $71.50, men lòt la se $81. Rele m nan +509 37 12 34 56.",
+        "Li gen 21 an, li fèt 21 janvye, epi li rive a 9:21 PM.",
+        "Nou gen 70 moun, 1000 goud, yon milyon rèv, epi yon milya rezon pou n souri."],
+      nuans: ["Gade gason an: manman l ap pale, pen an cho, bon jan bon.",
+        "M ap vini, w ap tann, l ap ri — nou tout ansanm nan Pòtoprens, Ayiti.",
+        "Èske ou wè liv yo? De zan pase, venteyen jou, swasanndis minit, katrevenen segonn.",
+        "Chak jou, Jan mande: kijan w ye? Epi tout moun reponn ansanm: nou anfòm!"],
+      emosyon: ["Wi! Jodi a se yon bèl jou — mwen kontan anpil wè w!",
+        "O... mwen regrèt sa anpil. Pran kouraj, mwen la avè w.",
+        "Atansyon! Sa enpòtan anpil — koute byen, tanpri.",
+        "Chhh... ann pale dousman. Tout bagay ap byen pase, zanmi m."],
+    };
+    const tvIdx = { rapid: 0, nimewo: 0, nuans: 0, emosyon: 0 };
     testVoiceBtn.addEventListener("click", () => {
-      const sample = "Bonjou! Jodi a se 27 desanm 2026, 7:25 AM. Mwen se Baz, e vwa m ap mache byen!";
+      const now = new Date(); // device clock/timezone, never canned
+      const h = now.getHours();
+      const salitasyon = h < 12 ? "Bonjou" : h < 18 ? "Bon apremidi" : "Bonswa";
+      const hh = h % 12 || 12;
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const mer = h < 12 ? "AM" : "PM";
+      const dat = `${salitasyon}! Jodi a se ${TV_JOU[now.getDay()]} ${now.getDate()} ${TV_MWA[now.getMonth()]} ${now.getFullYear()}, li ${hh}:${mm} ${mer}.`;
+      const mode = ($("test-voice-mode") || {}).value || "rapid";
+      const set = TV_ROT[mode] || TV_ROT.rapid;
+      const sample = `${dat} ${set[tvIdx[mode]++ % set.length]}`;
+      const el = $("test-voice-text");
+      if (el) el.textContent = sample; // replay/compare same sentence: text stays visible
       speakBazText(sample);
     });
   }

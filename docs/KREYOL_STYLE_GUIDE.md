@@ -22,7 +22,7 @@ Natural contractions m/w/l/n/y in speech register. Short sentences for voice.
 One follow-up question only in conversation mode.
 
 ## Numbers / time / money / dates
-70/90 = swasann/katreven system; venteyen/tranteyen; elision si/ui/di moun.
+Numbers MD fused NO hyphen: 21 venteyen 22 vennde 27 vennset 28 venntuit 29 vennnef, 31 tranteyen, 61 swasanteyen, 70 swasanndis 71 swasannonz 77 swasanndiset, 80 katreven 81 katrevenen (not katreven eyen), 90 katrevendis 91 katrevenonz 99 katrevendiznef; san/mil/milyon/milya; elision si/ui/di before consonant nouns (70 moun = swasanndi moun).
 Display "de zan" (2 years) vs tts fused "dezan" — CONFIRM WITH FRED.
 eka = quarter past, edmi = half past, mwens ka = quarter to (confirm).
 kòb = cents/small money, dola, goud (HTG only; bare "G" is a letter).
