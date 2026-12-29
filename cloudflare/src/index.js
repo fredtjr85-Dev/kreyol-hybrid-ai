@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.0";
-const CURRENT_APP_VERSION_CODE = 160;
+const CURRENT_APP_VERSION = "1.6.1";
+const CURRENT_APP_VERSION_CODE = 161;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -1954,7 +1954,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1690sY1-sOSaZRx44xSVtgtdHzWjU_V7E/view";
+      "https://drive.google.com/file/d/1PR7WnF_5JioffAv2uLKpKcRfml1DAiKU/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -1986,8 +1986,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.0-offline: Native Android Fatiman-TTS-v2-onnx (onnxruntime-android 1.20.0, 9 voices, no WebView WASM), native GPS location, voice reply playback, and native Hey Baz wake word.",
-        notes_ht: "BAZ v1.6.0-offline: Vwa Kreyòl natif Fatiman-TTS-v2-onnx (9 vwa, san WASM/fr-HT), GPS reyèl, repons vwa sou prompt odyo, ak Hey Baz natif.",
+        notes: "BAZ v1.6.1-offline: Bundled offline UI (airplane mode works), cancel-safe native TTS, sentence streaming, split Konvèsasyon (default ON) + Hands-free (default OFF) controls, permanent release keystore.",
+        notes_ht: "BAZ v1.6.1-offline: UI offline entegre (mache nan mòd avyon), TTS natif san erè stop, lekti pa fraz, bouton Konvèsasyon (ON) ak Hands-free (OFF) separe, kle siyati pèmanan.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
