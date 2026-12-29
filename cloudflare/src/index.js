@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.8.1";
-const CURRENT_APP_VERSION_CODE = 181;
+const CURRENT_APP_VERSION = "1.9.1";
+const CURRENT_APP_VERSION_CODE = 191;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2601,7 +2601,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1hIoKPKbJPJhtOnvcVHpNpG_kBErqNyBu/view";
+      "https://drive.google.com/file/d/1eBky7hrgrR-FPbqdfSqYsjqa9vdF2hLz/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2633,8 +2633,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.8.1: STT quality upgrade — online android-cloud-ht vs offline on-device, NS off + safe gain normalize (8x cap), mic level/engine diag, Whisper verbose_json confidence reject, Bagay Nouvo shelved OFF by default.",
-        notes_ht: "BAZ v1.8.1: Kalite STT pi fò — android-cloud-ht sou entènèt / sou aparèy offline, NS koupe + gain sekirite, dyagnostik nivo mikwo/motè, Whisper rejte bri, Bagay Nouvo fèmen pa defo.",
+        notes: "BAZ v1.9.1: Clean home + Chat/Rechèch split, Bagay Nèf baked-in, Faces of Haiti priority & Haitian source tiers, hashtag recommendations, dynamic chat cards, 13 themes + fixed save/restart persistence, Golden Nugget, multilingual read-original, upload+send, mute/pause.",
+        notes_ht: "BAZ v1.9.1: Ekran akèy pwòp + separasyon Chat/Rechèch, Bagay Nèf entegre, priyorite Faces of Haiti & sous Ayisyen, rekòmandasyon hashtag, kat dinamik, 13 tèm + koreksyon sovgad, Pèpèt lò (Golden Nugget), li nan lang orijinal, voye+fichye, silans/poz.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
