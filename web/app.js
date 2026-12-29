@@ -990,6 +990,13 @@
         if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
       } catch (_) {}
       const total = state.pcmChunks.reduce((acc, c) => acc + c.length, 0);
+      if (window.__bazNoAnswerClose) {
+        window.__bazNoAnswerClose = false;
+        state.pcmChunks = [];
+        if (window.__setBazState) window.__setBazState("idle", "");
+        if (window.__bazConversationStopCheck) window.__bazConversationStopCheck("");
+        return;
+      }
       if (total > 0) {
         const merged = new Float32Array(total);
         let offset = 0;
@@ -1045,6 +1052,10 @@
           _vadHeardSpeech = true;
           _vadLastSound = Date.now();
         } else if (_vadHeardSpeech && Date.now() - _vadLastSound >= 1800) {
+          toggleMic(); // 1.5-2.0s end-of-speech: auto process, release mic
+        } else if (!_vadHeardSpeech && Date.now() - _vadLastSound >= 5500) {
+          // 5-6s no-answer: close mic, idle, do not submit silence
+          window.__bazNoAnswerClose = true;
           toggleMic();
         }
       };
@@ -3442,27 +3453,31 @@ console.log(data.backend, data.response, data.audio_url);`;
       b.textContent = "Mòd offline — vwa Fatiman aktif";
       document.body.appendChild(b);
     }
-    let convOn = true; try { convOn = localStorage.getItem("baz_conversation_mode") !== "false"; } catch (_) {}
+    // Feature C exact (DeviceProof MD): mic OFF idle; active turn-taking only.
+    // Hands-free / Keep Listening toggle OFF by default (opt-in continuous).
+    let keepListening = false; try { keepListening = localStorage.getItem("baz_keep_listening") === "true"; } catch (_) {}
     let emptyListens = 0;
     const chip = document.createElement("button");
     chip.id = "baz-conversation-chip"; chip.type = "button"; chip.className = "baz-conversation-chip";
-    const paint = () => { chip.textContent = convOn ? "Konvèsasyon: ON" : "Konvèsasyon: OFF"; chip.setAttribute("aria-pressed", String(convOn)); };
-    chip.addEventListener("click", () => { convOn = !convOn; try{localStorage.setItem("baz_conversation_mode",String(convOn));}catch(_){} paint(); });
+    const paint = () => { chip.textContent = keepListening ? "Hands-free: ON" : "Hands-free: OFF"; chip.setAttribute("aria-pressed", String(keepListening)); chip.title = "Keep Listening (opt-in)"; };
+    chip.addEventListener("click", () => { keepListening = !keepListening; try{localStorage.setItem("baz_keep_listening",String(keepListening));}catch(_){} paint(); if(!keepListening && state.recording) toggleMic(); });
     paint(); document.body.appendChild(chip);
     window.__bazConversationFollowUp = (spokenText) => {
-      if (!convOn) return;
-      if (!/\?\s*$/.test(String(spokenText || "").trim())) return;
-      setTimeout(() => { // 350ms echo guard, AudioFocus TTS->recognizer via mic path
+      // Default turn-taking: after BAZ asks a question, one listen window.
+      // Hands-free ON: also listen after any finished reply.
+      const isQuestion = /\?\s*$/.test(String(spokenText || "").trim());
+      if (!isQuestion && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); return; }
+      setTimeout(() => { // 300-400ms echo guard, AudioFocus TTS->recognizer via mic path
         if (!state.busy && !state.recording) toggleMic();
       }, 350);
     };
     window.__bazConversationStopCheck = (text) => {
       const t = String(text || "").trim().toLowerCase();
-      if (!t) { if (++emptyListens >= 2) { convOn = false; paint(); } return true; }
+      if (!t) { if (++emptyListens >= 2 && !keepListening) { if (window.__setBazState) window.__setBazState("idle",""); } return true; }
       emptyListens = 0;
-      if (["kanpe","ase","mèsi","mesi","bye","orevwa"].some(w => t === w || t.startsWith(w + " "))) {
-        convOn = false; paint();
+      if (["stop","kanpe","ase","mèsi","mesi","bye","orevwa"].some(w => t === w || t.startsWith(w + " "))) {
         if (window.NativeBridge && window.NativeBridge.stop) window.NativeBridge.stop();
+        if (state.recording) toggleMic();
         if (window.__setBazState) window.__setBazState("idle", "Orevwa!");
         return true;
       }
