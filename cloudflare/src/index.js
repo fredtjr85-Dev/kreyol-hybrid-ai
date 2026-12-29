@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.4";
-const CURRENT_APP_VERSION_CODE = 164;
+const CURRENT_APP_VERSION = "1.6.5";
+const CURRENT_APP_VERSION_CODE = 165;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2280,7 +2280,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/15VQ3vNGd-qiAHp2LnGJEA2-DRvc4x3uF/view";
+      "https://drive.google.com/file/d/1eST-0B8PRIbHDS56yOwGKPpQL-x6VXCu/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2312,8 +2312,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.4: New themes (Nwa Vèt / Lavann Klè / Vè Lannwit), desktop 3-column layout, greetings & waiting phrase, and GDELT/Haiti news deep expansion.",
-        notes_ht: "BAZ v1.6.4: Nouvo tèm (Nwa Vèt / Lavann Klè / Vè Lannwit), layout 3 kolòn pou òdinatè, salitasyon ak fraz ap tann, plis rechèch nouvèl GDELT/Ayiti pi pwofon.",
+        notes: "BAZ v1.6.5: Antigravity-style composer, giant animated background BAZ wallpaper, Gemini centered responses, expanded local/regional/social/SEO sources, festive calendar, discovery, humor/games/homework, plugins, clarification, expressive voice & SFX.",
+        notes_ht: "BAZ v1.6.5: Nouvo bwat tèks, gwo ikòn BAZ anime an aryè-plan, repons santre tankou Gemini, nouvèl lokal/rejyonal/sosyal/SEO, kalandriye fèt, dekouvèt, blag/jwèt/devwa, plògin, klarifikasyon, vwa ekspresif ak SFX.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
