@@ -1,5 +1,5 @@
 {
-  "lexicon_version": "1.0.0",
+  "lexicon_version": "1.1.0",
   "updated": "2026-12-29",
   "source_of_truth": "docs/KREYOL_STYLE_GUIDE.md",
   "whisper_prompt_vocab": ["BAZ","Kreyòl Ayisyen","Fanm","Gason","kanpe","ase","mèsi","orevwa","kijan ou ye","de zan","dezan","katran","eka","edmi","kòb","Ayiti","Pòtoprens","Okay","Kap Ayisyen","Gonayiv","Jakmèl","Florida","Miami","Port Saint Lucie"],
@@ -29,6 +29,7 @@
     "numeric_date_ambiguous":"US month-first when both <=12; HT day-first when first >12 (confirm with Fred)",
     "year_reading":"full cardinal, e.g. 2026 = de mil ventsis (confirm with Fred)"
   },
+  "loanwords_tts": {"note": "display original; tts_text Kreyòl-phonetic; STT reverse original; Fred ear Teste vwa", "en": {"used": "youzd", "used car": "youzd ka", "job": "djòb", "boss": "bòs", "store": "stò", "phone": "fòn", "text": "tèks", "call": "kòl", "ride": "rayd", "deal": "dil", "closing": "klozing", "real estate": "riyel esteyt", "mortgage": "mògèdj", "lease": "lis", "insurance": "inchourans", "appointment": "apwentman", "meeting": "miting", "online": "onlayn", "website": "websayt", "download": "dawnlod", "upload": "aplod", "password": "paswòd", "account": "akawnt", "business": "biznis", "cash": "kach", "check": "tchèk", "loan": "lòn", "offer": "ofè", "buyer": "bayè", "seller": "selè", "money": "mani", "down payment": "dawn peyman", "credit score": "kredi skò"}, "fr": {"merci beaucoup": "mèsi anpil", "rendez-vous": "randevou", "voilà": "vwala", "toujours": "toujou", "déjà": "deja"}, "es": {"gracias": "grasyas", "por favor": "pò favò", "buenos días": "bwenos diyas", "hola": "ola", "trabajo": "trabaho"}},
   "test_corpus": [
     {"id":1,"spoken":"Bonjou Baz, kijan ou ye jodi a?","simulated_raw":"Bonjour Bas, comment ou ye jodi a?","corrected":"Bonjou Baz, kijan ou ye jodi a?","response_example":"Bonjou! M anfòm, mèsi. E ou menm, kijan w ye?"},
     {"id":2,"spoken":"Mwen gen de zan depi m ap viv isit la.","simulated_raw":"Mwe gen deux ans depi m ap viv isit la.","corrected":"Mwen gen de zan depi m ap viv isit la.","response_example":"De zan deja! Tan an pase vit. Kijan w renmen l isit la?"},
@@ -37,6 +38,8 @@
     {"id":5,"spoken":"M pral Pòtoprens demen si Bondye vle.","simulated_raw":"M pral Port-au-Prince demen si Bondye vle.","corrected":"M pral Pòtoprens demen si Bondye vle.","response_example":"Si Bondye vle! Fè atansyon sou wout la, epi ekri m lè w rive."},
     {"id":6,"spoken":"Kanpe, ase, mèsi anpil.","simulated_raw":"Kanpe, ase, merci anpil.","corrected":"Kanpe, ase, mèsi anpil.","response_example":"Orevwa! M la lè w bezwen m."},
     {"id":7,"spoken":"Ki kote m ye kounye a, ki tanperati a?","simulated_raw":"Ki kote m ye kounye a, ki tanperati a?","corrected":"Ki kote m ye kounye a, ki tanperati a?","response_example":"M ap gade kote w ye ak tanperati a pou ou kounye a."},
-    {"id":8,"spoken":"Rakonte m yon ti istwa kout an kreyòl natirèl.","simulated_raw":"Rakonte m yon ti istwa kout an kreyòl natirèl.","corrected":"Rakonte m yon ti istwa kout an kreyòl natirèl.","response_example":"Yon fwa, yon ti zwazo t ap chèche manje... Ou vle m kontinye istwa a?"}
+    {"id":8,"spoken":"Rakonte m yon ti istwa kout an kreyòl natirèl.","simulated_raw":"Rakonte m yon ti istwa kout an kreyòl natirèl.","corrected":"Rakonte m yon ti istwa kout an kreyòl natirèl.","response_example":"Yon fwa, yon ti zwazo t ap chèche manje... Ou vle m kontinye istwa a?"},
+    {"id": 9, "spoken": "Mwen bezwen twa mil dola pou yon used car", "simulated_raw": "Mwen bezwen twa mil dola pou yon youzd ka", "corrected": "Mwen bezwen $3 000 pou yon used car", "response_example": "Twa mil dola pou yon youzd ka, m konprann."},
+    {"id": 10, "spoken": "Li gen ventnef an", "simulated_raw": "Li gen ventnef an", "corrected": "Li gen ventnef an", "response_example": "Ventnef an, dakò."}
   ]
 }

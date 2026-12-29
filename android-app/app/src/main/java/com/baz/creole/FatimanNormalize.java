@@ -38,7 +38,7 @@ public final class FatimanNormalize {
         }
         if (n < 1000000) {
             long k = n / 1000, r = n % 1000;
-            String ks = k == 1 ? "mil" : intWords(k) + " mil";
+            String ks = k == 1 ? "mil" : elide(intWords(k)) + " mil";
             return r == 0 ? ks : ks + " " + intWords(r);
         }
         if (n < 1000000000L) {
@@ -104,13 +104,81 @@ public final class FatimanNormalize {
         while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement(r.apply(m)));
         m.appendTail(sb); return sb.toString();
     }
+    private static String moneyWords180(String raw, String unit) {
+        String s = raw.replaceAll("[ ,](?=\\d{3}\\b)", "");
+        long cents = 0; String whole = s;
+        Matcher dm = Pattern.compile("^(\\d+)[.,](\\d{1,2})$").matcher(s);
+        if (dm.matches()) { whole = dm.group(1); cents = Long.parseLong((dm.group(2) + "00").substring(0, 2)); }
+        long v = Long.parseLong(whole);
+        if (v == 0 && cents > 0) return elide(intWords(cents)) + " kòb";
+        String w = v == 1 ? "yon" : elide(intWords(v));
+        return cents > 0 ? w + " " + unit + " ak " + (cents == 1 ? "yon" : elide(intWords(cents))) + " kòb"
+                         : w + " " + unit;
+    }
     private static String preFix(String text, java.util.Map<String, String> map) {
         java.util.function.Function<String, String> protect = spoken -> {
             int i = map.size();
             String id = "zzpwoteksyon" + (char) ('a' + i % 26) + (char) ('a' + i / 26);
             map.put(id, spoken); return id;
         };
-        String out = text.replaceAll("\\+509(\\d{2})(\\d{2})(\\d{2})(\\d{2})\\b", "+509 $1 $2 $3 $4");
+        String out = text;
+        // --- 1.8.0 (bug18 money/large, bug19 loanwords, bug20 markup-skip) ---
+        out = out.replaceAll("[\\u00A0\\u202F\\u2009]", " ");
+        out = out.replaceAll("(?m)^\\s*\\[\\^\\d+\\]:.*$", " ")
+            .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", " ")
+            .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+            .replaceAll("\\[\\d+(?:\\s*,\\s*\\d+)*\\]", " ")
+            .replaceAll("\\[\\^\\d+\\]", " ")
+            .replaceAll("(?i)https?://\\S+", " ").replaceAll("(?i)\\bwww\\.\\S+", " ")
+            .replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.-]+", " ")
+            .replaceAll("<[^>]+>", " ")
+            .replaceAll("(?m)^\\s{0,3}#{1,6}\\s+", "").replaceAll("(?m)^\\s*>\\s?", "")
+            .replaceAll("(?m)^\\s*[-*+\\u2022]\\s+", "")
+            .replace("|", " ").replaceAll("\\*\\*|__|~~|`", "");
+        String NUM = "(\\d{1,3}(?:[ ,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)";
+        out = sub(out, "\\$\\s*(\\d+(?:[.,]\\d+)?)\\s*([kKmM])\\b", m ->
+            moneyWords180(String.valueOf(Math.round(Double.parseDouble(m.group(1).replace(",", "."))
+                * (m.group(2).equalsIgnoreCase("k") ? 1000 : 1000000))), "dola"));
+        out = sub(out, "\\$\\s*" + NUM, m -> moneyWords180(m.group(1), "dola"));
+        out = sub(out, NUM + "\\s*\\$", m -> moneyWords180(m.group(1), "dola"));
+        out = sub(out, NUM + "\\s+(dollars?|dola ameriken|USD|dola|goud|HTG)\\b", m ->
+            moneyWords180(m.group(1), m.group(2).matches("(?i).*ameriken.*|USD") ? "dola ameriken"
+                : m.group(2).matches("(?i)goud|HTG") ? "goud" : "dola"));
+        out = sub(out, "\\bUSD\\s*" + NUM, m -> moneyWords180(m.group(1), "dola ameriken"));
+        out = sub(out, "\\bHTG\\s*" + NUM, m -> moneyWords180(m.group(1), "goud"));
+        out = sub(out, "€\\s*" + NUM, m -> moneyWords180(m.group(1), "ewo"));
+        out = sub(out, NUM + "\\s*%", m -> {
+            String s = m.group(1).replaceAll("[ ,](?=\\d{3}\\b)", "");
+            Matcher dm = Pattern.compile("^(\\d+)[.,](\\d+)$").matcher(s);
+            return dm.matches() ? elide(intWords(Long.parseLong(dm.group(1)))) + " pwen " + digitsWord(dm.group(2)) + " pousan"
+                                : elide(intWords(Long.parseLong(s))) + " pousan";
+        });
+        out = sub(out, "\\b(\\d+(?:[.,]\\d+)?)\\s*k\\b", m ->
+            intWords(Math.round(Double.parseDouble(m.group(1).replace(",", ".")) * 1000)));
+        out = sub(out, "\\b(\\d{1,3})((?: \\d{3})+)\\s*-\\s*(\\d{1,3})((?: \\d{3})+)\\b", m ->
+            intWords(Long.parseLong(m.group(1) + m.group(2).replace(" ", ""))) + " a "
+            + intWords(Long.parseLong(m.group(3) + m.group(4).replace(" ", ""))));
+        out = sub(out, "\\b(\\d{1,3})((?: \\d{3})+)\\b", m ->
+            intWords(Long.parseLong(m.group(1) + m.group(2).replace(" ", ""))));
+        out = sub(out, "\\b(\\d+),(\\d{1,2})(?!\\d)", m ->
+            intWords(Long.parseLong(m.group(1))) + " vigil " + digitsWord(m.group(2)));
+        String[][] LOAN = {{"used car","youzd ka"},{"real estate","riyel esteyt"},{"down payment","dawn peyman"},
+            {"credit score","kredi skò"},{"merci beaucoup","mèsi anpil"},{"por favor","pò favò"},
+            {"buenos días","bwenos diyas"},{"buenos dias","bwenos diyas"},{"rendez-vous","randevou"},
+            {"used","youzd"},{"job","djòb"},{"boss","bòs"},{"store","stò"},{"phone","fòn"},{"text","tèks"},
+            {"call","kòl"},{"ride","rayd"},{"deal","dil"},{"closing","klozing"},{"mortgage","mògèdj"},
+            {"lease","lis"},{"insurance","inchourans"},{"appointment","apwentman"},{"meeting","miting"},
+            {"online","onlayn"},{"website","websayt"},{"download","dawnlod"},{"upload","aplod"},
+            {"password","paswòd"},{"account","akawnt"},{"business","biznis"},{"cash","kach"},{"check","tchèk"},
+            {"loan","lòn"},{"offer","ofè"},{"buyer","bayè"},{"seller","selè"},{"money","mani"},
+            {"thanks","tanks"},{"please","pliz"},{"sorry","sori"},{"hello","elo"},{"gracias","grasyas"},
+            {"hola","ola"},{"trabajo","trabaho"},{"bonjour","bonjou"},{"merci","mèsi"},{"voilà","vwala"},
+            {"toujours","toujou"},{"déjà","deja"}};
+        out = out.replaceAll("\\bUSD\\b", "dola ameriken").replaceAll("\\bHTG\\b", "goud");
+        for (String[] pair : LOAN)
+            out = out.replaceAll("(?i)(?<![A-Za-zÀ-ÿ])" + Pattern.quote(pair[0]) + "(?![A-Za-zÀ-ÿ])",
+                                 Matcher.quoteReplacement(pair[1]));
+        out = out.replaceAll("\\+509(\\d{2})(\\d{2})(\\d{2})(\\d{2})\\b", "+509 $1 $2 $3 $4");
         out = sub(out, "\\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\\s+(\\d{1,3}):(\\d{1,3})\\b",
             m -> protect.apply(m.group(1).toLowerCase(Locale.ROOT) + " " + intWords(Integer.parseInt(m.group(2))) + " " + intWords(Integer.parseInt(m.group(3)))));
         out = sub(out, "\\b(\\d+)\\.(\\d+)\\.(\\d+)\\b",
@@ -171,9 +239,12 @@ public final class FatimanNormalize {
         String out = Normalizer.normalize(raw, Normalizer.Form.NFC)
             .replaceAll("(?is)<think>.*?</think>", " ")
             .replaceAll("(?s)```.*?```", " men kòd la anba a. ")
-            .replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)", "$1")
-            .replaceAll("https?://\\S+", " lyen an ")
-            .replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.-]+", " imèl la ")
+            .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", " ")
+            .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+            .replaceAll("\\[\\d+(?:\\s*,\\s*\\d+)*\\]", " ")
+            .replaceAll("\\[\\^\\d+\\]", " ")
+            .replaceAll("https?://\\S+", " ")
+            .replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.-]+", " ")
             .replaceAll("[\\u200B-\\u200D\\uFEFF]", "")
             .replaceAll("[\\u00A0\\u202F]", " ")
             .replaceAll("[‘’ʼ]", "'")
@@ -181,7 +252,6 @@ public final class FatimanNormalize {
         out = out.replaceAll("(?i)\\bU\\.S\\.A\\.?\\b", "etazini")
                  .replaceAll("(?i)\\bDr\\.", "doktè").replaceAll("(?i)\\bMr\\.", "misye")
                  .replaceAll("(?i)\\bMrs\\.", "madanm").replaceAll("(?i)\\betc\\.", "ak lòt ankò")
-                 .replaceAll("\\bUSD\\b", "dola ameriken")
                  .replaceAll("(?i)\\bB[.\\-\\s]?A[.\\-\\s]?Z\\b", "baz");
         java.util.Map<String, String> preMap = new java.util.LinkedHashMap<>();
         out = preFix(out, preMap);

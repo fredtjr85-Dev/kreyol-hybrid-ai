@@ -276,8 +276,9 @@ def strip_markdown(text: str) -> str:
     # Convert markdown links [label](url) -> label and remove raw images
     cleaned = re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", cleaned)
     cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
-    # Strip raw URLs
+    # Strip raw URLs + citations (1.8.0 markup-skip)
     cleaned = re.sub(r"https?://\S+", "", cleaned)
+    cleaned = re.sub(r"\[\d+(?:\s*,\s*\d+)*\]|\[\^\d+\]", " ", cleaned)
 
     # Strip inline code backticks
     cleaned = re.sub(r"`([^`]*)`", r"\1", cleaned)
@@ -342,6 +343,16 @@ def normalize_for_tts(text: str, *, for_mms_vocab: bool = False) -> str:
     cleaned = re.sub(r"\s+([,.!?;:])", r"\1", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
 
+    # 1.8.0 money/large: $3 000 / $3k / 3000 dollars -> twa mil dola
+    def _money(m):
+        raw = re.sub(r"[ ,](?=\d{3}\b)", "", m.group(1))
+        return f"{number_to_creole(int(raw))} dola"
+    cleaned = re.sub(r"\$\s*(\d+(?:[.,]\d+)?)\s*k\b",
+                     lambda m: f"{number_to_creole(round(float(m.group(1).replace(',', '.')) * 1000))} dola", cleaned, flags=re.I)
+    cleaned = re.sub(r"\$\s*(\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.00)?\b", _money, cleaned)
+    cleaned = re.sub(r"\b(\d{1,3}(?:[ ,]\d{3})+|\d+)\s+(?:dollars?|dola)\b", _money, cleaned, flags=re.I)
+    cleaned = re.sub(r"(?<![A-Za-zÀ-ÿ])used car(?![A-Za-zÀ-ÿ])", "youzd ka", cleaned, flags=re.I)
+    cleaned = re.sub(r"(?<![A-Za-zÀ-ÿ])used(?![A-Za-zÀ-ÿ])", "youzd", cleaned, flags=re.I)
     if for_mms_vocab:
         cleaned = _expand_numbers(cleaned)
         cleaned = cleaned.lower().translate(_MMS_CHAR_MAP)

@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots.",
+  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots. bug18=1.8.0 large/money, bug19=loanwords, bug20=markup-skip.",
   "vectors": [
     {
       "bug": 1,
@@ -891,6 +891,176 @@
       "bug": 17,
       "input": "0.5",
       "expected": "zewo pwen senk"
+    },
+    {
+      "bug": 18,
+      "input": "Avèk $3 000, w ap pi fasil jwenn yon used",
+      "expected": "avèk twa mil dola, w ap pi fasil jwenn yon youzd"
+    },
+    {
+      "bug": 18,
+      "input": "$3000",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "$3,000",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "$3 000",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "3000$",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "3000 dola",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "3000 dollars",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "$3k",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "3.5k",
+      "expected": "twa mil senk san"
+    },
+    {
+      "bug": 18,
+      "input": "$3.5k",
+      "expected": "twa mil senk san dola"
+    },
+    {
+      "bug": 18,
+      "input": "10000",
+      "expected": "di mil"
+    },
+    {
+      "bug": 18,
+      "input": "100000",
+      "expected": "san mil"
+    },
+    {
+      "bug": 18,
+      "input": "1000000",
+      "expected": "yon milyon"
+    },
+    {
+      "bug": 18,
+      "input": "1 000 000",
+      "expected": "yon milyon"
+    },
+    {
+      "bug": 18,
+      "input": "3 000",
+      "expected": "twa mil"
+    },
+    {
+      "bug": 18,
+      "input": "$3 000.00",
+      "expected": "twa mil dola"
+    },
+    {
+      "bug": 18,
+      "input": "$3,000.50",
+      "expected": "twa mil dola ak senkant kòb"
+    },
+    {
+      "bug": 18,
+      "input": "HTG 3 000",
+      "expected": "twa mil goud"
+    },
+    {
+      "bug": 18,
+      "input": "3000 goud",
+      "expected": "twa mil goud"
+    },
+    {
+      "bug": 18,
+      "input": "USD 3000",
+      "expected": "twa mil dola ameriken"
+    },
+    {
+      "bug": 18,
+      "input": "3,5",
+      "expected": "twa viguil senk"
+    },
+    {
+      "bug": 18,
+      "input": "3 000%",
+      "expected": "twa mil pousan"
+    },
+    {
+      "bug": 18,
+      "input": "$0.99",
+      "expected": "katrevendiznef kòb"
+    },
+    {
+      "bug": 19,
+      "input": "used car",
+      "expected": "youzd ka"
+    },
+    {
+      "bug": 19,
+      "input": "yon used",
+      "expected": "yon youzd"
+    },
+    {
+      "bug": 19,
+      "input": "job boss store phone",
+      "expected": "djòb bòs stò fòn"
+    },
+    {
+      "bug": 19,
+      "input": "text call ride deal closing",
+      "expected": "tèks kòl rayd dil klozing"
+    },
+    {
+      "bug": 19,
+      "input": "real estate mortgage",
+      "expected": "riyel esteyt mòguèdj"
+    },
+    {
+      "bug": 19,
+      "input": "merci beaucoup",
+      "expected": "mèsi anpil"
+    },
+    {
+      "bug": 19,
+      "input": "gracias por favor",
+      "expected": "grasyas pò favò"
+    },
+    {
+      "bug": 20,
+      "input": "**Tit** [1] https://example.com/x",
+      "expected": "tit"
+    },
+    {
+      "bug": 20,
+      "input": "Gade [lyen an](https://example.com) [2]",
+      "expected": "gade lyen an"
+    },
+    {
+      "bug": 20,
+      "input": "| non | valè |",
+      "expected": "non valè"
+    },
+    {
+      "bug": 18,
+      "input": "USD",
+      "expected": "dola ameriken"
     }
   ]
 }

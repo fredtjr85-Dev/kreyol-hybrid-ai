@@ -198,6 +198,77 @@ def _kreyol_pre_fix(text):
         if mv == 30: return f"{base} edmi{period}"
         return f"{base} {_int_to_kreyol(mv)}{period}"
     out = str(text or "")
+    # --- 1.8.0 (bug18 money/large, bug19 loanwords, bug20 markup-skip) ---
+    out = re.sub(r"[\u00A0\u202F\u2009]", " ", out)
+    out = re.sub(r"^\s*\[\^\d+\]:.*$", " ", out, flags=re.M)
+    out = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", out)
+    out = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", out)
+    out = re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", " ", out)
+    out = re.sub(r"\[\^\d+\]", " ", out)
+    out = re.sub(r"https?://\S+", " ", out, flags=re.I)
+    out = re.sub(r"\bwww\.\S+", " ", out, flags=re.I)
+    out = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", " ", out)
+    out = re.sub(r"<[^>]+>", " ", out)
+    out = re.sub(r"^\s{0,3}#{1,6}\s+", "", out, flags=re.M)
+    out = re.sub(r"^\s*>\s?", "", out, flags=re.M)
+    out = re.sub(r"^\s*[-*+\u2022]\s+", "", out, flags=re.M)
+    out = out.replace("|", " ")
+    out = re.sub(r"\*\*|__|~~|`", "", out)
+    def _money_words(raw, unit):
+        s = re.sub(r"[ ,](?=\d{3}\b)", "", str(raw))
+        cents, whole = 0, s
+        dm = re.match(r"^(\d+)[.,](\d{1,2})$", s)
+        if dm:
+            whole, cents = dm.group(1), int(dm.group(2).ljust(2, "0"))
+        v = int(whole)
+        if v == 0 and cents:
+            return f"{_apply_consonant_elision(_int_to_kreyol(cents))} kòb"
+        w = "yon" if v == 1 else _apply_consonant_elision(_int_to_kreyol(v))
+        if cents:
+            c = "yon" if cents == 1 else _apply_consonant_elision(_int_to_kreyol(cents))
+            return f"{w} {unit} ak {c} kòb"
+        return f"{w} {unit}"
+    _NUM = r"(\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
+    out = re.sub(r"\$\s*(\d+(?:[.,]\d+)?)\s*([kKmM])\b",
+                 lambda m: _money_words(str(round(float(m.group(1).replace(",", ".")) * (1000 if m.group(2) in "kK" else 1000000))), "dola"), out)
+    out = re.sub(r"\$\s*" + _NUM, lambda m: _money_words(m.group(1), "dola"), out)
+    out = re.sub(_NUM + r"\s*\$", lambda m: _money_words(m.group(1), "dola"), out)
+    out = re.sub(_NUM + r"\s+(dollars?|dola ameriken|USD|dola|goud|HTG)\b",
+                 lambda m: _money_words(m.group(1), "dola ameriken" if re.search(r"ameriken|USD", m.group(2), re.I) else "goud" if re.search(r"goud|HTG", m.group(2), re.I) else "dola"), out, flags=re.I)
+    out = re.sub(r"\bUSD\s*" + _NUM, lambda m: _money_words(m.group(1), "dola ameriken"), out, flags=re.I)
+    out = re.sub(r"\bHTG\s*" + _NUM, lambda m: _money_words(m.group(1), "goud"), out, flags=re.I)
+    out = re.sub(r"€\s*" + _NUM, lambda m: _money_words(m.group(1), "ewo"), out)
+    def _pct(m):
+        s = re.sub(r"[ ,](?=\d{3}\b)", "", m.group(1))
+        dm = re.match(r"^(\d+)[.,](\d+)$", s)
+        if dm:
+            return f"{_apply_consonant_elision(_int_to_kreyol(int(dm.group(1))))} pwen {digits(dm.group(2))} pousan"
+        return f"{_apply_consonant_elision(_int_to_kreyol(int(s)))} pousan"
+    out = re.sub(_NUM + r"\s*%", _pct, out)
+    out = re.sub(r"\b(\d+(?:[.,]\d+)?)\s*k\b",
+                 lambda m: _int_to_kreyol(round(float(m.group(1).replace(",", ".")) * 1000)), out, flags=re.I)
+    out = re.sub(r"\b(\d{1,3})((?: \d{3})+)\s*-\s*(\d{1,3})((?: \d{3})+)\b",
+                 lambda m: f"{_int_to_kreyol(int(m.group(1) + m.group(2).replace(' ', '')))} a {_int_to_kreyol(int(m.group(3) + m.group(4).replace(' ', '')))}", out)
+    out = re.sub(r"\b(\d{1,3})((?: \d{3})+)\b",
+                 lambda m: _int_to_kreyol(int(m.group(1) + m.group(2).replace(" ", ""))), out)
+    out = re.sub(r"\b(\d+),(\d{1,2})(?!\d)",
+                 lambda m: f"{_int_to_kreyol(int(m.group(1)))} vigil {digits(m.group(2))}", out)
+    _LOAN = [("used car","youzd ka"),("real estate","riyel esteyt"),("down payment","dawn peyman"),
+        ("credit score","kredi skò"),("merci beaucoup","mèsi anpil"),("por favor","pò favò"),
+        ("buenos días","bwenos diyas"),("buenos dias","bwenos diyas"),("rendez-vous","randevou"),
+        ("used","youzd"),("job","djòb"),("boss","bòs"),("store","stò"),("phone","fòn"),("text","tèks"),
+        ("call","kòl"),("ride","rayd"),("deal","dil"),("closing","klozing"),("mortgage","mògèdj"),
+        ("lease","lis"),("insurance","inchourans"),("appointment","apwentman"),("meeting","miting"),
+        ("online","onlayn"),("website","websayt"),("download","dawnlod"),("upload","aplod"),
+        ("password","paswòd"),("account","akawnt"),("business","biznis"),("cash","kach"),("check","tchèk"),
+        ("loan","lòn"),("offer","ofè"),("buyer","bayè"),("seller","selè"),("money","mani"),
+        ("thanks","tanks"),("please","pliz"),("sorry","sori"),("hello","elo"),("gracias","grasyas"),
+        ("hola","ola"),("trabajo","trabaho"),("bonjour","bonjou"),("merci","mèsi"),("voilà","vwala"),
+        ("toujours","toujou"),("déjà","deja")]
+    out = re.sub(r"\bUSD\b", "dola ameriken", out)
+    out = re.sub(r"\bHTG\b", "goud", out)
+    for _w, _s in _LOAN:
+        out = re.sub(r"(?<![A-Za-zÀ-ÿ])" + re.escape(_w) + r"(?![A-Za-zÀ-ÿ])", _s, out, flags=re.I)
     out = re.sub(r"\+509(\d{2})(\d{2})(\d{2})(\d{2})\b", r"+509 \1 \2 \3 \4", out)  # bug 9
     out = re.sub(r'\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b',
                  lambda m: protect(f"{m.group(1).lower()} {_int_to_kreyol(int(m.group(2)))} {_int_to_kreyol(int(m.group(3)))}"), out, flags=re.I)

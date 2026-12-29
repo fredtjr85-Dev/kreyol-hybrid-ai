@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.7.0";
-  const APP_VERSION_CODE = 170;
+  const APP_VERSION = "1.8.0";
+  const APP_VERSION_CODE = 180;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -822,9 +822,9 @@
 
     setSendBusy(true);
     if (typeof window.__setBazState === "function") {
-      window.__setBazState("thinking", /nouvèl|nouvel|news/i.test(cleaned) ? "Ap chèche nouvèl..."
-              : expandSearch || /rechèch pwofon/i.test(cleaned) ? "Ap chèche... Ap li sous... Ap ekri..."
-              : "Baz ap reflechi...");
+      window.__setBazState("thinking", /nouvèl|nouvel|news/i.test(cleaned) ? "M ap chèche nouvèl pou ou..."
+              : expandSearch || /rechèch pwofon/i.test(cleaned) ? "M ap chèche... M ap li sous yo... M ap ekri..."
+              : "M ap reflechi...");
     }
 
     const history = state.messages
@@ -969,7 +969,7 @@
 
     state.busy = true;
     sendBtn.disabled = true;
-    sendBtn.textContent = "Ap transkri...";
+    sendBtn.textContent = "M ap transkri...";
     try {
       const form = new FormData();
       form.append("file", fileOrBlob, filename || "recording.wav");
@@ -1114,6 +1114,12 @@
       [/\bdeux ans\b/gi,"de zan"],[/\bet quart\b/gi,"eka"],[/\bet demie\b/gi,"edmi"],
       [/\bsa\s*k\s*pas[eé]\b/gi,"sak pase"],[/\bpas\s*ke\b/gi,"paske"],[/\bkon\s*sa\b/gi,"konsa"],[/\ban\s*pil\b/gi,"anpil"],[/\bti\s*moun\b/gi,"timoun"],[/\bgran\s*moun\b/gi,"granmoun"],[/\bme\s*zan\s*mi\b/gi,"mezami"],[/\bmon\s*ch[eè]\b/gi,"monchè"],[/\bma\s*ch[eè]\b/gi,"machè"],[/\ben\s*ben\b/gi,"enben"],[/\ba\s*yi\s*bo\s*bo\b/gi,"ayibobo"],[/\bprobl[eè]m\b/gi,"pwoblèm"],[/\bjam[eè]\b/gi,"jamè"],[/\bkom[ae]n\s+(ou|w)\s+y[eé]\b/gi,"kòman $1 ye"]];
     for (const [re, rep] of rules) out = out.replace(re, rep);
+    // 1.8.0 STT reverse: heard loanword -> original, spoken money -> $3 000
+    out = out.replace(/\byouzd\s+ka\b/gi, "used car").replace(/\byouzd\b/gi, "used")
+      .replace(/\bdjòb\b/gi, "job").replace(/\briyel esteyt\b/gi, "real estate");
+    const _ONES_ITN = {yon:1,de:2,twa:3,kat:4,senk:5,sis:6,"sèt":7,uit:8,"nèf":9,dis:10,ven:20,trant:30,karant:40,senkant:50,swasant:60,katreven:80,san:100};
+    out = out.replace(/\b(yon|de|twa|kat|senk|sis|sèt|uit|nèf|dis|ven|trant|karant|senkant|swasant|katreven|san)\s+(mil|milyon)\s+dola\b/gi,
+      (_, w, s) => "$" + String(_ONES_ITN[w.toLowerCase()] * (s.toLowerCase() === "mil" ? 1e3 : 1e6)).replace(/\B(?=(\d{3})+(?!\d))/g, " "));
     out = out.replace(/\s+/g, " ").trim();
     if (out !== String(raw || "").trim()) console.log(`BAZ_STT raw->corrected: ${JSON.stringify(raw)} -> ${JSON.stringify(out)}`);
     return out;
@@ -1123,12 +1129,19 @@
   // submits immediately via submitText (no WAV upload, no serial Whisper+
   // refine+LLM). Server path remains fallback (upload / native error).
   // Stage timings: window.__bazSttTimings + BAZ_STT_TIMING log + diag.
-  const _stt = { active: false, t0: 0, firstPartialMs: 0, partial: "", watchdog: null, gen: 0 };
+  const _stt = { active: false, t0: 0, firstPartialMs: 0, partial: "", watchdog: null, gen: 0, silenceTimer: null, rmsPeak: -99, engine: "native-ht", lastError: 0 };
+  let _forceRecordOnce = false; // 1.8.0: native empty/error -> recording fallback
+  window.__bazMicDiag = { engine: "?", lang: "ht-HT", rmsPeak: null, threshold: null, sampleRate: null, error: 0, route: "" };
+  function _silenceMs(text) { let base = 1200; try { base = Math.min(2500, Math.max(800, Number(localStorage.getItem("baz_silence_ms")) || 1200)); } catch (_) {}
+    return /\b(e|ak|pou|nan|ki|se|ap|te|pral|men|oswa|paske)\s*$/i.test(String(text || "")) ? Math.round(base * 1.5) : base; }
   window.__bazSttTimings = [];
   function _sttBridge() { const b = window.NativeBridge || window.AndroidTTS;
     return (b && b.startNativeStt && b.isNativeSttAvailable && b.isNativeSttAvailable()) ? b : null; }
   function _sttFinish(text, conf, err) {
-    if (!_stt.active) return; _stt.active = false; clearTimeout(_stt.watchdog);
+    if (!_stt.active) return; _stt.active = false; clearTimeout(_stt.watchdog); clearTimeout(_stt.silenceTimer);
+    _stt.lastError = err || 0;
+    window.__bazMicDiag = { engine: _stt.engine, lang: "ht-HT", rmsPeak: _stt.rmsPeak, error: err || 0,
+      threshold: window.__bazMicDiag.threshold, sampleRate: window.__bazMicDiag.sampleRate, route: window.__bazMicDiag.route };
     state.recording = false; micBtn.classList.remove("recording"); _stopMicMeter();
     const finalMs = Math.round(performance.now() - _stt.t0);
     const cleaned = window.__correctKreyolTranscript ? window.__correctKreyolTranscript(text || "") : String(text||"").trim();
@@ -1138,7 +1151,15 @@
     try { localStorage.setItem("baz_stt_timings", JSON.stringify(window.__bazSttTimings)); } catch (_) {}
     console.log(`BAZ_STT_TIMING ${JSON.stringify(rec)}`);
     if (promptInput) promptInput.value = "";
-    if (!cleaned) { if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
+    if (!cleaned) {
+      // 1.8.0 regression fix: native recognizer heard nothing/errored ->
+      // fall back ONCE to the recording+server path (1.6.8 behavior)
+      // instead of dead-ending. Permission errors (9) do not fallback.
+      if (err !== 9 && !_forceRecordOnce) { _forceRecordOnce = true;
+        if (window.__setBazState) window.__setBazState("listening", "M ap koute w... pale ankò.");
+        setTimeout(() => toggleMic(), 250); return; }
+      _forceRecordOnce = false;
+      if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
       setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
     // 1.7.0: low-confidence draft -> clarification, never confident wrong answer.
@@ -1147,24 +1168,46 @@
       if (window.__setBazState) window.__setBazState("idle", "M pat byen tande, ou te vle di: " + cleaned + " ? Korije l epi voye, oswa repete.");
       return;
     }
-    if (window.__setBazState) window.__setBazState("thinking", "Ap reflechi...");
+    _forceRecordOnce = false;
+    let review = false; try { review = localStorage.getItem("baz_voice_review") === "1"; } catch (_) {}
+    if (review && promptInput) { promptInput.value = cleaned; autoResizeInput(); promptInput.focus();
+      if (window.__setBazState) window.__setBazState("idle", "Verifye tèks la, epi voye."); return; }
+    if (window.__setBazState) window.__setBazState("thinking", "M ap reflechi...");
     submitText(cleaned);
   }
   window.__bazSttEvent = function (ev) {
     if (!_stt.active || !ev) return;
+    if (ev.type === "rms") { // 1.8.0 mic level: B bars + diag peak
+      const rms = Number(ev.confidence); if (rms > _stt.rmsPeak) _stt.rmsPeak = rms;
+      const logo = $("baz-header-logo");
+      if (logo) { const lvl = Math.max(0, Math.min(1, (rms + 2) / 12));
+        logo.querySelectorAll(".baz-bar").forEach((bar, i) => {
+          bar.style.transform = `scaleY(${(0.48 + lvl * (0.6 + 0.4 * Math.sin(i))).toFixed(2)})`; }); }
+      return;
+    }
+    if (typeof ev.rmsPeak === "number" && ev.rmsPeak > _stt.rmsPeak) _stt.rmsPeak = ev.rmsPeak;
     if (ev.type === "partial" && ev.text) {
       if (!_stt.firstPartialMs) _stt.firstPartialMs = Math.round(performance.now() - _stt.t0);
       _stt.partial = ev.text;
       if (promptInput) { promptInput.value = ev.text; autoResizeInput(); }
-      if (window.__setBazState) window.__setBazState("listening", "Ap koute... " + ev.text.slice(-60));
+      if (window.__setBazState) window.__setBazState("listening", "M ap koute w... " + ev.text.slice(-60));
+      // 1.8.0 flow: silence ~1.2s (1.8s if sentence looks incomplete)
+      // after last partial -> finalize now, processing starts at silence.
+      clearTimeout(_stt.silenceTimer);
+      _stt.silenceTimer = setTimeout(() => { if (!_stt.active) return;
+        if (window.__setBazState) window.__setBazState("thinking", "M ap transkri sa w di a...");
+        const b = _sttBridge(); try { b && b.stopNativeStt(); } catch (_) {}
+        setTimeout(() => _sttFinish(_stt.partial, -1, 0), 900); }, _silenceMs(ev.text));
     } else if (ev.type === "final") _sttFinish(ev.text || _stt.partial, ev.confidence, ev.error);
     else if (ev.type === "error") _sttFinish(_stt.partial, -1, ev.error);
-    else if (ev.type === "end" && _stt.partial) { /* final follows; watchdog covers */ }
+    else if (ev.type === "end" && _stt.partial) {
+      if (window.__setBazState) window.__setBazState("thinking", "M ap transkri sa w di a..."); }
   };
   function _startNativeStt() {
     const b = _sttBridge(); if (!b) return false;
     voiceController.stopAll(); _unlockMobileAudio();
     _stt.active = true; _stt.t0 = performance.now(); _stt.firstPartialMs = 0; _stt.partial = ""; _stt.gen++;
+    _stt.rmsPeak = -99; _stt.engine = "native-ht";
     state.recording = true; micBtn.classList.add("recording");
     MicOwner.transition(window.__bazHandsFree ? "HANDSFREE_LISTENING" : "LISTENING", "native-stt");
     if (window.__setBazState) window.__setBazState("listening", "Pale ak Baz ou, m'ap tandew!");
@@ -1212,7 +1255,7 @@
           const ratio = r / 16000, n = Math.floor(merged.length / ratio), out = new Float32Array(n);
           for (let i = 0; i < n; i++) out[i] = merged[Math.floor(i * ratio)]; return { d: out, r: 16000 }; })();
         const wav = SDK.encodeWavBlob(_ds.d, _ds.r);
-        if (window.__setBazState) window.__setBazState("thinking", "Baz ap reflechi...");
+        if (window.__setBazState) window.__setBazState("thinking", "M ap reflechi...");
         await submitAudioFile(wav, "mic.wav");
       } else {
         if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
@@ -1222,7 +1265,8 @@
       return;
     }
 
-    if (_startNativeStt()) return; // on-device-first; recording path = fallback
+    if (!_forceRecordOnce && _startNativeStt()) return; // on-device-first; recording = fallback
+    _forceRecordOnce = false;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       alert("Mikwofòn pa disponib nan navigatè sa a. Ou ka chaje yon fichye .wav pito.");
       return;
@@ -1232,7 +1276,7 @@
     try {
       state.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
+          echoCancellation: false, // 1.8.0: EC suppressed quiet/distant voice; TTS already stopped
           noiseSuppression: true,
           autoGainControl: true,
           channelCount: 1,
@@ -1250,6 +1294,10 @@
       state.pcmChunks = [];
       _vadHeardSpeech = false;
       _vadLastSound = Date.now();
+      let _noiseFloor = 0.004, _peakRms = 0;
+      try { const tr = state.stream.getAudioTracks()[0];
+        window.__bazMicDiag.route = (tr && tr.label) || "";
+        window.__bazMicDiag.sampleRate = state.sampleRate; } catch (_) {}
       state.processor.onaudioprocess = (e) => {
         if (!state.recording) return;
         const samples = e.inputBuffer.getChannelData(0);
@@ -1257,15 +1305,25 @@
         let sum = 0;
         for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
         const rms = Math.sqrt(sum / samples.length);
-        if (rms > 0.02) {
+        if (rms > _peakRms) _peakRms = rms;
+        // 1.8.0 adaptive VAD: was fixed rms>0.02 (shout needed at distance)
+        const thresh = Math.max(0.006, _noiseFloor * 2.5);
+        window.__bazMicDiag.threshold = Number(thresh.toFixed(4));
+        window.__bazMicDiag.rmsPeak = Number(_peakRms.toFixed(4));
+        window.__bazMicDiag.engine = "record-server";
+        if (rms > thresh) {
           _vadHeardSpeech = true;
           _vadLastSound = Date.now();
-        } else if (_vadHeardSpeech && Date.now() - _vadLastSound >= 800) {
-          toggleMic(); // 1.5-2.0s end-of-speech: auto process, release mic
-        } else if (!_vadHeardSpeech && Date.now() - _vadLastSound >= 5500) {
+        } else {
+          if (!_vadHeardSpeech) _noiseFloor = _noiseFloor * 0.95 + rms * 0.05;
+          if (_vadHeardSpeech && Date.now() - _vadLastSound >= _silenceMs(promptInput && promptInput.value)) {
+          if (window.__setBazState) window.__setBazState("thinking", "M ap transkri sa w di a...");
+          toggleMic(); // silence ~1.2s: auto process, release mic
+          } else if (!_vadHeardSpeech && Date.now() - _vadLastSound >= 5500) {
           // 5-6s no-answer: close mic, idle, do not submit silence
           window.__bazNoAnswerClose = true;
           toggleMic();
+          }
         }
       };
       source.connect(state.processor);
@@ -1362,7 +1420,7 @@
     scrollChatIfNearBottom(true);
     setSendBusy(true);
     if (typeof window.__setBazState === "function") {
-      window.__setBazState("thinking", file ? "Baz ap analize fichye a..." : "Baz ap analize lyen an...");
+      window.__setBazState("thinking", file ? "M ap analize fichye a pou ou..." : "M ap analize lyen an pou ou...");
     }
     try {
       const liveLoc = await getLiveLocationContext();
@@ -1521,7 +1579,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.7.0";
+  const CURRENT_APP_VERSION = "1.8.0";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1717,7 +1775,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.7.0`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.8.0`;
             done(false);
           }
         };
@@ -1894,7 +1952,7 @@
       personality,
       onStart: (name) => {
         if (isStale()) { voiceController.stopAll(); return; }
-        if (voiceStatus) voiceStatus.textContent = `Ap li (${name})`;
+        if (voiceStatus) voiceStatus.textContent = `M ap li l pou ou (${name})`;
         voiceController.markSpeakingUi(true);
         if (window.__setBazState) window.__setBazState("speaking", "");
         callbacks.onStart && callbacks.onStart(name);
@@ -2123,9 +2181,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.7.0.
+          // Gate diag: "native loaded=true" (not wasm), app=1.8.0.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.7.0`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.8.0`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2134,7 +2192,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.7.0`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.8.0`;
         }
       }
       if (!st.supported) {
@@ -2860,7 +2918,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     const driveBtn = $("exp-drive-btn");
     if (driveBtn) {
       driveBtn.addEventListener("click", async () => {
-        _setExportMsg("Ap prepare Google Drive...");
+        _setExportMsg("M ap prepare Google Drive...");
         try {
           const res = await EC.saveToGoogleDrive("BAZ Konvèsasyon", _getExportSource());
           if (res.url) {
@@ -3806,7 +3864,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     window.__setBazState = function (mode, msg) {
       if (origSetState) origSetState(mode, msg);
       const label = document.getElementById("baz-listen-label");
-      const labels = { listening: "Pale ak Baz ou, m'ap tandew!", thinking: "Ap reflechi...", speaking: "BAZ ap pale...", wake: "Pale ak Baz ou, m'ap tandew!" };
+      const labels = { listening: "Pale ak Baz ou, m'ap tandew!", thinking: "M ap reflechi...", speaking: "BAZ ap pale...", wake: "Pale ak Baz ou, m'ap tandew!" };
       if (labels[mode]) { if (label) label.textContent = labels[mode]; bar.classList.add("on"); }
       else if (!keepListening) bar.classList.remove("on");
       if (mode === "idle" && window.__bazMicOwner && !state.recording)
@@ -4179,7 +4237,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     if(disc.loading||(disc.loaded&&!force))return;
     disc.loading=true;
     const box=document.getElementById("baz-discovery-cards");
-    if(box&&!disc.cards.length)box.innerHTML="<small>Ap chèche nouvèl, tandans ak Pou ou...</small>";
+    if(box&&!disc.cards.length)box.innerHTML="<small>M ap chèche nouvèl, tandans ak Pou ou...</small>";
     const topics=discTopics();
     let location=""; try{location=(Intl.DateTimeFormat().resolvedOptions().timeZone||"")
       .split("/").pop().replace(/_/g," ");}catch(_){}
@@ -4336,7 +4394,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.7.0";
+  var VERSION = "1.8.0";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -4599,7 +4657,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     settingsRendered = true;
     var s = document.createElement("div");
     s.id = "baz168-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.7.0)</h3>" +
+    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.8.0)</h3>" +
       "<label><input type='checkbox' id='baz168-saver'> Ekonomi done (data-saver) — " +
       "mwens blur, Bagay Nouvo soti nan kach, tèks anvan</label>" +
       "<small>Otomatik sou 2G / save-data si w pa chwazi. Kounye a: " +
@@ -4707,7 +4765,7 @@ console.log(data.backend, data.response, data.audio_url);`;
          (typeof last.confidence === "number" && last.confidence >= 0 ? Math.round(last.confidence * 100) + "%" : "?") +
          " · " + last.engine + " (sib: premye <500ms, final <1500ms)")
       : "Pokò gen mezi pale. Pale ak BAZ, mezi yo ap parèt isit la.";
-    s.innerHTML = "<h3>Vwa &amp; Pale (1.7.0)</h3>" +
+    s.innerHTML = "<h3>Vwa &amp; Pale (1.8.0)</h3>" +
       "<p><small>" + timingTxt + "</small></p>" +
       "<h4>Leksik pwononsyasyon pa w</h4>" +
       "<p><small>Non kote/moun BAZ pwononse mal: ekri mo a, jan w vle l sonnen. " +
@@ -4768,4 +4826,406 @@ console.log(data.backend, data.response, data.audio_url);`;
     RULES.forEach(function (r) { out = out.replace(r[0], r[1]); });
     return out;
   };
+})();
+
+/* ===== BAZ 1.8.0: long-article reader, sources/media, mic diag =====
+   Safe-win upgrades only (ranked list + rejects in docs handoff):
+   continuous read with progress/pause/resume/speed/highlight, sources
+   collapsed with tappable superscript numbers, media inline tap-to-play
+   (never autoplay), follow-up chips, tap-a-number to hear it. */
+(function () {
+  "use strict";
+  if (window.__baz180) return;
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  var style = document.createElement("style");
+  style.textContent =
+    ".baz180-reader{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}" +
+    ".baz180-reader button{border-radius:999px;padding:6px 12px}" +
+    ".baz180-progress{flex:1;min-width:80px;height:6px;border-radius:3px;background:rgba(127,127,127,.3);overflow:hidden}" +
+    ".baz180-progress i{display:block;height:100%;width:0;background:currentColor;opacity:.7}" +
+    ".baz180-hl{outline:2px solid rgba(255,190,0,.85);outline-offset:2px;border-radius:6px}" +
+    ".baz180-src{margin:6px 0}.baz180-src summary{cursor:pointer;font-size:.85em;opacity:.85}" +
+    ".baz180-media{margin:8px 0}.baz180-media img{max-width:100%;border-radius:10px}" +
+    ".baz180-media iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}" +
+    ".baz180-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}" +
+    "sup.baz180-cite{cursor:pointer;color:#e8a200;font-weight:700;padding:0 2px}";
+  document.head.appendChild(style);
+
+  function chunksOf(text) {
+    var clean = String(text || "").replace(/\[\d+(?:\s*,\s*\d+)*\]/g, " ")
+      .replace(/https?:\/\/\S+/g, " ").replace(/[#>*`|]/g, " ");
+    var sents = clean.split(/(?<=[.!?])\s+|(?<=[;:])\s+(?=[A-ZÀ-Ÿ])/).filter(function (s) { return s.trim().length > 1; });
+    var out = [], buf = "";
+    sents.forEach(function (s) {
+      if ((buf + " " + s).length > 300 && buf) { out.push(buf.trim()); buf = s; }
+      else buf = buf ? buf + " " + s : s;
+    });
+    if (buf.trim()) out.push(buf.trim());
+    return out;
+  }
+
+  function decorate(msgEl) {
+    if (!msgEl || msgEl.dataset.baz180) return;
+    msgEl.dataset.baz180 = "1";
+    var bubble = msgEl.querySelector(".msg-bubble");
+    if (!bubble) return;
+    // Sources: collapse cards into <details>, superscript [n] tappable
+    var cards = msgEl.querySelector(".baz-source-cards");
+    var links = cards ? Array.from(cards.querySelectorAll("a.baz-source-card")) : [];
+    if (cards && links.length) {
+      var det = document.createElement("details"); det.className = "baz180-src";
+      var sum = document.createElement("summary");
+      sum.textContent = "Sous (" + links.length + ") — peze pou wè";
+      det.appendChild(sum); cards.parentNode.insertBefore(det, cards); det.appendChild(cards);
+      bubble.innerHTML = bubble.innerHTML.replace(/\[(\d+)\]/g, function (m, n) {
+        return links[Number(n) - 1] ? '<sup class="baz180-cite" data-n="' + n + '">[' + n + "]</sup>" : m;
+      });
+      bubble.querySelectorAll("sup.baz180-cite").forEach(function (sup) {
+        sup.addEventListener("click", function () {
+          var a = links[Number(sup.dataset.n) - 1];
+          det.open = true; if (a) a.scrollIntoView({ block: "nearest" });
+        });
+      });
+      // Media inline: YouTube thumbnail -> embed on tap; audio/image sources
+      links.forEach(function (a) {
+        var href = a.href || "";
+        var yt = href.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([\w-]{6,})/);
+        var media = document.createElement("div"); media.className = "baz180-media";
+        if (yt) {
+          var btn = document.createElement("button"); btn.type = "button";
+          btn.innerHTML = "▶ Videyo: " + esc((a.textContent || "YouTube").trim().slice(0, 70));
+          btn.addEventListener("click", function () {
+            media.innerHTML = '<iframe loading="lazy" allowfullscreen title="Videyo" src="https://www.youtube-nocookie.com/embed/' +
+              esc(yt[1]) + '?autoplay=1"></iframe>';
+          });
+          media.appendChild(btn);
+        } else if (/\.(mp3|wav|m4a|ogg)(\?|$)/i.test(href)) {
+          media.innerHTML = '<audio controls preload="none" src="' + esc(href) + '"></audio>';
+        } else return;
+        msgEl.appendChild(media);
+      });
+    }
+    var text = bubble.textContent || "";
+    if (text.length < 500) return; // long article only
+    var bar = document.createElement("div"); bar.className = "baz180-reader";
+    bar.innerHTML = '<button type="button" data-a="play">▶ Li atik la</button>' +
+      '<button type="button" data-a="pause" hidden>⏸ Poz</button>' +
+      '<button type="button" data-a="stop" hidden>⏹ Kanpe</button>' +
+      '<button type="button" data-a="speed">Vitès 1×</button>' +
+      '<span class="baz180-progress"><i></i></span><small data-a="pos"></small>';
+    bubble.parentNode.insertBefore(bar, bubble.nextSibling);
+    var chunks = chunksOf(text), idx = 0, playing = false, speeds = [1, 1.25, 1.5, 0.85], si = 0;
+    var blocks = Array.from(bubble.querySelectorAll("p,li,h1,h2,h3,h4,blockquote"));
+    if (!blocks.length) blocks = [bubble];
+    var playBtn = bar.querySelector('[data-a="play"]'), pauseBtn = bar.querySelector('[data-a="pause"]'),
+        stopBtn = bar.querySelector('[data-a="stop"]'), speedBtn = bar.querySelector('[data-a="speed"]'),
+        fill = bar.querySelector(".baz180-progress i"), pos = bar.querySelector('[data-a="pos"]');
+    function paint() {
+      fill.style.width = chunks.length ? Math.round(idx / chunks.length * 100) + "%" : "0";
+      pos.textContent = chunks.length ? (Math.min(idx + 1, chunks.length) + "/" + chunks.length) : "";
+      blocks.forEach(function (b) { b.classList.remove("baz180-hl"); });
+      if (playing && blocks.length) {
+        var b = blocks[Math.min(blocks.length - 1, Math.floor(idx * blocks.length / Math.max(1, chunks.length)))];
+        b.classList.add("baz180-hl");
+        try { b.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+      }
+    }
+    function speakNext() {
+      if (!playing) return;
+      if (idx >= chunks.length) { stop(true); return; }
+      paint();
+      if (window.__bazSpeakBazText) window.__bazSpeakBazText(chunks[idx], {
+        onEnd: function () { if (playing) { idx++; speakNext(); } },
+        onError: function () { stop(false); }
+      });
+    }
+    function stop(done) {
+      playing = false;
+      if (window.bazVoiceController) window.bazVoiceController.stopAll();
+      playBtn.hidden = false; pauseBtn.hidden = true; stopBtn.hidden = true;
+      playBtn.textContent = done || idx >= chunks.length ? "▶ Li atik la" : "▶ Kontinye li";
+      if (done) idx = 0;
+      paint();
+    }
+    playBtn.addEventListener("click", function () {
+      playing = true; playBtn.hidden = true; pauseBtn.hidden = false; stopBtn.hidden = false;
+      speakNext(); // continuous until done / stop / barge-in (mic stops TTS)
+    });
+    pauseBtn.addEventListener("click", function () { stop(false); });
+    stopBtn.addEventListener("click", function () { idx = 0; stop(true); });
+    speedBtn.addEventListener("click", function () {
+      si = (si + 1) % speeds.length;
+      speedBtn.textContent = "Vitès " + speeds[si] + "×";
+      var rateEl = document.getElementById("speech-rate");
+      if (rateEl) { rateEl.value = speeds[si]; rateEl.dispatchEvent(new Event("input")); }
+    });
+    // Follow-up chips + tap-a-number
+    var chips = document.createElement("div"); chips.className = "baz180-chips";
+    ["Eksplike pi senp", "Bay yon egzanp", "Kontinye"].forEach(function (label) {
+      var c = document.createElement("button"); c.type = "button"; c.textContent = label;
+      c.addEventListener("click", function () { if (window.submitText) window.submitText(label); });
+      chips.appendChild(c);
+    });
+    bar.parentNode.insertBefore(chips, bar.nextSibling);
+    bubble.addEventListener("click", function (e) {
+      var sel = String(window.getSelection && window.getSelection() || "").trim();
+      if (/^\$?[\d][\d ,.]*$/.test(sel) && window.__bazSpeakBazText) window.__bazSpeakBazText(sel);
+    });
+    paint();
+  }
+
+  function scan() {
+    document.querySelectorAll(".msg-assistant").forEach(decorate);
+  }
+  var stream = document.getElementById("chat-stream");
+  if (stream && window.MutationObserver) {
+    var timer = null;
+    new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(scan, 350); })
+      .observe(stream, { childList: true });
+  }
+  scan();
+
+  /* Paramèt 1.8.0: mic diag, silence, review mode, Teste vwa */
+  var rendered = false;
+  function renderSettings() {
+    if (rendered) return;
+    var host = document.getElementById("view-studio"); if (!host) return;
+    rendered = true;
+    var d = window.__bazMicDiag || {};
+    var nativeDiag = "";
+    try { if (window.NativeBridge && window.NativeBridge.getSttDiag) nativeDiag = window.NativeBridge.getSttDiag(); } catch (_) {}
+    var silence = 1200, review = false;
+    try { silence = Number(localStorage.getItem("baz_silence_ms")) || 1200;
+          review = localStorage.getItem("baz_voice_review") === "1"; } catch (_) {}
+    var s = document.createElement("div");
+    s.id = "baz180-settings"; s.className = "group settings-card";
+    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.8.0)</h3>" +
+      "<p><small>Dyagnostik mikwo: motè=" + esc(d.engine || "?") + " lang=" + esc(d.lang || "ht-HT") +
+      " nivo max=" + esc(d.rmsPeak == null ? "?" : d.rmsPeak) + " papòt=" + esc(d.threshold == null ? "?" : d.threshold) +
+      " echantiyon=" + esc(d.sampleRate || "?") + " erè=" + esc(d.error || 0) +
+      (d.route ? " wout=" + esc(String(d.route).slice(0, 40)) : "") +
+      (nativeDiag ? "<br>Natif: " + esc(nativeDiag) : "") + "</small></p>" +
+      "<label>Silans anvan BAZ reponn <select id='baz180-silence'>" +
+      [800, 1200, 1800, 2500].map(function (v) {
+        return "<option value='" + v + "'" + (v === silence ? " selected" : "") + ">" + (v / 1000) + "s</option>";
+      }).join("") + "</select></label><br>" +
+      "<label><input type='checkbox' id='baz180-review'" + (review ? " checked" : "") +
+      "> Verifye tèks vwa a anvan voye (review mode)</label>" +
+      "<h4>Teste vwa Nimewo + Lajan</h4>" +
+      "<p><small>20-29 vent-, epi $3 000 / $3k / used car. Fred: apwouve zòrèy ou.</small></p>" +
+      "<button type='button' id='baz180-test'>Koute tès la</button>";
+    host.appendChild(s);
+    document.getElementById("baz180-silence").addEventListener("change", function (e) {
+      try { localStorage.setItem("baz_silence_ms", e.target.value); } catch (_) {}
+    });
+    document.getElementById("baz180-review").addEventListener("change", function (e) {
+      try { localStorage.setItem("baz_voice_review", e.target.checked ? "1" : "0"); } catch (_) {}
+    });
+    document.getElementById("baz180-test").addEventListener("click", function () {
+      if (window.__bazSpeakBazText) window.__bazSpeakBazText(
+        "Ven, venteyen, ventde, venttwa, ventkat, ventsenk, ventsis, ventset, ventuit, ventnef. " +
+        "Avèk $3 000, w ap pi fasil jwenn yon used car. $3k se twa mil dola. " +
+        "Job la, boss la, store a, phone nan. Merci beaucoup, gracias por favor.");
+    });
+  }
+  var btn = document.getElementById("settings-btn");
+  if (btn) btn.addEventListener("click", function () { setTimeout(renderSettings, 90); });
+  window.__baz180 = { renderSettings: renderSettings, chunksOf: chunksOf };
+})();
+
+/* ===== BAZ 1.8.0b (MD __5__): declutter menu, + menu, favorites/
+   collections/notebook, prosody moods. Local-only, private default. ===== */
+(function () {
+  "use strict";
+  if (window.__baz180b) return;
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+  var style = document.createElement("style");
+  style.textContent =
+    ".baz180-sheet{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;padding:8px;border-radius:12px;background:rgba(127,127,127,.14)}" +
+    ".baz180-sheet[hidden]{display:none}.baz180-iconrow{display:flex;gap:4px;align-items:center}" +
+    ".baz180-iconrow button{border-radius:999px;padding:6px 10px}" +
+    ".baz180-chips{overflow-x:auto;flex-wrap:nowrap!important;scrollbar-width:none}" +
+    ".baz180-chips button{flex:0 0 auto}" +
+    "#mic-btn{display:inline-flex!important;visibility:visible!important}" +
+    ".baz180-plusmenu{position:absolute;bottom:64px;left:8px;z-index:60;display:flex;flex-direction:column;gap:4px;padding:8px;border-radius:14px;background:var(--panel,#222);box-shadow:0 8px 30px rgba(0,0,0,.35)}" +
+    ".baz180-plusmenu[hidden]{display:none}.baz180-plusmenu button{text-align:left;border-radius:10px;padding:9px 12px}" +
+    ".baz180-fav-item{display:block;width:100%;text-align:left;margin:4px 0;border-radius:10px;padding:8px}";
+  document.head.appendChild(style);
+
+  /* Favorites / collections / notebook (localStorage, offline, private) */
+  var FAV_KEY = "baz_favorites_v1", COL_KEY = "baz_collections_v1";
+  function favorites() { return load(FAV_KEY, []); }
+  function collections() { return load(COL_KEY, []); }
+  function addFavorite(title, text, collection) {
+    var favs = favorites();
+    favs.unshift({ id: Date.now(), title: String(title || "San tit").slice(0, 90),
+      text: String(text || "").slice(0, 20000), collection: collection || "Favori", at: new Date().toISOString() });
+    save(FAV_KEY, favs.slice(0, 200));
+    var cols = collections();
+    if (collection && cols.indexOf(collection) < 0) { cols.push(collection); save(COL_KEY, cols); }
+    renderPanel();
+  }
+  function renderPanel() {
+    var host = document.getElementById("history-list");
+    if (!host) return;
+    var panel = document.getElementById("baz180-panel");
+    if (!panel) {
+      panel = document.createElement("div"); panel.id = "baz180-panel";
+      host.parentNode.insertBefore(panel, host.nextSibling);
+    }
+    var favs = favorites(), cols = collections();
+    var html = "<h4>⭐ Favori / Koleksyon / Nòt</h4>" +
+      "<button type='button' id='baz180-newcol'>+ Nouvo koleksyon</button> " +
+      "<input id='baz180-favsearch' type='search' placeholder='Chèche favori...' aria-label='Chèche favori'>";
+    if (cols.length) html += "<p><small>Koleksyon: " + cols.map(esc).join(" · ") + "</small></p>";
+    if (!favs.length) html += "<p><small>Pokò gen favori. Peze ⭐ sou yon repons pou sove l isit la, offline, prive.</small></p>";
+    favs.slice(0, 30).forEach(function (f) {
+      html += "<button type='button' class='baz180-fav-item' data-id='" + f.id + "'>⭐ " +
+        esc(f.title) + " <small>(" + esc(f.collection) + ")</small></button>";
+    });
+    panel.innerHTML = html;
+    var nc = document.getElementById("baz180-newcol");
+    if (nc) nc.addEventListener("click", function () {
+      var name = window.prompt("Non koleksyon an:"); if (!name) return;
+      var c = collections(); if (c.indexOf(name) < 0) { c.push(name); save(COL_KEY, c); }
+      renderPanel();
+    });
+    panel.querySelectorAll(".baz180-fav-item").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var f = favorites().find(function (x) { return String(x.id) === btn.dataset.id; });
+        if (f && window.submitText) window.submitText("Kontinye rechèch sa a: " + f.title + "\n\n" + f.text.slice(0, 3000));
+      });
+    });
+    var search = document.getElementById("baz180-favsearch");
+    if (search) search.addEventListener("input", function () {
+      var q = search.value.toLowerCase();
+      panel.querySelectorAll(".baz180-fav-item").forEach(function (btn) {
+        btn.style.display = btn.textContent.toLowerCase().indexOf(q) >= 0 ? "" : "none";
+      });
+    });
+  }
+
+  /* Declutter: action pills -> speaker/copy/share/⭐/... sheet */
+  function declutter(msgEl) {
+    if (!msgEl || msgEl.dataset.baz180b) return;
+    var actions = msgEl.querySelector(".msg-actions");
+    if (!actions) return;
+    msgEl.dataset.baz180b = "1";
+    var chips = Array.from(actions.querySelectorAll(".action-chip"));
+    if (chips.length < 3) return;
+    var sheet = document.createElement("div"); sheet.className = "baz180-sheet"; sheet.hidden = true;
+    var group = document.createElement("small");
+    group.textContent = "Ekspòte / Sove / Elaji / Tradwi / Rezime / Li awotvwa:";
+    sheet.appendChild(group);
+    chips.forEach(function (c) { sheet.appendChild(c); });
+    var bubble = msgEl.querySelector(".msg-bubble");
+    var text = bubble ? bubble.textContent : "";
+    [["🌐 Tradwi", "Tradwi repons sa a: "], ["📝 Rezime", "Rezime repons sa a: "],
+     ["🔊 Li awotvwa", null]].forEach(function (pair) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = pair[0];
+      b.addEventListener("click", function () {
+        if (pair[1] && window.submitText) window.submitText(pair[1] + text.slice(0, 3000));
+        else if (window.__bazSpeakBazText) window.__bazSpeakBazText(text);
+      });
+      sheet.appendChild(b);
+    });
+    var star = document.createElement("button"); star.type = "button";
+    star.textContent = "⭐"; star.title = "Sove nan Favori/Koleksyon"; star.setAttribute("aria-label", "Favori");
+    star.addEventListener("click", function () {
+      var col = window.prompt("Koleksyon (kite vid pou Favori):", "Favori");
+      if (col === null) return;
+      addFavorite(text.slice(0, 70), text, col || "Favori");
+      star.textContent = "★";
+    });
+    var dots = document.createElement("button"); dots.type = "button";
+    dots.textContent = "···"; dots.title = "Plis aksyon"; dots.setAttribute("aria-label", "Plis aksyon");
+    dots.addEventListener("click", function () { sheet.hidden = !sheet.hidden; });
+    actions.classList.add("baz180-iconrow");
+    actions.appendChild(star); actions.appendChild(dots);
+    actions.parentNode.insertBefore(sheet, actions.nextSibling);
+  }
+  function scan() { document.querySelectorAll(".msg-assistant").forEach(declutter); renderPanel(); }
+  var stream = document.getElementById("chat-stream");
+  if (stream && window.MutationObserver) {
+    var timer = null;
+    new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(scan, 400); })
+      .observe(stream, { childList: true });
+  }
+  scan();
+
+  /* + menu: foto/fichye/lyen/vwa note + Rechèch toggle compact */
+  var attachBtn = document.getElementById("attach-btn");
+  var fileInput = document.getElementById("file-upload-input");
+  if (attachBtn && fileInput) {
+    var menu = document.createElement("div"); menu.className = "baz180-plusmenu"; menu.hidden = true;
+    menu.innerHTML =
+      "<button type='button' data-a='photo'>📷 Foto / imaj</button>" +
+      "<button type='button' data-a='doc'>📄 Dokiman (PDF/Word/MD/txt/xlsx)</button>" +
+      "<button type='button' data-a='audio'>🎧 Odyo / vwa note</button>" +
+      "<button type='button' data-a='link'>🔗 Kole yon lyen</button>" +
+      "<button type='button' data-a='research'>📚 Rechèch pwofon ON/OFF</button>";
+    document.body.appendChild(menu);
+    attachBtn.addEventListener("click", function (e) {
+      e.stopImmediatePropagation(); e.preventDefault();
+      menu.hidden = !menu.hidden;
+    }, true);
+    menu.addEventListener("click", function (e) {
+      var a = e.target && e.target.dataset && e.target.dataset.a;
+      menu.hidden = true;
+      if (!a) return;
+      if (a === "photo") { fileInput.accept = "image/*"; fileInput.click(); }
+      else if (a === "doc") { fileInput.accept = ".pdf,.doc,.docx,.md,.txt,.csv,.xls,.xlsx,.ppt,.pptx"; fileInput.click(); }
+      else if (a === "audio") { fileInput.accept = "audio/*"; fileInput.click(); }
+      else if (a === "link") {
+        var url = window.prompt("Kole lyen an:");
+        var input = document.getElementById("prompt-input");
+        if (url && input) { input.value = (input.value + " " + url).trim(); input.focus(); }
+      } else if (a === "research") {
+        var rb = document.getElementById("research-mode-btn");
+        if (rb) rb.click();
+      }
+    });
+    document.addEventListener("click", function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== attachBtn) menu.hidden = true;
+    });
+  }
+
+  /* Prosody moods + punctuation torture test (Paramèt) */
+  var MOODS = { kalm: 0.92, nouvel: 1.0, konvesasyon: 0.97, eksite: 1.08, solanel: 0.88, komik: 1.03 };
+  var rendered = false;
+  function renderSettings() {
+    if (rendered) return;
+    var host = document.getElementById("view-studio"); if (!host) return;
+    rendered = true;
+    var mood = "konvesasyon";
+    try { mood = localStorage.getItem("baz_mood") || mood; } catch (_) {}
+    var s = document.createElement("div");
+    s.className = "group settings-card";
+    s.innerHTML = "<h3>Delivrans Vwa (1.8.0)</h3>" +
+      "<label>Ambyans <select id='baz180-mood'>" +
+      Object.keys(MOODS).map(function (m) {
+        return "<option value='" + m + "'" + (m === mood ? " selected" : "") + ">" + m + "</option>";
+      }).join("") + "</select></label>" +
+      "<p><small>M ap li tankou moun k ap pale: vigil ti poz, pwen souf, ? monte, ! enèji, paragraf nouvo souf.</small></p>" +
+      "<button type='button' id='baz180-prosody'>Teste ponktiyasyon</button>";
+    host.appendChild(s);
+    document.getElementById("baz180-mood").addEventListener("change", function (e) {
+      try { localStorage.setItem("baz_mood", e.target.value); } catch (_) {}
+      var rateEl = document.getElementById("speech-rate");
+      if (rateEl && MOODS[e.target.value]) { rateEl.value = MOODS[e.target.value]; rateEl.dispatchEvent(new Event("input")); }
+    });
+    document.getElementById("baz180-prosody").addEventListener("click", function () {
+      if (window.__bazSpeakBazText) window.__bazSpeakBazText(
+        "Bonjou, kijan ou ye? Mwen anfòm wi, mèsi anpil! Koute byen: si w gen $3 000, " +
+        "ou ka jwenn yon used car ki bon... men verifye l anvan, paske (jan yo di a) " +
+        "prekosyon pa kapon. Demen, n ap pale ankò; prepare kesyon w yo.");
+    });
+  }
+  var btn = document.getElementById("settings-btn");
+  if (btn) btn.addEventListener("click", function () { setTimeout(renderSettings, 100); });
+  window.__baz180b = { addFavorite: addFavorite, renderPanel: renderPanel, renderSettings: renderSettings };
 })();

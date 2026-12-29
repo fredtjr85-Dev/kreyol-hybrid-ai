@@ -315,6 +315,72 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
     return `${base} ${intFn(mv)}${period}`;
   };
   let out = String(text || "");
+  // --- 1.8.0 (bug18 money/large, bug19 loanwords, bug20 markup-skip) ---
+  // Shared parity block: worker = JS offline = python = native preFix.
+  out = out.replace(/[\u00A0\u202F\u2009]/g, " ");
+  out = out.replace(/^\s*\[\^\d+\]:.*$/gm, " ")                       // footnote defs
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")                            // images: caption, not spoken
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")                          // links: title only
+    .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, " ")                           // citations [1][2]
+    .replace(/\[\^\d+\]/g, " ")
+    .replace(/https?:\/\/\S+/gi, " ").replace(/\bwww\.\S+/gi, " ")     // URLs never read
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, " ")
+    .replace(/<[^>]+>/g, " ")                                         // HTML
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*>\s?/gm, "")     // headings/quotes: pause only
+    .replace(/^\s*[-*+\u2022]\s+/gm, "")                              // bullets as sentences
+    .replace(/\|/g, " ").replace(/\*\*|__|~~|`/g, "");                // table pipes / emphasis
+  const _moneyWords = (raw, unit) => {
+    let s = String(raw).replace(/[ ,](?=\d{3}\b)/g, "");
+    let cents = 0, whole = s;
+    const dm = s.match(/^(\d+)[.,](\d{1,2})$/);
+    if (dm) { whole = dm[1]; cents = Number(dm[2].padEnd(2, "0")); }
+    const v = Number(whole);
+    if (v === 0 && cents) return `${elideFn(intFn(cents))} kòb`;
+    const w = v === 1 ? "yon" : elideFn(intFn(v));
+    return cents ? `${w} ${unit} ak ${cents === 1 ? "yon" : elideFn(intFn(cents))} kòb` : `${w} ${unit}`;
+  };
+  const _NUM = "(\\d{1,3}(?:[ ,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)";
+  out = out.replace(/\$\s*(\d+(?:[.,]\d+)?)\s*([kKmM])\b/g,
+    (_, n, suf) => _moneyWords(String(Math.round(parseFloat(n.replace(",", ".")) * (/k/i.test(suf) ? 1e3 : 1e6))), "dola"));
+  out = out.replace(new RegExp("\\$\\s*" + _NUM, "g"), (_, n) => _moneyWords(n, "dola"));
+  out = out.replace(new RegExp(_NUM + "\\s*\\$", "g"), (_, n) => _moneyWords(n, "dola"));
+  out = out.replace(new RegExp(_NUM + "\\s+(dollars?|dola ameriken|USD|dola|goud|HTG)\\b", "gi"),
+    (_, n, u) => _moneyWords(n, /ameriken|USD/i.test(u) ? "dola ameriken" : /goud|HTG/i.test(u) ? "goud" : "dola"));
+  out = out.replace(new RegExp("\\bUSD\\s*" + _NUM, "gi"), (_, n) => _moneyWords(n, "dola ameriken"));
+  out = out.replace(new RegExp("\\bHTG\\s*" + _NUM, "gi"), (_, n) => _moneyWords(n, "goud"));
+  out = out.replace(new RegExp("€\\s*" + _NUM, "g"), (_, n) => _moneyWords(n, "ewo"));
+  out = out.replace(new RegExp(_NUM + "\\s*%", "g"), (_, n) => {
+    const s = String(n).replace(/[ ,](?=\d{3}\b)/g, "");
+    const dm = s.match(/^(\d+)[.,](\d+)$/);
+    return dm ? `${elideFn(intFn(Number(dm[1])))} pwen ${digits(dm[2])} pousan`
+              : `${elideFn(intFn(Number(s)))} pousan`;
+  });
+  out = out.replace(/\b(\d+(?:[.,]\d+)?)\s*k\b/gi,
+    (_, n) => intFn(Math.round(parseFloat(n.replace(",", ".")) * 1e3)));
+  out = out.replace(/\b(\d{1,3})((?: \d{3})+)\s*-\s*(\d{1,3})((?: \d{3})+)\b/g,
+    (_, a, b, c, d) => `${intFn(Number(a + b.replace(/ /g, "")))} a ${intFn(Number(c + d.replace(/ /g, "")))}`);
+  out = out.replace(/\b(\d{1,3})((?: \d{3})+)\b/g,
+    (_, a, b) => intFn(Number(a + b.replace(/ /g, ""))));               // 3 000 / 1 000 000
+  out = out.replace(/\b(\d+),(\d{1,2})(?!\d)/g,
+    (_, w, f) => `${intFn(Number(w))} vigil ${digits(f)}`);            // decimal comma
+  // Loanwords: display keeps original, tts_text = original-language word in
+  // Kreyòl phonetic spelling (Haitian accent), never letter-spelled, never
+  // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
+  const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
+    ["credit score","kredi skò"],["merci beaucoup","mèsi anpil"],["por favor","pò favò"],
+    ["buenos días","bwenos diyas"],["buenos dias","bwenos diyas"],["rendez-vous","randevou"],
+    ["used","youzd"],["job","djòb"],["boss","bòs"],["store","stò"],["phone","fòn"],["text","tèks"],
+    ["call","kòl"],["ride","rayd"],["deal","dil"],["closing","klozing"],["mortgage","mògèdj"],
+    ["lease","lis"],["insurance","inchourans"],["appointment","apwentman"],["meeting","miting"],
+    ["online","onlayn"],["website","websayt"],["download","dawnlod"],["upload","aplod"],
+    ["password","paswòd"],["account","akawnt"],["business","biznis"],["cash","kach"],["check","tchèk"],
+    ["loan","lòn"],["offer","ofè"],["buyer","bayè"],["seller","selè"],["money","mani"],
+    ["thanks","tanks"],["please","pliz"],["sorry","sori"],["hello","elo"],["gracias","grasyas"],
+    ["hola","ola"],["trabajo","trabaho"],["bonjour","bonjou"],["merci","mèsi"],["voilà","vwala"],
+    ["toujours","toujou"],["déjà","deja"]];
+  out = out.replace(/\bUSD\b/g, "dola ameriken").replace(/\bHTG\b/g, "goud");
+  for (const [w, s] of _LOAN)
+    out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ])", "gi"), s);
   out = out.replace(/\+509(\d{2})(\d{2})(\d{2})(\d{2})\b/g, "+509 $1 $2 $3 $4"); // bug 9 no-space +509
   // Bible refs first: Jan 3:16 is chapter:verse, never clock time (bug 11/12)
   out = out.replace(/\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b/gi,
@@ -740,9 +806,9 @@ function spellOutNumbersForCreoleTTS(text) {
   out = out.replace(/\b[Bb]\s*[- .]?\s*[Aa]\s*[- .]?\s*[Zz]\b/g, "Baz");
 
   // Strip raw URLs & emails so TTS never reads "h-t-t-p-s colon slash slash"
-  out = out.replace(/https?:\/\/\S+/gi, " lyen an ");
+  out = out.replace(/https?:\/\/\S+/gi, " ");
   out = out.replace(/\bwww\.\S+/gi, " ");
-  out = out.replace(/\S+@\S+\.\S+/g, " imèl la ");
+  out = out.replace(/\S+@\S+\.\S+/g, " ");
 
   // Convert meaningful symbols to natural spoken Haitian Creole
   out = out
@@ -972,6 +1038,18 @@ const KREYOL_CORRECTIONS = [
 function correctKreyolTranscript(raw) {
   let out = String(raw || "").trim();
   for (const [re, rep] of KREYOL_CORRECTIONS) out = out.replace(re, rep);
+  // 1.8.0 STT reverse (shared lexicon): heard loanword -> original spelling,
+  // spoken money -> display $3 000. ventnef stays ventnef (display form).
+  out = out.replace(/\byouzd\s+ka\b/gi, "used car").replace(/\byouzd\b/gi, "used")
+    .replace(/\bdjòb\b/gi, "job").replace(/\bbòs\b/gi, "boss")
+    .replace(/\briyel esteyt\b/gi, "real estate").replace(/\bklozing\b/gi, "closing");
+  const _ONES_ITN = {yon:1,en:1,de:2,twa:3,kat:4,senk:5,sis:6,"sèt":7,uit:8,"nèf":9,dis:10,
+    onz:11,douz:12,"trèz":13,"katòz":14,kenz:15,"sèz":16,"disèt":17,dizuit:18,"diznèf":19,
+    ven:20,trant:30,karant:40,senkant:50,swasant:60,swasanndis:70,katreven:80,katrevendis:90,san:100};
+  const _fmtMoney = (n) => "$" + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  out = out.replace(/\b(yon|de|twa|kat|senk|sis|sèt|uit|nèf|dis|onz|douz|kenz|ven|trant|karant|senkant|swasant|katreven|san)\s+(mil|milyon|milya)\s+dola\b/gi,
+    (_, w, scale) => _fmtMoney(_ONES_ITN[w.toLowerCase()] * (scale.toLowerCase() === "mil" ? 1e3 : scale.toLowerCase() === "milyon" ? 1e6 : 1e9)));
+  out = out.replace(/\bmil\s+dola\b/gi, "$1 000");
   out = out.replace(/\s+/g, " ").trim();
   return out ? out[0].toUpperCase() + out.slice(1) : out;
 }

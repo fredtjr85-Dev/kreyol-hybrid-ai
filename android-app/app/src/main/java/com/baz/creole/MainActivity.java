@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -64,12 +65,18 @@ import org.json.JSONObject;
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     private static final String BAZ_URL = "https://kreyol-hybrid-ai.fjtrealestate.workers.dev/studio";
     private static final int REQ_RECORD_AUDIO = 1001;
+    private static final int REQ_FILE_CHOOSER = 1002;
+    private ValueCallback<Uri[]> filePathCallback;
     private static final int REQ_LOCATION = 1002;
     private FatimanNativeEngine fatiman;
     private SpeechRecognizer wakeRecognizer;
     // 1.6.8 on-device-first STT turn (streaming partials, ht-HT)
     private SpeechRecognizer sttRecognizer;
     private boolean sttListening = false;
+    private int sttGen = -1; // 1.8.0: per-turn generation (listener is reused)
+    private int wakeGen = -1;
+    private float sttRmsPeak = -99f; private long sttRmsLastDispatch = 0;
+    private String sttDiag = "engine=? lang=ht-HT rmsPeak=? error=0";
     private long sttStartedAt = 0;
     private String sttLastPartial = "";
     private boolean wakeEnabled = false;
@@ -221,6 +228,30 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
 
         webView.setWebChromeClient(new WebChromeClient() {
+            // 1.8.0 + upload fix: without onShowFileChooser, <input type=file>
+            // taps do nothing in Android WebView (Fred: + button broken).
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                filePathCallback = callback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                String[] accept = params != null ? params.getAcceptTypes() : null;
+                if (accept != null && accept.length > 0 && accept[0] != null && !accept[0].isEmpty())
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, accept);
+                if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(intent, REQ_FILE_CHOOSER);
+                    return true;
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    callback.onReceiveValue(null);
+                    return false;
+                }
+            }
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -426,6 +457,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return Build.VERSION.SDK_INT >= 31
                 && SpeechRecognizer.isOnDeviceRecognitionAvailable(MainActivity.this);
         }
+        @JavascriptInterface public String getSttDiag() { return sttDiag; }
         @JavascriptInterface public void startNativeStt() { startNativeSttTurn(); }
         @JavascriptInterface public void stopNativeStt() { stopNativeSttTurn(true); }
         @JavascriptInterface public void cancelNativeStt() { stopNativeSttTurn(false); }
@@ -898,17 +930,17 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return;
         }
         // No transient audio-focus grab per cycle (that ducked/chimed).
+        wakeGen = micGeneration; // 1.8.0 fix: listener reused across cycles
         if (wakeRecognizer == null) {
-            final int gen = micGeneration;
             wakeRecognizer = (Build.VERSION.SDK_INT >= 31
                 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
                 ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
                 : SpeechRecognizer.createSpeechRecognizer(this);
             wakeRecognizer.setRecognitionListener(new RecognitionListener() {
-                public void onResults(Bundle b) { if (gen != micGeneration) return; handleWakeResults(b); if (wakeEnabled && !wakeListening) restartWakeSoon(0); }
-                public void onPartialResults(Bundle b) { if (gen != micGeneration) return; handleWakeResults(b); }
+                public void onResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b); if (wakeEnabled && !wakeListening) restartWakeSoon(0); }
+                public void onPartialResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b); }
                 public void onError(int error) {
-                    if (gen != micGeneration) return;
+                    if (wakeGen != micGeneration) return;
                     wakeListening = false;
                     Log.w("BAZ_WAKE", "recognizer error=" + error);
                     if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
@@ -1035,6 +1067,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             o.put("onDevice", Build.VERSION.SDK_INT >= 31
                 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this));
             o.put("elapsedMs", sttStartedAt > 0 ? System.currentTimeMillis() - sttStartedAt : 0);
+            o.put("rmsPeak", sttRmsPeak); o.put("lang", "ht-HT");
+            sttDiag = "engine=" + (o.optBoolean("onDevice") ? "on-device" : "cloud")
+                + " lang=ht-HT rmsPeak=" + sttRmsPeak + " error=" + err + " type=" + type;
             String js = "window.__bazSttEvent && window.__bazSttEvent(" + o.toString() + ");";
             runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
         } catch (Exception ignored) {}
@@ -1052,8 +1087,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
             stopWakeListening(); // single mic owner: wake releases first
             micTransition("LISTENING", "native-stt-start", "tap");
-            final int gen = micGeneration;
+            // 1.8.0 ROOT-CAUSE FIX: listener was created once capturing the
+            // first turn's generation; micTransition increments it every
+            // turn, so partial/final/error of every later turn were dropped
+            // (STT "not taking voice"). Generation is now a per-turn field.
+            sttGen = micGeneration;
             sttStartedAt = System.currentTimeMillis(); sttLastPartial = "";
+            sttRmsPeak = -99f;
             if (sttRecognizer == null) {
                 sttRecognizer = (Build.VERSION.SDK_INT >= 31
                     && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
@@ -1061,7 +1101,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     : SpeechRecognizer.createSpeechRecognizer(this);
                 sttRecognizer.setRecognitionListener(new RecognitionListener() {
                     public void onResults(Bundle b) {
-                        if (gen != micGeneration) return;
+                        if (sttGen != micGeneration) return;
                         sttListening = false;
                         ArrayList<String> t = b != null ? b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
                         float[] c = b != null ? b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES) : null;
@@ -1070,14 +1110,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                         dispatchSttEvent("final", text, (c != null && c.length > 0) ? c[0] : -1f, 0);
                     }
                     public void onPartialResults(Bundle b) {
-                        if (gen != micGeneration) return;
+                        if (sttGen != micGeneration) return;
                         ArrayList<String> t = b != null ? b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
                         if (t == null || t.isEmpty() || t.get(0) == null) return;
                         sttLastPartial = t.get(0);
                         dispatchSttEvent("partial", sttLastPartial, -1f, 0);
                     }
                     public void onError(int error) {
-                        if (gen != micGeneration) return;
+                        if (sttGen != micGeneration) return;
                         sttListening = false;
                         Log.w("BAZ_STT", "error=" + error + " partial=" + sttLastPartial);
                         // Partial already heard = usable draft, never hang.
@@ -1088,7 +1128,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     }
                     public void onReadyForSpeech(Bundle b) { dispatchSttEvent("ready", "", 0f, 0); }
                     public void onBeginningOfSpeech() { dispatchSttEvent("speech", "", 0f, 0); }
-                    public void onRmsChanged(float rms) {}
+                    public void onRmsChanged(float rms) {
+                        if (rms > sttRmsPeak) sttRmsPeak = rms;
+                        long now = System.currentTimeMillis();
+                        if (now - sttRmsLastDispatch >= 150) { sttRmsLastDispatch = now;
+                            dispatchSttEvent("rms", sttLastPartial, rms, 0); }
+                    }
                     public void onBufferReceived(byte[] buf) {}
                     public void onEndOfSpeech() { dispatchSttEvent("end", sttLastPartial, 0f, 0); }
                     public void onEvent(int t, Bundle b) {}
@@ -1101,8 +1146,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0);
             suppressRecognizerBeep();
             try {
@@ -1145,6 +1190,24 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             nativeTts = null;
         }
         super.onDestroy();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_FILE_CHOOSER || filePathCallback == null) return;
+        Uri[] results = null;
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int n = data.getClipData().getItemCount();
+                results = new Uri[n];
+                for (int i = 0; i < n; i++) results[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) {
+                results = new Uri[]{ data.getData() };
+            }
+        }
+        filePathCallback.onReceiveValue(results);
+        filePathCallback = null;
     }
 
     @Override
