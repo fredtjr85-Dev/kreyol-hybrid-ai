@@ -290,59 +290,342 @@
     }
   }
 
+  // --- Offline Haitian Creole Normalizer (kreyol_normalizer-v2 + punctuation/abbrev/hard-g) ---
+  const _V2_ONES = [
+    "", "en", "de", "twa", "kat", "senk", "sis", "sèt", "uit", "nèf",
+    "dis", "onz", "douz", "trèz", "katòz", "kenz", "sèz", "disèt", "dizuit", "diznèf",
+  ];
+  const _V2_TENS = [
+    "", "", "ven", "trant", "karant", "senkant", "swasant", "swasanndis", "katreven", "katrevendis",
+  ];
+  const _V2_MONTHS = "janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm";
+  const _V2_CONSONANT_NOUNS =
+    "moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit";
+
+  function _v2Elide(s) {
+    return s.replace(/\b(sis|uit|dis)$/, (m) => m.slice(0, -1));
+  }
+
+  function _v2Int(nRaw) {
+    let n = Math.trunc(Number(nRaw));
+    if (!Number.isFinite(n)) return String(nRaw);
+    if (n === 0) return "zewo";
+    if (n < 0) return `mwens ${_v2Int(-n)}`;
+    const parts = [];
+    if (n >= 1e9) {
+      const b = Math.floor(n / 1e9);
+      parts.push(`${b === 1 ? "yon" : _v2Elide(_v2Int(b))} milya`);
+      n %= 1e9;
+    }
+    if (n >= 1e6) {
+      const m = Math.floor(n / 1e6);
+      parts.push(`${m === 1 ? "yon" : _v2Elide(_v2Int(m))} milyon`);
+      n %= 1e6;
+    }
+    if (n >= 1e3) {
+      const k = Math.floor(n / 1e3);
+      parts.push(k === 1 ? "mil" : `${_v2Elide(_v2Int(k))} mil`);
+      n %= 1e3;
+    }
+    if (n >= 100) {
+      const c = Math.floor(n / 100);
+      parts.push(c === 1 ? "san" : `${_v2Elide(_V2_ONES[c])} san`);
+      n %= 100;
+    }
+    if (n > 0) {
+      if (n < 20) parts.push(_V2_ONES[n]);
+      else {
+        const t = Math.floor(n / 10);
+        const u = n % 10;
+        if (t === 7 || t === 9) {
+          const rem = 10 + u;
+          parts.push(t === 7 ? (rem === 11 ? "swasant onz" : `swasann ${_V2_ONES[rem]}`) : `katreven ${_V2_ONES[rem]}`);
+        } else if (u === 0) parts.push(_V2_TENS[t]);
+        else if (u === 1 && t !== 8) parts.push(`${t === 2 ? "vent" : _V2_TENS[t]}eyen`);
+        else {
+          let stem = _V2_TENS[t];
+          if (t === 2) stem = (u === 1 || u === 8 || u === 9) ? "vent" : "venn";
+          else if (t === 6) stem = (u === 1 || u === 8 || u === 9) ? "swasant" : "swasann";
+          parts.push(`${stem} ${_V2_ONES[u]}`);
+        }
+      }
+    }
+    return parts.join(" ");
+  }
+
+  function _v2VowelUnit(numStr, unitBase) {
+    const n = parseInt(String(numStr).replace(/,/g, ""), 10);
+    if (!Number.isFinite(n)) return `${numStr} ${unitBase}`;
+    const lastTwo = n % 100;
+    const lastOne = n % 10;
+    if (n === 1) return (unitBase === "è" || unitBase === "èdtan") ? `in${unitBase}` : `enn${unitBase}`;
+    let spoken = _v2Int(n);
+    if (lastOne === 1 && lastTwo !== 11) return `${spoken.replace(/en$/, "in")}${unitBase}`;
+    if (([2, 3, 6].includes(lastOne) && ![12, 13, 16].includes(lastTwo)) || [10, 70, 90].includes(lastTwo)) {
+      spoken = spoken.replace(/(sis|dis)$/, (m) => m.slice(0, -1));
+      return `${spoken}z${unitBase}`;
+    }
+    if (lastOne === 4 && lastTwo !== 14) return `${spoken}r${unitBase}`;
+    if (lastOne === 9) return `${spoken.replace(/nèf$/, "nèv")}${unitBase}`;
+    if ([5, 7, 8].includes(lastOne) || (lastTwo >= 11 && lastTwo <= 18)) return `${spoken}${unitBase}`;
+    return `${spoken} ${unitBase}`;
+  }
+
+  function _v2Digits(d) {
+    return String(d).split("").map((ch) => (ch === "0" ? "zewo" : _V2_ONES[Number(ch)])).join(" ");
+  }
+
+  function normalizeForOfflineTTS(text) {
+    let out = String(text || "")
+      .normalize("NFC")
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .replace(/```[\s\S]*?```/g, " men kòd la anba a. ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/https?:\/\/\S+/gi, " lyen an ")
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, " imèl la ")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/[\u00A0\u202F]/g, " ")
+      .replace(/[‘’ʼ]/g, "'")
+      .replace(/[«»„“”"`~^*_\\|#@$•·▪▸►✓✔✗✘★☆§¶†‡()[\]{}<>]/g, (ch) => (ch === "$" ? "$" : " "))
+      .replace(/œ/g, "oe").replace(/Œ/g, "oe")
+      .replace(/æ/g, "ae").replace(/Æ/g, "ae")
+      .replace(/ß/g, "ss");
+
+    // Strip emojis / pictographs
+    try {
+      out = out.replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}]/gu, " ");
+    } catch (_) {}
+
+    // Common multilingual abbreviations
+    const abbrevs = [
+      [/\bU\.S\.A\.?(?=\s|[.,!?;:)\]]|$)/gi, "etazini"],
+      [/\bU\.S\.?(?=\s|[.,!?;:)\]]|$)/gi, "etazini"],
+      [/\bO\.N\.U\.?(?=\s|[.,!?;:)\]]|$)/gi, "onu"],
+      [/\bDr\./gi, "doktè"],
+      [/\bMr\./gi, "misye"],
+      [/\bMrs\./gi, "madanm"],
+      [/\bMs\./gi, "madmwazèl"],
+      [/\bMme\.?(?=\s|[.,!?;:)\]]|$)/gi, "madanm"],
+      [/\bMlle\.?(?=\s|[.,!?;:)\]]|$)/gi, "madmwazèl"],
+      [/\bProf\./gi, "pwofesè"],
+      [/\bSt\./gi, "sen"],
+      [/\bSte\./gi, "sent"],
+      [/\be\.g\./gi, "pa egzanp"],
+      [/\bp\.ex\./gi, "pa egzanp"],
+      [/\bi\.e\./gi, "sa vle di"],
+      [/\betc\./gi, "ak lòt ankò"],
+      [/\bvs\.?(?=\s|[.,!?;:)\]]|$)/gi, "kont"],
+      [/\bNo\.\s*(?=\d)/gi, "nimewo "],
+      [/\bn°\s*(?=\d)/gi, "nimewo "],
+      [/\bUSD\b/g, "dola ameriken"],
+      [/\bHTG\b/g, "goud"],
+      [/\bCAD\b/g, "dola kanadyen"],
+      [/\bEUR\b/g, "ewo"],
+      [/\bBRL\b/g, "reyal"],
+      [/\b(\d+)\s*°\s*C\b/gi, "$1 degre sèlsiyis"],
+      [/\b(\d+)\s*°\s*F\b/gi, "$1 degre farenayt"],
+      [/\bkm\b/gi, "kilomèt"],
+      [/\bkg\b/gi, "kilo"],
+      [/\bcm\b/gi, "santimèt"],
+      [/\bmin\b/gi, "minit"],
+      [/\bsec\b/gi, "segond"],
+      [/\bPDF\b/g, "pe de èf"],
+      [/\bAI\b/g, "entèlijans atifisyèl"],
+      [/\bB[.\-\s]?A[.\-\s]?Z\b/gi, "baz"],
+    ];
+    for (const [re, rep] of abbrevs) out = out.replace(re, rep);
+
+    // Phone numbers (Haitian +509, US, international)
+    out = out.replace(/(?<!\d)(\+?509[\s.-]?)?\b([2345]\d)[\s.-]?(\d{2})[\s.-]?(\d{2})[\s.-]?(\d{2})\b(?!\d)/g,
+      (_, cc, a, b, c, d) => {
+        const pairs = [a, b, c, d].map((p) => (p === "00" ? "zewo zewo" : (p[0] === "0" ? `zewo ${_V2_ONES[Number(p[1])]}` : _v2Int(parseInt(p, 10)))));
+        return `${cc ? "plis senk san nèf, " : ""}${pairs.join(", ")}`;
+      });
+    out = out.replace(/(?<!\d)(?:(\+?1)[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-](\d{4})\b(?!\d)/g,
+      (_, cc, a, b, c) => `${cc ? "plis en, " : ""}${_v2Digits(a)}, ${_v2Digits(b)}, ${_v2Digits(c)}`);
+
+    // Fractions & ordinals
+    out = out.replace(/\b1\/2\b/g, "mwatye").replace(/\b1\/4\b/g, "yon ka").replace(/\b3\/4\b/g, "twa ka");
+    out = out.replace(new RegExp(`\\b(\\d{1,2})\\s*(?:ye|yèm|e)?\\s+(${_V2_MONTHS})(?:\\s+(\\d{4}))?\\b`, "gi"),
+      (_, d, m, y) => {
+        const ds = parseInt(d, 10) === 1 ? "premye" : _v2Int(parseInt(d, 10));
+        return y ? `${ds} ${m.toLowerCase()} ${_v2Int(parseInt(y, 10))}` : `${ds} ${m.toLowerCase()}`;
+      });
+    out = out.replace(/\b(\d+)\s*(?:ye|yèm|e)\b/gi, (_, n) => {
+      const v = parseInt(n, 10);
+      if (v === 1) return "premye";
+      const w = _v2Int(v);
+      if (w.endsWith("kat")) return `${w}riyèm`;
+      if (w.endsWith("nèf")) return `${w.slice(0, -3)}nevyèm`;
+      if (w.endsWith("de") || w.endsWith("twa")) return `${w}zyèm`;
+      if (w.endsWith("dis")) return `${w.slice(0, -1)}zyèm`;
+      return w.endsWith("e") ? `${w.slice(0, -1)}yèm` : `${w}yèm`;
+    });
+
+    // Vowel-initial units & clock times
+    out = out.replace(/\b(\d{1,3}(?:,\d{3})*|\d+)\s+(an|èdtan|òm|èktar)\b/gi,
+      (_, n, u) => _v2VowelUnit(n, u.toLowerCase()));
+    out = out.replace(/\b(\d{1,2})\s*(?:è|h)(?:\s*(\d{2}))?\b/gi, (_, hr, mn) => {
+      const hv = parseInt(hr, 10);
+      const hs = hv === 0 ? "minwi" : (hv === 12 ? "midi" : _v2VowelUnit(hr, "è"));
+      if (!mn || parseInt(mn, 10) === 0) return hs;
+      const mv = parseInt(mn, 10);
+      if (mv === 15) return `${hs} eka`;
+      if (mv === 30) return `${hs} edmi`;
+      return `${hs} ${_v2Int(mv)}`;
+    });
+
+    // Currency & percentages
+    const fmtCur = (rawNum, unit) => {
+      const raw = String(rawNum).replace(/,/g, "");
+      if (raw.includes(".")) {
+        const [w, f] = raw.split(".");
+        const wv = w ? parseInt(w, 10) : 0;
+        const fv = parseInt(f.padEnd(2, "0").slice(0, 2), 10);
+        const ws = wv === 1 ? "yon" : _v2Elide(_v2Int(wv));
+        return fv > 0 ? `${ws} ${unit} ak ${fv === 1 ? "yon" : _v2Elide(_v2Int(fv))} kòb` : `${ws} ${unit}`;
+      }
+      const v = parseInt(raw, 10);
+      return `${v === 1 ? "yon" : _v2Elide(_v2Int(v))} ${unit}`;
+    };
+    out = out.replace(/\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/g, (_, n) => fmtCur(n, "dola"));
+    out = out.replace(/\b(?:HTG|G)\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/gi, (_, n) => fmtCur(n, "goud"));
+    out = out.replace(/(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*%/g, (_, n) => {
+      const raw = String(n).replace(/,/g, "");
+      if (raw.includes(".")) {
+        const [w, f] = raw.split(".");
+        return `${w ? _v2Int(parseInt(w, 10)) : "zewo"} pwen ${_v2Digits(f)} pousan`;
+      }
+      return `${_v2Elide(_v2Int(parseInt(raw, 10)))} pousan`;
+    });
+
+    // Emphatic 1 vs article yon + consonant elision before nouns
+    out = out.replace(/\b1\s+(sèlman)\b/gi, "youn $1")
+      .replace(/\b(sèl)\s+1\b/gi, "$1 youn")
+      .replace(new RegExp(`\\b(\\d{1,3}(?:,\\d{3})*|\\d+)\\s+(${_V2_CONSONANT_NOUNS})\\b`, "gi"),
+        (_, n, noun) => {
+          const v = parseInt(String(n).replace(/,/g, ""), 10);
+          return `${v === 1 ? "yon" : _v2Elide(_v2Int(v))} ${noun}`;
+        })
+      .replace(/\b1\s+(?=[bcdfghjklmnpqrstvwxyz])/gi, "yon ");
+
+    // Remaining decimals & integers
+    out = out.replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b/g, (rawMatch) => {
+      const raw = rawMatch.replace(/,/g, "");
+      if (raw.includes(".")) {
+        const [w, f] = raw.split(".");
+        return `${w ? _v2Int(parseInt(w, 10)) : "zewo"} pwen ${_v2Digits(f)}`;
+      }
+      return _v2Int(parseInt(raw, 10));
+    });
+
+    // Haitian Creole hard 'g' rule before front vowels
+    out = out.replace(/([gG])(?=[eèéêiyEÈÉÊIY])/g, "$1u");
+
+    // Smooth punctuation, contractions, hyphens, and lowercase (avoids missing uppercase accented tokens like È/Ò/Ê/Ç)
+    out = out
+      .replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2")
+      .replace(/\b([mwlnytbdjsMWLNYTBDJS])[']([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2")
+      .replace(/&/g, " ak ")
+      .replace(/\+/g, " plis ")
+      .replace(/=/g, " egal ")
+      .replace(/€/g, " ewo ")
+      .replace(/£/g, " liv ")
+      .replace(/…/g, ". ")
+      .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9.,!?\s]/g, " ")
+      .replace(/\s+([.,!?])/g, "$1")
+      .replace(/([.,!?]){2,}/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    return out;
+  }
+
   function _buildUnigramVocab(tokenizerJson) {
     const pieces = tokenizerJson?.model?.vocab || [];
     const map = new Map();
+    const byteMap = new Map();
     for (let i = 0; i < pieces.length; i++) {
       const entry = pieces[i];
       const tok = Array.isArray(entry) ? entry[0] : entry;
       const score = Array.isArray(entry) ? Number(entry[1] || 0) : 0;
-      if (typeof tok === "string") map.set(tok, { id: i, score });
+      if (typeof tok === "string") {
+        map.set(tok, { id: i, score });
+        const bm = tok.match(/^<0x([0-9A-Fa-f]{2})>$/);
+        if (bm) byteMap.set(parseInt(bm[1], 16), i);
+      }
     }
-    return { map, unkId: 0, maxLen: 24 };
+    return { map, byteMap, unkId: 0, maxLen: 24 };
+  }
+
+  const _utf8Encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
+  function _encodeCharFallback(ch, vocab) {
+    if (vocab.byteMap && vocab.byteMap.size && _utf8Encoder) {
+      const bytes = _utf8Encoder.encode(ch);
+      const ids = [];
+      let ok = true;
+      for (let k = 0; k < bytes.length; k++) {
+        const bid = vocab.byteMap.get(bytes[k]);
+        if (bid === undefined) { ok = false; break; }
+        ids.push(bid);
+      }
+      if (ok && ids.length) return ids;
+    }
+    return [vocab.unkId];
   }
 
   function _encodeText(text, vocab) {
-    // SentencePiece-style whitespace normalization (▁ prefix)
-    const normalized = (" " + String(text || "").trim().replace(/\s+/g, " ")).replace(/ /g, "\u2581");
-    const chars = Array.from(normalized);
-    const n = chars.length;
-    const dp = new Array(n + 1).fill(-1e18);
-    const back = new Array(n + 1).fill(0);
-    const ids = new Array(n + 1).fill(vocab.unkId);
-    dp[0] = 0;
+    // SentencePiece-style metaspace prepend (▁) with word splitting + UTF-8 <0xXX> byte fallback
+    const clean = String(text || "").trim().replace(/\s+/g, " ");
+    if (!clean) return [];
+    const words = clean.split(" ");
+    const allIds = [];
 
-    for (let i = 0; i < n; i++) {
-      if (dp[i] <= -1e17) continue;
-      let piece = "";
-      const limit = Math.min(n, i + vocab.maxLen);
-      for (let j = i; j < limit; j++) {
-        piece += chars[j];
-        const info = vocab.map.get(piece);
-        if (info) {
-          const cand = dp[i] + info.score;
-          if (cand > dp[j + 1]) {
-            dp[j + 1] = cand;
-            back[j + 1] = i;
-            ids[j + 1] = info.id;
+    for (const word of words) {
+      const pieceStr = "\u2581" + word;
+      const chars = Array.from(pieceStr);
+      const n = chars.length;
+      const dp = new Array(n + 1).fill(-1e18);
+      const back = new Array(n + 1).fill(0);
+      const tokIds = new Array(n + 1).fill(null);
+      dp[0] = 0;
+
+      for (let i = 0; i < n; i++) {
+        if (dp[i] <= -1e17) continue;
+        let piece = "";
+        const limit = Math.min(n, i + vocab.maxLen);
+        for (let j = i; j < limit; j++) {
+          piece += chars[j];
+          const info = vocab.map.get(piece);
+          if (info) {
+            const cand = dp[i] + info.score;
+            if (cand > dp[j + 1]) {
+              dp[j + 1] = cand;
+              back[j + 1] = i;
+              tokIds[j + 1] = [info.id];
+            }
           }
         }
+        // True SentencePiece UTF-8 byte fallback (<0xXX>) so accented chars like 'ò' never become <unk>
+        if (dp[i + 1] <= -1e17) {
+          dp[i + 1] = dp[i] - 20;
+          back[i + 1] = i;
+          tokIds[i + 1] = _encodeCharFallback(chars[i], vocab);
+        }
       }
-      // Fallback single char
-      if (dp[i + 1] <= -1e17) {
-        dp[i + 1] = dp[i] - 20;
-        back[i + 1] = i;
-        ids[i + 1] = vocab.unkId;
-      }
-    }
 
-    const out = [];
-    let pos = n;
-    while (pos > 0) {
-      out.push(ids[pos]);
-      pos = back[pos];
+      const wordIds = [];
+      let pos = n;
+      while (pos > 0) {
+        const arr = tokIds[pos] || [vocab.unkId];
+        for (let k = arr.length - 1; k >= 0; k--) wordIds.push(arr[k]);
+        pos = back[pos];
+      }
+      wordIds.reverse();
+      for (const id of wordIds) allIds.push(id);
     }
-    return out.reverse();
+    return allIds;
   }
 
   function _randn() {
@@ -504,7 +787,10 @@
       : 0.78;
 
     if (onStatus) onStatus("Ap jenere vwa Kreyòl...");
-    const tokenIds = _encodeText(text, state.tokenizerVocab);
+    const spokenText = normalizeForOfflineTTS(text);
+    if (!spokenText) throw new Error("Pa gen tèks pou li");
+    const tokenIds = _encodeText(spokenText, state.tokenizerVocab);
+    if (!tokenIds.length) throw new Error("Tokenizer pa pwodui okenn token");
     const idsArr = BigInt64Array.from(tokenIds, (x) => BigInt(x));
     const tcOut = await sessions.textCond.run({
       input_ids: new ort.Tensor("int64", idsArr, [1, tokenIds.length]),
@@ -671,6 +957,7 @@
     downloadAllVoices,
     preload,
     clearCache,
+    normalizeText: normalizeForOfflineTTS,
     synthesizeWav,
   };
 })(typeof window !== "undefined" ? window : globalThis);
