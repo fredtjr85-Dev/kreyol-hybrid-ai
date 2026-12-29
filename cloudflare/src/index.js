@@ -1945,12 +1945,12 @@ async function buildDiscovery(body) {
   const enc = encodeURIComponent, jobs = [];
   const add = (kind, why, topic, promise) => jobs.push(promise.then(list => ({ kind, why, topic, list: list || [] })).catch(() => ({ kind, why, topic, list: [] })));
   // 40% current news: Haiti/dyaspora/lokal, last 48h gate below
-  add("news", "Nouvèl Ayiti/dyaspora jodi a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Ayiti OR Haiti when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
-  add("news", "Nouvèl Ayiti jodi a", "", _fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
-  add("news", "Nouvèl Ayiti jodi a", "", _fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
-  add("news", "Nouvèl Ayiti jodi a", "", _fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
-  add("news", "Nouvèl Ayiti/dyaspora jodi a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Ayiti OR Haiti")}&format=rss`, "regional", ac.signal));
-  add("news", "Nouvèl Ayiti jodi a", "", fetchGdelt("Haiti", ac.signal));
+  add("news", "Nouvèl sou Ayiti ak dyaspora jodi a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Ayiti OR Haiti when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
+  add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
+  add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
+  add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
+  add("news", "Nouvèl sou Ayiti ak dyaspora jodi a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Ayiti OR Haiti")}&format=rss`, "regional", ac.signal));
+  add("news", "Nouvèl sou Ayiti jodi a", "", fetchGdelt("Haiti", ac.signal));
   if (location) add("news", `Nouvèl lokal ${location}`, location,
     _fetchRss(`https://news.google.com/rss/search?q=${enc(location + " news when:2d")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
   // 25% trending/social live (velocity + recency decay in score)
