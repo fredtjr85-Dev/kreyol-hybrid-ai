@@ -345,14 +345,14 @@
         const u = n % 10;
         if (t === 7 || t === 9) {
           const rem = 10 + u;
-          parts.push(t === 7 ? (rem === 11 ? "swasant onz" : `swasann ${_V2_ONES[rem]}`) : `katreven ${_V2_ONES[rem]}`);
+          parts.push(t === 7 ? (rem === 11 ? "swasant-onz" : `swasann-${_V2_ONES[rem]}`) : `katreven-${_V2_ONES[rem]}`);
         } else if (u === 0) parts.push(_V2_TENS[t]);
         else if (u === 1 && t !== 8) parts.push(`${t === 2 ? "vent" : _V2_TENS[t]}eyen`);
         else {
           let stem = _V2_TENS[t];
           if (t === 2) stem = (u === 1 || u === 8 || u === 9) ? "vent" : "venn";
           else if (t === 6) stem = (u === 1 || u === 8 || u === 9) ? "swasant" : "swasann";
-          parts.push(`${stem} ${_V2_ONES[u]}`);
+          parts.push(`${stem}-${_V2_ONES[u]}`);
         }
       }
     }
@@ -615,7 +615,9 @@
 
     // Smooth punctuation, contractions, hyphens, and lowercase (avoids missing uppercase accented tokens like È/Ò/Ê/Ç)
     out = out
+      .replace(/\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|uit|nèf|dis|onz|douz|trèz|katòz|kenz|sèz|disèt|dizuit|diznèf|di|si|ui)\b/gi, "$1\u0001$2")
       .replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2")
+      .replace(/\u0001/g, "-")
       .replace(/\b([mwlnytbdjsMWLNYTBDJS])[']([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2")
       .replace(/&/g, " ak ")
       .replace(/\+/g, " plis ")
@@ -623,7 +625,7 @@
       .replace(/€/g, " ewo ")
       .replace(/£/g, " liv ")
       .replace(/…/g, ". ")
-      .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9.,!?\s]/g, " ")
+      .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9.,!?\s-]/g, " ")
       .replace(/\s+([.,!?])/g, "$1")
       .replace(/([.,!?]){2,}/g, "$1")
       .replace(/\s+/g, " ")

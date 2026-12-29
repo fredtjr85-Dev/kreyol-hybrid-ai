@@ -2,7 +2,7 @@
 // JS normalizeForOfflineTTS. Python: run_kreyol_vectors.py. Java: compile
 // harness by Antigravity (no javac in Muse VM) against same JSON.
 import fs from "fs";
-const norm = (s) => String(s).toLowerCase().replace(/-/g, " ").replace(/\s+/g, " ").trim();
+const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim(); // hyphens exact
 const vec = JSON.parse(fs.readFileSync("kreyol_test_vectors.json", "utf8")).vectors;
 // JS offline
 eval(fs.readFileSync("web/sdk/fatiman-onnx.js", "utf8"));

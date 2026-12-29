@@ -32,7 +32,7 @@ public final class FatimanNormalize {
             }
             if (u == 0) return TENS[t];
             // Assimilation parity with JS/Python: 21 venteyen, 25 venn-senk,
-            // 61 swasanteyen, 68 swasant-uit (hyphen -> space in cleanup).
+            // 61 swasanteyen, 68 swasant-uit. Compound hyphens preserved in cleanup.
             if (u == 1 && t != 8) return (t == 2 ? "vent" : TENS[t]) + "eyen";
             String stem = TENS[t];
             if (t == 2) stem = (u == 8 || u == 9) ? "vent" : "venn";
@@ -248,9 +248,11 @@ public final class FatimanNormalize {
         num.appendTail(sb); out = sb.toString();
         // Hard g before front vowels: ge/gi/gè... -> gue/gui/guè (TTS only)
         out = out.replaceAll("([gG])(?=[eèéêiyEÈÉÊIY])", "$1u");
-        out = out.replaceAll("([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", "$1 $2")
+        out = out.replaceAll("(?i)\\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|uit|nèf|dis|onz|douz|trèz|katòz|kenz|sèz|disèt|dizuit|diznèf|di|si|ui)\\b", "$1\u0001$2")
+                 .replaceAll("([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", "$1 $2")
+                 .replace("\u0001", "-")
                  .replaceAll("&", " ak ").replaceAll("\\+", " plis ").replaceAll("=", " egal ")
-                 .replaceAll("[^a-zA-Zà-ÿÀ-Ÿ0-9.,!?\\s']", " ")
+                 .replaceAll("[^a-zA-Zà-ÿÀ-Ÿ0-9.,!?\\s'-]", " ")
                  .replaceAll("\\s+([.,!?])", "$1").replaceAll("([.,!?]){2,}", "$1")
                  .replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
         // Restore preFix-protected spans (bugs 6/10/12: invalid clock/date,

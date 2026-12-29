@@ -124,18 +124,17 @@ function htIntToWords(n) {
     const join = { 2: "ven", 3: "trann", 4: "karann", 5: "senkann", 6: "swasann" }[tens];
     if (rem === 0) return base;
     if (rem === 1) return `${base}teyen`;
-    return `${join} ${HT_ONES[rem]}`;
+    return `${join}-${HT_ONES[rem]}`;
   }
   if (num < 80) {
     const rem = num - 60;
-    if (rem === 10) return "swasanndis";
-    return `swasann ${HT_ONES[rem]}`;
+    if (rem === 10) return "swasann-dis";
+    return rem === 11 ? "swasant-onz" : `swasann-${HT_ONES[rem]}`;
   }
   if (num < 100) {
     const rem = num - 80;
-    if (rem === 0) return "katre ven";
-    if (rem === 1) return "katre ven en";
-    return `katre ven ${HT_ONES[rem]}`;
+    if (rem === 0) return "katreven";
+    return `katreven-${HT_ONES[rem]}`;
   }
   if (num < 1000) {
     const hundreds = Math.floor(num / 100);
@@ -761,7 +760,9 @@ function spellOutNumbersForCreoleTTS(text) {
 
   // Clean stray hyphens & dotted letter spelling (e.g. "B.A.Z" -> "Baz", "P-A-U-L" -> "paul")
   out = out.replace(/\b([A-Za-z])\.([A-Za-z])\.([A-Za-z])\.?/g, "$1$2$3");
+  out = out.replace(/\b(venn|vent|trant|trann|karant|karann|senkant|senkann|swasann|swasant|katreven)-(en|de|twa|kat|senk|sis|sèt|uit|nèf|dis|onz|douz|trèz|katòz|kenz|sèz|disèt|dizuit|diznèf|di|si|ui)\b/gi, "$1\u0001$2");
   out = out.replace(/([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])/g, "$1 $2");
+  out = out.replace(/\u0001/g, "-");
 
   // Lowercase stray ALL-CAPS words >= 3 letters so TTS pronounces names/words instead of spelling
   out = out.replace(/\b[A-ZÀ-Ÿ]{3,}\b/g, (w) => w.toLowerCase());
@@ -796,11 +797,11 @@ function spellOutNumbersForCreoleTTS(text) {
     .replace(/!{2,}/g, "! ")
     .replace(/\?{2,}/g, "? ")
     .replace(/,{2,}/g, ", ")
-    .replace(/[-–—]{1,}/g, " ")
+    .replace(/(?<![a-zA-Zà-ÿÀ-Ÿ])[-–—]+|[-–—]+(?![a-zA-Zà-ÿÀ-Ÿ])/g, " ")
     // Remove standalone apostrophes while preserving internal ones
     .replace(/(?<![a-zA-Zà-ÿÀ-Ÿ])'|'(?![a-zA-Zà-ÿÀ-Ÿ])/g, " ")
     // Final strict whitelist: keep only letters, spaces, contractions, and single . , ! ?
-    .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9'.,!?\s]/g, " ")
+    .replace(/[^a-zA-Zà-ÿÀ-Ÿ0-9'.,!?\s-]/g, " ")
     .replace(/(?:\s*,\s*)+/g, ", ")
     .replace(/\s+([.,!?])/g, "$1")
     .replace(/^[.,!?\s]+/, "")

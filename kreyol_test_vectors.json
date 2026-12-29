@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "note": "tts_text vectors; compare lowercased, whitespace-collapsed. Run: node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java: Antigravity compile harness (no javac in Muse VM).",
+  "note": "tts_text vectors; compare lowercased, whitespace-collapsed, hyphens exact (compound numbers hyphenated all layers). Run: node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java: Antigravity compile harness (no javac in Muse VM).",
   "vectors": [
     {
       "bug": 1,
@@ -25,7 +25,7 @@
     {
       "bug": 2,
       "input": "7:25 AM",
-      "expected": "sètè venn senk nan maten"
+      "expected": "sètè venn-senk nan maten"
     },
     {
       "bug": 3,
@@ -115,7 +115,7 @@
     {
       "bug": 9,
       "input": "+50937123456",
-      "expected": "plis senk san nèf, trant sèt, douz, trant kat, senkant sis"
+      "expected": "plis senk san nèf, trant-sèt, douz, trant-kat, senkant-sis"
     },
     {
       "bug": 10,
@@ -175,7 +175,7 @@
     {
       "bug": 0,
       "input": "70 moun",
-      "expected": "swasann di moun"
+      "expected": "swasann-di moun"
     },
     {
       "bug": 0,

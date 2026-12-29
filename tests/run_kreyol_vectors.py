@@ -1,7 +1,7 @@
 import json, re, sys
 sys.path.insert(0, "kreyol-voice-bot")
 from kreyol_normalizer_v2 import normalize_kreyol_text
-def norm(s): return re.sub(r"\s+", " ", s.lower().replace("-", " ")).strip()
+def norm(s): return re.sub(r"\s+", " ", s.lower()).strip()  # hyphens exact
 vec = json.load(open("kreyol_test_vectors.json"))["vectors"]
 fails = 0
 for v in vec:
