@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.9.2";
-  const APP_VERSION_CODE = 192;
+  const APP_VERSION = "2.0.0";
+  const APP_VERSION_CODE = 200;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1601,7 +1601,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.9.2";
+  const CURRENT_APP_VERSION = "2.0.0";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1797,7 +1797,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.9.2`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.0`;
             done(false);
           }
         };
@@ -2203,9 +2203,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.9.2.
+          // Gate diag: "native loaded=true" (not wasm), app=2.0.0.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.9.2`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.0`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2214,7 +2214,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.9.2`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.0`;
         }
       }
       if (!st.supported) {
@@ -4421,7 +4421,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.9.2";
+  var VERSION = "2.0.0";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -6051,4 +6051,156 @@ console.log(data.backend, data.response, data.audio_url);`;
   if(stream && window.MutationObserver) new MutationObserver(syncChatting).observe(stream,{childList:true});
   syncChatting();
   window.__baz192={closeMenu:closeMenu,syncChatting:syncChatting};
+})();
+
+/* ===== BAZ 2.0.0: device assistant + integrations + learning/feedback + structured STT + dev log =====
+   Privacy: device actions OFF until consent in Paramèt; dial/SMS/email are compose-only
+   (Android requires user press / special permissions BAZ does not request); learning,
+   feedback and logs stay on-device unless user exports/shares. */
+(function baz200(){
+  "use strict"; if(window.__baz200) return;
+  var LS={get:function(k,d){try{var v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(_){return d;}},
+          set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}};
+  function esc(s){return String(s||"").replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+  function log(kind,msg){var l=LS.get("baz_dev_log",[]);l.unshift({at:new Date().toISOString(),v:"2.0.0",kind:kind,msg:String(msg).slice(0,300)});LS.set("baz_dev_log",l.slice(0,200));}
+  window.addEventListener("error",function(e){log("bug",(e.message||"error")+" @"+(e.filename||"")+":"+(e.lineno||""));});
+  // --- structured sentence cleanup: only sensible, well-formed Kreyòl reaches chat ---
+  function structureSentence(raw){
+    var t=String(raw||"").trim().replace(/\s+/g," ");
+    var fixes=LS.get("baz_learn_corrections",{});
+    Object.keys(fixes).forEach(function(k){ t=t.replace(new RegExp("\\b"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","gi"),fixes[k]); });
+    t=t.replace(/\b(mwen|m)\s+(ap|te|pral|pa)\b/gi,function(m,p,v){return (p.toLowerCase()==="mwen"?"m":"m")+" "+v.toLowerCase();});
+    if(t) t=t.charAt(0).toUpperCase()+t.slice(1);
+    if(t && !/[.!?…]$/.test(t)) t+=/\b(kijan|ki kote|poukisa|konbyen|èske|eske|ki lè|ki moun)\b/i.test(t)?"?":".";
+    return t;
+  }
+  function sensible(t){
+    var w=t.trim().split(/\s+/).filter(Boolean);
+    if(w.length<2) return {ok:false,why:"twò kout"};
+    var vowels=(t.match(/[aeiouàèéò]/gi)||[]).length;
+    if(vowels/Math.max(t.length,1)<0.18) return {ok:false,why:"pa sonnen tankou yon fraz"};
+    if(/(.)\1{4,}/.test(t)) return {ok:false,why:"bri repete"};
+    return {ok:true};
+  }
+  // --- device intent parser (Kreyòl / FR / EN) ---
+  function parseDevice(raw){
+    var t=" "+String(raw||"").toLowerCase().trim()+" ";
+    var m;
+    if(/\b(flach|flashlight|torche|lanp)\b/.test(t)) return {action:"flashlight",arg:"",arg2:/\b(etehn|etenn|fèmen|off|éteins)\b/.test(t)?"off":"on",label:"Flach"};
+    if(/\b(volim|volume|son)\b/.test(t)&&/\b(monte|ogmante|up|plus|wo)\b/.test(t)) return {action:"volume",arg:"",arg2:"up",label:"Volim monte"};
+    if(/\b(volim|volume|son)\b/.test(t)&&/\b(desann|bese|down|moins|ba)\b/.test(t)) return {action:"volume",arg:"",arg2:"down",label:"Volim desann"};
+    if((m=t.match(/\b(?:alam|revèy|revey|alarm|réveil)\b[^0-9]*([0-9]{1,2})(?:[:h]([0-9]{2}))?/))) return {action:"alarm",arg:m[1]+":"+(m[2]||"00"),arg2:"BAZ",label:"Alam "+m[1]+":"+(m[2]||"00")};
+    if((m=t.match(/\b(?:minitè|timer|minuteur)\b[^0-9]*([0-9]+)\s*(minit|min|segonn|sec)?/))) return {action:"timer",arg:String(parseInt(m[1],10)*(/segonn|sec/.test(m[2]||"")?1:60)),arg2:"",label:"Minitè"};
+    if(/\b(batri|battery|batterie)\b/.test(t)) return {action:"status",label:"Batri / aparèy"};
+    if(/\b(asistan defo|default assistant|assistant par défaut)\b/.test(t)) return {action:"assistant_role",arg:"",arg2:"",label:"Asistan defo",confirm:true};
+    if((m=t.match(/\b(?:paramèt|paramet|settings|réglages)\s+(wifi|bluetooth|ekran|display|son|sound|aplikasyon|apps|asistan)\b/)))
+      return {action:"settings",arg:{ekran:"display",aplikasyon:"apps",asistan:"assistant"}[m[1]]||m[1],arg2:"",label:"Paramèt "+m[1]};
+    if((m=t.match(/\b(?:rele|call|appelle)\s+([+0-9][0-9 .()-]{5,})/))) return {action:"dial",arg:m[1].trim(),arg2:"",label:"Rele "+m[1].trim(),confirm:true};
+    if((m=t.match(/\b(?:voye mesaj|mesaj|text|sms)\s+(?:bay|to|a)?\s*([+0-9][0-9 .()-]{5,})/))) return {action:"sms",arg:m[1].trim(),arg2:"",label:"Mesaj bay "+m[1].trim(),confirm:true};
+    if((m=t.match(/\b(?:direksyon|directions|itinéraire)\s+(?:pou|to|vers)?\s+(.+?)[.?!]?$/))) return {action:"directions",arg:m[1].trim(),arg2:"",label:"Direksyon: "+m[1].trim()};
+    if((m=t.match(/\b(?:kat|maps?|carte)\s+(?:pou|de)?\s+(.+?)[.?!]?$/))) return {action:"maps",arg:m[1].trim(),arg2:"",label:"Kat: "+m[1].trim()};
+    if((m=t.match(/\b(?:youtube)\s+(?:chèche|search|cherche)?\s*(.+?)[.?!]?$/))&&m[1]) return {action:"youtube",arg:m[1].trim(),arg2:"",label:"YouTube: "+m[1].trim()};
+    if((m=t.match(/\b(?:chèche sou entènèt|search the web|cherche sur internet)\s+(.+?)[.?!]?$/))) return {action:"web_search",arg:m[1].trim(),arg2:"",label:"Rechèch: "+m[1].trim()};
+    if((m=t.match(/\b(?:kalandriye|calendar|calendrier)\b.*?\b(?:ajoute|add|ajouter)\s+(.+?)[.?!]?$/))) return {action:"calendar",arg:m[1].trim(),arg2:"",label:"Kalandriye: "+m[1].trim(),confirm:true};
+    if((m=t.match(/\b(?:louvri|ouvri|open|ouvre|lance)\s+(?:aplikasyon\s+|app\s+)?(.+?)[.?!]?$/))&&m[1].trim().length>1)
+      return {action:"open_app",arg:m[1].trim(),arg2:"",label:"Louvri "+m[1].trim()};
+    return null;
+  }
+  function say(text){
+    var mount=document.getElementById("chat-stream"); if(!mount) return;
+    var d=document.createElement("div"); d.className="msg msg-assistant baz200-card";
+    d.innerHTML="<p>"+esc(text)+"</p>"; mount.appendChild(d); d.scrollIntoView({block:"nearest"});
+  }
+  function runDevice(intent){
+    if(!LS.get("baz_device_consent",false)){ say("Asistan aparèy la poko aktive. Ale Paramèt > Asistan aparèy, li sa l ka fè, epi aktive l si w dakò."); return true; }
+    var bridge=window.AndroidSystem;
+    if(intent.action==="status"){
+      var s=""; try{ s=bridge&&bridge.deviceStatus?bridge.deviceStatus():""; }catch(_){}
+      var o={}; try{o=JSON.parse(s);}catch(_){}
+      say(o.battery>=0?("Batri: "+o.battery+"%. Espas lib: "+o.freeGb+" GB. Entènèt: "+(o.online?"wi":"non")+"."): "M pa ka li eta aparèy la isit la (navigatè).");
+      log("device","status"); return true;
+    }
+    if(intent.confirm && !window.confirm("BAZ pral: "+intent.label+".\nOu menm w ap peze rele/voye nan aplikasyon an. Kontinye?")){ log("device","cancelled "+intent.action); return true; }
+    if(bridge&&bridge.deviceAction){ bridge.deviceAction(intent.action,intent.arg||"",intent.arg2||""); say("Dakò — "+intent.label+"."); }
+    else say("M konprann: "+intent.label+". Sa mache nan aplikasyon Android BAZ la; isit la nan navigatè m pa ka kontwole aparèy la.");
+    log("device",intent.action); return true;
+  }
+  // wrap submit: structured STT gate + device intents first
+  var prev=window.submitText;
+  if(typeof prev==="function"){
+    window.submitText=function(text,opts){
+      var raw=String(text||"");
+      var intent=parseDevice(raw);
+      if(intent) return runDevice(intent);
+      var structured=structureSentence(raw);
+      var check=sensible(structured);
+      if(!check.ok){ say("M pat byen tande yon fraz ki fè sans ("+check.why+"). Ou te vle di: «"+structured+"»? Repete l dousman, oswa korije l epi voye ankò.");
+        log("stt-reject",check.why); return; }
+      return prev(structured,opts);
+    };
+  }
+  // thumbs up/down learning on assistant answers
+  function decorateThumbs(){
+    document.querySelectorAll(".msg-assistant:not([data-baz200fb])").forEach(function(el){
+      el.setAttribute("data-baz200fb","1");
+      var bar=document.createElement("div"); bar.className="baz200-fb";
+      bar.innerHTML="<button type='button' aria-label='Bon repons'>👍</button><button type='button' aria-label='Move repons'>👎</button>";
+      bar.querySelectorAll("button").forEach(function(b,i){
+        b.onclick=function(){
+          var fb=LS.get("baz_feedback",[]); fb.unshift({at:new Date().toISOString(),good:i===0,text:(el.textContent||"").slice(0,240)});
+          LS.set("baz_feedback",fb.slice(0,300)); log("feedback",i===0?"up":"down");
+          b.textContent=i===0?"👍 Mèsi!":"👎 M ap aprann";
+          if(i===1){ var fix=window.prompt("Ki jan BAZ te dwe di l? (opsyonèl — l ap aprann sou aparèy la)");
+            if(fix){ var c=LS.get("baz_learn_notes",[]); c.unshift(fix.slice(0,300)); LS.set("baz_learn_notes",c.slice(0,100)); } }
+        };
+      });
+      el.appendChild(bar);
+    });
+  }
+  var stream=document.getElementById("chat-stream");
+  if(stream) new MutationObserver(function(){decorateThumbs();}).observe(stream,{childList:true,subtree:true});
+  // Paramèt panel: consent, integrations, learning, dev log
+  function renderPanel(){
+    var host=document.getElementById("view-studio"); if(!host||document.getElementById("baz200-settings")) return;
+    var s=document.createElement("div"); s.id="baz200-settings"; s.className="group settings-card";
+    s.innerHTML="<h3>Asistan aparèy + Entegrasyon (2.0.0)</h3>"+
+      "<p><small>BAZ ka louvri aplikasyon, flach, volim, alam/minitè, kat/direksyon, paramèt, epi prepare apèl/mesaj/imèl. "+
+      "Android pa pèmèt BAZ rele oswa voye SMS otomatikman — ou peze bouton an ou menm. Pa gen aksè kontak/mesaj/fichye san pèmisyon Android.</small></p>"+
+      "<label><input type='checkbox' id='baz200-consent'> Aktive asistan aparèy (mwen dakò)</label>"+
+      "<button type='button' id='baz200-role'>Fè BAZ asistan defo</button> "+
+      "<button type='button' id='baz200-apps'>Wè aplikasyon mwen yo</button><div id='baz200-apps-list'></div>"+
+      "<h4>Entegrasyon</h4><div id='baz200-integrations'>Ap chaje…</div>"+
+      "<h4>Aprantisaj mwen</h4><div id='baz200-learn'></div>"+
+      "<button type='button' id='baz200-clear-learn'>Efase aprantisaj + feedback</button>"+
+      "<h4>Log devlopman / bug</h4><div id='baz200-devlog' style='max-height:160px;overflow:auto;font-size:.8em'></div>"+
+      "<button type='button' id='baz200-export-log'>Pataje log la</button>";
+    host.appendChild(s);
+    var consent=document.getElementById("baz200-consent");
+    consent.checked=!!LS.get("baz_device_consent",false);
+    consent.onchange=function(){LS.set("baz_device_consent",consent.checked);log("consent",String(consent.checked));};
+    document.getElementById("baz200-role").onclick=function(){runDevice({action:"assistant_role",arg:"",arg2:"",label:"Asistan defo",confirm:true});};
+    document.getElementById("baz200-apps").onclick=function(){
+      var el=document.getElementById("baz200-apps-list"); var apps=[];
+      try{apps=JSON.parse(window.AndroidSystem.listApps());}catch(_){}
+      el.textContent=apps.length?apps.map(function(a){return a.name;}).slice(0,80).join(" · "):"Lis aplikasyon disponib nan aplikasyon Android la sèlman.";
+    };
+    fetch("/api/integrations").then(function(r){return r.json();}).then(function(d){
+      document.getElementById("baz200-integrations").innerHTML=(d.integrations||[]).map(function(i){
+        return "<div><strong>"+esc(i.name)+"</strong> — "+esc(i.status)+(i.link?" <a href='"+esc(i.link)+"' target='_blank' rel='noopener'>Louvri</a>":"")+
+          (i.note?"<br><small>"+esc(i.note)+"</small>":"")+"</div>";}).join("");
+    }).catch(function(){document.getElementById("baz200-integrations").textContent="Entegrasyon yo disponib lè w sou entènèt.";});
+    var fb=LS.get("baz_feedback",[]), notes=LS.get("baz_learn_notes",[]);
+    document.getElementById("baz200-learn").textContent="Feedback: "+fb.length+" ("+fb.filter(function(f){return f.good;}).length+" bon) · Nòt koreksyon: "+notes.length+". Tout rete sou aparèy la.";
+    document.getElementById("baz200-clear-learn").onclick=function(){LS.set("baz_feedback",[]);LS.set("baz_learn_notes",[]);LS.set("baz_learn_corrections",{});renderPanelRefresh();};
+    function renderPanelRefresh(){var el=document.getElementById("baz200-learn"); if(el)el.textContent="Efase ✓";}
+    var dl=document.getElementById("baz200-devlog");
+    dl.innerHTML=LS.get("baz_dev_log",[]).slice(0,30).map(function(e){return "<div>"+esc(e.at.slice(0,16))+" ["+esc(e.kind)+"] "+esc(e.msg)+"</div>";}).join("")||"Pa gen log ankò.";
+    document.getElementById("baz200-export-log").onclick=function(){
+      var text=LS.get("baz_dev_log",[]).map(function(e){return e.at+" ["+e.kind+"] "+e.msg;}).join("\n");
+      if(window.AndroidSystem&&window.AndroidSystem.shareText)window.AndroidSystem.shareText("BAZ dev log",text);
+      else if(navigator.share)navigator.share({title:"BAZ dev log",text:text});
+    };
+  }
+  renderPanel(); decorateThumbs(); log("boot","2.0.0");
+  window.__baz200={parseDevice:parseDevice,structureSentence:structureSentence,sensible:sensible,log:log};
 })();

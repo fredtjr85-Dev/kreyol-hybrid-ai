@@ -32,6 +32,22 @@ import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.app.role.RoleManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
+import android.hardware.camera2.CameraManager;
+import android.os.BatteryManager;
+import android.os.Environment;
+import android.os.StatFs;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.AlarmClock;
+import android.provider.CalendarContract;
+import android.provider.Settings;
+import java.util.List;
+import java.util.Locale;
 import java.util.ArrayList;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -780,6 +796,138 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     printView.loadDataWithBaseURL(null, html != null ? html : "", "text/html", "UTF-8", null);
                 } catch (Exception ignored) {}
             });
+        }
+
+
+        // ---- BAZ 2.0.0 device assistant (consent-gated in JS; sensitive = compose/dial only) ----
+        private String torchId = null; private boolean torchOn = false;
+        @JavascriptInterface public String deviceStatus() {
+            try {
+                JSONObject o = new JSONObject();
+                BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+                o.put("battery", bm != null ? bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) : -1);
+                StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
+                o.put("freeGb", Math.round(sf.getAvailableBytes() / 107374182.4) / 10.0);
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                NetworkCapabilities nc = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+                o.put("online", nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET));
+                o.put("torch", torchOn);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    RoleManager rm = (RoleManager) getSystemService(Context.ROLE_SERVICE);
+                    o.put("assistantRole", rm != null && rm.isRoleHeld(RoleManager.ROLE_ASSISTANT));
+                }
+                return o.toString();
+            } catch (Exception e) { return "{\"error\":\"" + e.getMessage() + "\"}"; }
+        }
+        @JavascriptInterface public String listApps() {
+            try {
+                Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> apps = getPackageManager().queryIntentActivities(main, 0);
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (ResolveInfo ri : apps) {
+                    JSONObject o = new JSONObject();
+                    o.put("name", ri.loadLabel(getPackageManager()).toString());
+                    o.put("pkg", ri.activityInfo.packageName);
+                    arr.put(o);
+                }
+                return arr.toString();
+            } catch (Exception e) { return "[]"; }
+        }
+        @JavascriptInterface public String deviceAction(String action, String arg, String arg2) {
+            final String a = action == null ? "" : action.trim().toLowerCase(Locale.ROOT);
+            final String x = arg == null ? "" : arg.trim();
+            final String y = arg2 == null ? "" : arg2.trim();
+            runOnUiThread(() -> {
+                try {
+                    switch (a) {
+                        case "open_app": {
+                            String q = x.toLowerCase(Locale.ROOT);
+                            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                            Intent best = null; int bestScore = -1;
+                            for (ResolveInfo ri : getPackageManager().queryIntentActivities(main, 0)) {
+                                String name = ri.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
+                                int s = name.equals(q) ? 3 : name.startsWith(q) ? 2 : name.contains(q) ? 1 : -1;
+                                if (s > bestScore) { bestScore = s; best = getPackageManager().getLaunchIntentForPackage(ri.activityInfo.packageName); }
+                            }
+                            if (best != null && bestScore >= 0) startActivity(best);
+                            else startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(x))));
+                            break; }
+                        case "flashlight": {
+                            CameraManager cam = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+                            if (cam != null) {
+                                if (torchId == null) for (String id : cam.getCameraIdList()) { torchId = id; break; }
+                                torchOn = !"off".equals(y);
+                                if (torchId != null) cam.setTorchMode(torchId, torchOn);
+                            } break; }
+                        case "volume": {
+                            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                            if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                                "down".equals(y) ? AudioManager.ADJUST_LOWER : "mute".equals(y) ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_RAISE,
+                                AudioManager.FLAG_SHOW_UI);
+                            break; }
+                        case "alarm": {
+                            int h = 7, m = 0;
+                            try { String[] p = x.split(":"); h = Integer.parseInt(p[0]); m = p.length > 1 ? Integer.parseInt(p[1]) : 0; } catch (Exception ignored) {}
+                            Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                                .putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, m)
+                                .putExtra(AlarmClock.EXTRA_MESSAGE, y.isEmpty() ? "BAZ" : y)
+                                .putExtra(AlarmClock.EXTRA_SKIP_UI, false);
+                            startActivity(i); break; }
+                        case "timer": {
+                            int sec = 300; try { sec = Integer.parseInt(x); } catch (Exception ignored) {}
+                            startActivity(new Intent(AlarmClock.ACTION_SET_TIMER)
+                                .putExtra(AlarmClock.EXTRA_LENGTH, sec).putExtra(AlarmClock.EXTRA_SKIP_UI, false));
+                            break; }
+                        case "calendar": {
+                            Intent i = new Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                                .putExtra(CalendarContract.Events.TITLE, x.isEmpty() ? "Evènman BAZ" : x);
+                            startActivity(i); break; }
+                        case "maps": startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("geo:0,0?q=" + Uri.encode(x)))); break;
+                        case "directions": startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(x)))); break;
+                        case "dial": // compose only: user presses call in dialer
+                            startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(x)))); break;
+                        case "sms": // compose only: user presses send
+                            startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(x)))
+                                .putExtra("sms_body", y)); break;
+                        case "email": startActivity(new Intent(Intent.ACTION_SENDTO,
+                            Uri.parse("mailto:" + Uri.encode(x))).putExtra(Intent.EXTRA_SUBJECT, y)); break;
+                        case "web_search": startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(x)))); break;
+                        case "youtube": startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(x)))); break;
+                        case "settings": {
+                            String s = Settings.ACTION_SETTINGS;
+                            if ("wifi".equals(x)) s = Build.VERSION.SDK_INT >= 29 ? Settings.Panel.ACTION_WIFI : Settings.ACTION_WIFI_SETTINGS;
+                            else if ("bluetooth".equals(x)) s = Settings.ACTION_BLUETOOTH_SETTINGS;
+                            else if ("display".equals(x)) s = Settings.ACTION_DISPLAY_SETTINGS;
+                            else if ("sound".equals(x)) s = Settings.ACTION_SOUND_SETTINGS;
+                            else if ("apps".equals(x)) s = Settings.ACTION_APPLICATION_SETTINGS;
+                            else if ("assistant".equals(x)) s = Settings.ACTION_VOICE_INPUT_SETTINGS;
+                            startActivity(new Intent(s)); break; }
+                        case "assistant_role": {
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                RoleManager rm = (RoleManager) getSystemService(Context.ROLE_SERVICE);
+                                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT))
+                                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 2001);
+                                else startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+                            } else startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+                            break; }
+                        case "clipboard": {
+                            ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cb != null) cb.setPrimaryClip(ClipData.newPlainText("BAZ", x));
+                            break; }
+                        case "vibrate": {
+                            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                            if (v != null) v.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));
+                            break; }
+                        default: Log.w("BAZ_DEVICE", "unknown action " + a);
+                    }
+                    Log.i("BAZ_DEVICE", "action=" + a);
+                } catch (Exception e) { Log.w("BAZ_DEVICE", a + ": " + e); }
+            });
+            return "ok:" + a;
         }
 
         @JavascriptInterface

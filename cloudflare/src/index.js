@@ -5,7 +5,7 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.9.2";
+const CURRENT_APP_VERSION = "1.9.2"; // Antigravity bumps to 2.0.0 after APK upload
 const CURRENT_APP_VERSION_CODE = 192;
 
 const LANG_LABELS = {
@@ -2814,6 +2814,27 @@ export default {
 
 
 
+
+    // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
+    if (pathname === "/api/integrations" && request.method === "GET") {
+      return jsonResponse({
+        version: "2.0.0",
+        integrations: [
+          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","GDELT","Google/Bing News RSS"], endpoint:"/api/discovery" },
+          { id:"search", name:"Rechèch", kind:"api", status:"live", sources:["DuckDuckGo Instant","GDELT","Wikimedia Commons","Reddit/Bluesky/HN"], endpoint:"/api/search" },
+          { id:"research", name:"Rechèch pwofon", kind:"api", status:"live", endpoint:"/api/research" },
+          { id:"weather", name:"Meteyo", kind:"api", status:"live", sources:["Open-Meteo"], link:"https://open-meteo.com" },
+          { id:"maps", name:"Kat / Direksyon", kind:"api+intent", status:"live", sources:["OpenStreetMap Nominatim/Overpass"], endpoint:"/api/places", link:"https://www.openstreetmap.org" },
+          { id:"geocode", name:"Kote m ye", kind:"api", status:"live", endpoint:"/api/geocode" },
+          { id:"video", name:"Videyo / Mizik", kind:"link", status:"live", sources:["YouTube","SoundCloud"], link:"https://www.youtube.com" },
+          { id:"translate", name:"Tradiksyon", kind:"link", status:"link-only", note:"Lyen ofisyèl sèlman; pa gen kle API peye san apwobasyon Fred.", link:"https://translate.google.com/?sl=auto&tl=ht" },
+          { id:"stt", name:"Vwa -> Tèks", kind:"device+api", status:"live", sources:["Android ht-HT cloud/on-device","Groq whisper-large-v3-turbo ht"] },
+          { id:"tts", name:"Tèks -> Vwa Fatiman", kind:"on-device", status:"live", note:"Offline natif; pa janm fr-HT an silans." },
+          { id:"device", name:"Asistan aparèy", kind:"android-intents", status:"consent", note:"Louvri aplikasyon, flach, volim, alam, kat, rele/mesaj konpoze sèlman. Android pa pèmèt BAZ voye SMS/rele otomatikman san pèmisyon espesyal." },
+          { id:"feedback", name:"Aprantisaj / Feedback", kind:"local-first", status:"live", endpoint:"/api/feedback", note:"Sou aparèy la an premye; voye sèlman si itilizatè aktive." }
+        ]
+      });
+    }
     if (pathname === "/api/discovery" && (request.method === "POST" || request.method === "GET")) {
       let body = {}; try { body = await request.json(); } catch {}
       try { return json(await buildDiscovery(body || {})); }

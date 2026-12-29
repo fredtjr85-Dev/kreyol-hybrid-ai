@@ -1,0 +1,9 @@
+# BAZ dev / bug log
+- 2.0.0/200 (2026-12-29): device assistant bridge + consent, integrations registry, structured STT sense gate, thumbs learning, on-device dev log. Known limits: dial/SMS compose-only (Android), assistant role needs system grant, translate link-only (no paid key).
+- 1.9.2/192: declutter top bar, transcribing button removed.
+- 1.9.1/191: Haitian source tiers, hashtags, Golden Nugget, card tints.
+- 1.9.0/190: Bagay Nèf, Rechèch tabs, multilingual read-original, theme-save fix.
+- 1.8.1/181: STT quality/mic gain/gibberish reject, Bagay Nouvo shelved.
+- 1.8.0/180: money numbers, STT generation fix, long article.
+- 1.7.0/170: vent- numbers. 1.6.9: lexicon/timings. 1.6.8: STT speed native-first.
+- Gates permanent: full Java compile, aapt2, vectors (docs/PRE_PUSH_CHECKLIST.md). In-app log: Paramèt > Log devlopman / bug.
