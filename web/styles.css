@@ -1926,3 +1926,33 @@ html[data-theme="light"] .suggestion-chip {
 button,.btn,.wake-pill{transition:transform .25s var(--baz-ease),opacity .25s var(--baz-ease),background .25s var(--baz-ease)}
 button:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* 1.6.4 themes (Fred mockups) */
+:root{--baz-glow:.6;--baz-glass:.5}
+html[data-theme="nwa-vet"]{--bg:#07181A;--surface:rgba(255,255,255,.06);--surface-muted:rgba(255,255,255,.09);--border:rgba(255,255,255,.10);--fg:#F2F7F5;--fg-secondary:#9FB8B2;--accent:#0E3A3D;--accent-hover:#14524F;--accent-soft:rgba(245,158,11,.22);--baz-shell-color:#F2F7F5;--radius:24px;--shadow-sm:0 4px 18px rgba(0,0,0,.35);--shadow-lg:-16px 0 40px rgba(0,0,0,.5)}
+html[data-theme="nwa-vet"] body{background:radial-gradient(600px 400px at 0% 20%,rgba(255,170,80,calc(.25*var(--baz-glow))),transparent),linear-gradient(160deg,#07181A,#0B2426)}
+html[data-theme="lavann-kle"]{--bg:#F6F2FA;--surface:rgba(255,255,255,.65);--surface-muted:rgba(255,255,255,.85);--border:rgba(255,255,255,.8);--fg:#241B33;--fg-secondary:#7A718C;--accent:#8B5CF6;--accent-hover:#7C3AED;--accent-soft:rgba(139,92,246,.14);--baz-shell-color:#4C1D95;--radius:28px;--shadow-sm:0 4px 18px rgba(139,92,246,.14);--shadow-lg:-16px 0 40px rgba(139,92,246,.18)}
+html[data-theme="lavann-kle"] body{background:radial-gradient(700px 420px at 80% 0%,rgba(253,232,216,calc(.9*var(--baz-glow))),transparent),radial-gradient(700px 500px at 10% 90%,rgba(233,223,247,.95),transparent),#F6F2FA}
+html[data-theme="ve-lannwit"]{--bg:#141433;--surface:rgba(255,255,255,.05);--surface-muted:rgba(255,255,255,.09);--border:rgba(255,255,255,.18);--fg:#F5F3FF;--fg-secondary:#C4B5FD;--accent:#6D28D9;--accent-hover:#7C3AED;--accent-soft:rgba(46,196,182,.18);--baz-shell-color:#F5F3FF;--radius:28px;--shadow-sm:0 4px 18px rgba(0,0,0,.4);--shadow-lg:-16px 0 40px rgba(0,0,0,.55)}
+html[data-theme="ve-lannwit"] body{background:radial-gradient(520px 520px at 85% 8%,rgba(181,23,158,calc(.45*var(--baz-glow))),transparent),radial-gradient(560px 560px at 8% 92%,rgba(46,196,182,calc(.35*var(--baz-glow))),transparent),radial-gradient(600px 600px at 50% 50%,rgba(67,97,238,.28),transparent),#141433}
+.glass-panel{backdrop-filter:blur(calc(6px + 18px*var(--baz-glass)))}
+.baz-theme-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px;margin:10px 0}
+.baz-theme-card{min-height:56px;border-radius:14px;border:2px solid var(--border);cursor:pointer;font:inherit;font-size:12px;font-weight:700;padding:8px;text-align:left}
+.baz-theme-card[aria-checked="true"]{outline:3px solid var(--baz-mango);outline-offset:1px}
+.baz-theme-card[data-t="navy"]{background:#071826;color:#FFF8EE}.baz-theme-card[data-t="light"]{background:#FFF8EE;color:#071826}
+.baz-theme-card[data-t="nwa-vet"]{background:linear-gradient(140deg,#07181A,#0B2426 60%,#7A4A12);color:#F2F7F5}
+.baz-theme-card[data-t="lavann-kle"]{background:linear-gradient(140deg,#F6F2FA,#E9DFF7 55%,#FDE8D8);color:#241B33}
+.baz-theme-card[data-t="ve-lannwit"]{background:radial-gradient(circle at 85% 10%,#B5179E,transparent 55%),radial-gradient(circle at 10% 95%,#2EC4B6,transparent 55%),#141433;color:#F5F3FF}
+#settings-drawer{width:min(360px,92vw)}
+.baz-desktop-nav,.baz-desktop-right{display:none}
+@media(min-width:1024px){
+ .app-shell{display:grid;grid-template-columns:240px 1fr 320px;grid-template-rows:auto 1fr}
+ .topbar{grid-column:2}.chat-main{grid-column:2;min-width:0}
+ .baz-desktop-nav{display:flex;flex-direction:column;gap:6px;grid-row:1/3;padding:18px 14px;border-right:1px solid var(--border);background:var(--surface)}
+ .baz-desktop-right{display:block;grid-row:1/3;grid-column:3;padding:18px 14px;border-left:1px solid var(--border);background:var(--surface);overflow:auto}
+ .baz-desktop-nav button{min-height:44px;text-align:left;border:1px solid transparent;background:transparent;color:var(--fg);border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer}
+ .baz-desktop-nav button:hover{background:var(--accent-soft)}
+ .baz-right-card{display:block;padding:10px;margin:8px 0;border:1px solid var(--border);border-radius:14px;color:var(--fg);text-decoration:none}
+}
+@media(min-width:768px) and (max-width:1023px){.app-shell{max-width:860px}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

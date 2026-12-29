@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.3";
-  const APP_VERSION_CODE = 163;
+  const APP_VERSION = "1.6.4";
+  const APP_VERSION_CODE = 164;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1350,7 +1350,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.3";
+  const CURRENT_APP_VERSION = "1.6.4";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1545,7 +1545,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.3`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.4`;
             done(false);
           }
         };
@@ -1951,9 +1951,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.3.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.4.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.3`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.4`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -1962,7 +1962,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.3`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.4`;
         }
       }
       if (!st.supported) {
@@ -2769,7 +2769,7 @@ console.log(data.backend, data.response, data.audio_url);`;
       speechRate: typeof stored.speechRate === "number" ? stored.speechRate : parseFloat(safeGet(SPEECH_RATE_KEY, "0.95")) || 0.95,
       speechPitch: typeof stored.speechPitch === "number" ? stored.speechPitch : parseFloat(safeGet(SPEECH_PITCH_KEY, "1.0")) || 1.0,
       fatimanUrl: typeof stored.fatimanUrl === "string" ? stored.fatimanUrl : String(safeGet(FATIMAN_URL_KEY, "")).trim().replace(/\/+$/, ""),
-      theme: stored.theme === "light" || stored.theme === "navy" ? stored.theme : (safeGet("baz_theme", "navy") === "light" ? "light" : "navy"),
+      theme: ["navy","light","nwa-vet","lavann-kle","ve-lannwit"].includes(stored.theme) ? stored.theme : (["navy","light","nwa-vet","lavann-kle","ve-lannwit"].includes(safeGet("baz_theme","navy")) ? safeGet("baz_theme","navy") : "navy"),
       fontSize: stored.fontSize || safeGet(FONT_SIZE_KEY, "md"),
       apiUrl,
       mode: stored.mode === "local_only" ? "local_only" : "cloud_first",
@@ -3485,7 +3485,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
 
 
-  // 1.6.3 connected + side-button settings (Paramèt only, persisted)
+  // 1.6.4 connected + side-button settings (Paramèt only, persisted)
   window.__bazConnectedSettings = () => {
     const g = (id, dflt) => { const el = $(id); return el ? Boolean(el.checked) : dflt; };
     return { internet: g("connected-internet-toggle", true), news: g("connected-news-toggle", true),
@@ -3502,7 +3502,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.addEventListener("online", () => { try {
     const q = JSON.parse(localStorage.getItem("baz_offline_queue") || "[]");
     if (q.length) { localStorage.removeItem("baz_offline_queue"); submitText(q[0]); } } catch (_) {} });
-  // Hold-B (1.6.3): NO main-screen Konvèsasyon/Hands-free chips, NO top
+  // Hold-B (1.6.4): NO main-screen Konvèsasyon/Hands-free chips, NO top
   // Hey Baz pill. Paramèt toggles only (separate keys, defaults unchanged:
   // Konvèsasyon ON, Hands-free OFF). Tap B = one turn; hold B 600ms =
   // toggle Hands-free (haptic + chime, long-press never fires tap).
@@ -3529,7 +3529,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     document.head.appendChild(style);
     const bar = document.createElement("div");
     bar.id = "baz-listen-bar"; bar.setAttribute("role", "status"); bar.setAttribute("aria-live", "polite");
-    bar.innerHTML = '<span class="baz-bar-wave" aria-hidden="true"><i></i><i></i><i></i></span><span id="baz-listen-label">Ap koute...</span>';
+    bar.innerHTML = '<span class="baz-bar-wave" aria-hidden="true"><i></i><i></i><i></i></span><span id="baz-listen-label">Pale ak Baz ou, m\'ap tandew!</span>';
     if (composerWrap && composerBox) composerWrap.insertBefore(bar, composerBox);
     else if (composerWrap) composerWrap.appendChild(bar);
     if (offline && !document.getElementById("baz-offline-banner")) {
@@ -3593,7 +3593,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     window.__setBazState = function (mode, msg) {
       if (origSetState) origSetState(mode, msg);
       const label = document.getElementById("baz-listen-label");
-      const labels = { listening: "Ap koute...", thinking: "Ap reflechi...", speaking: "BAZ ap pale...", wake: "Ap koute..." };
+      const labels = { listening: "Pale ak Baz ou, m'ap tandew!", thinking: "Ap reflechi...", speaking: "BAZ ap pale...", wake: "Pale ak Baz ou, m'ap tandew!" };
       if (labels[mode]) { if (label) label.textContent = labels[mode]; bar.classList.add("on"); }
       else if (!keepListening) bar.classList.remove("on");
       if (mode === "idle" && window.__bazMicOwner && !state.recording)
@@ -3622,5 +3622,70 @@ console.log(data.backend, data.response, data.audio_url);`;
       }
       return false;
     };
+  })();
+
+  // 1.6.4 themes/desktop/greetings
+  (function baz164(){
+    const THEMES=[["navy","BAZ Navy"],["light","Off-White"],["nwa-vet","Nwa Vèt"],["lavann-kle","Lavann Klè"],["ve-lannwit","Vè Lannwit"]];
+    const apply=(t)=>{ if(!THEMES.some(x=>x[0]===t)) t="navy";
+      document.documentElement.setAttribute("data-theme",t);
+      try{localStorage.setItem("baz_theme",t);}catch(_){}
+      const sel=document.getElementById("ui-theme-select"); if(sel) sel.value=t;
+      document.querySelectorAll(".baz-theme-card").forEach(c=>c.setAttribute("aria-checked",String(c.dataset.t===t))); };
+    window.__bazApplyTheme=apply;
+    const box=document.getElementById("baz-theme-previews");
+    if(box){ THEMES.forEach(([t,label])=>{ const b=document.createElement("button");
+      b.type="button"; b.className="baz-theme-card"; b.dataset.t=t; b.setAttribute("role","radio"); b.textContent=label;
+      b.addEventListener("click",()=>apply(t)); box.appendChild(b); }); }
+    const sel=document.getElementById("ui-theme-select");
+    if(sel) sel.addEventListener("change",()=>apply(sel.value));
+    [["baz-glow-range","--baz-glow"],["baz-glass-range","--baz-glass"]].forEach(([id,v])=>{
+      const el=document.getElementById(id); if(!el) return;
+      try{ const saved=localStorage.getItem("baz_"+id); if(saved!==null) el.value=saved; }catch(_){}
+      const set=()=>{ document.documentElement.style.setProperty(v,String(el.value/100));
+        try{localStorage.setItem("baz_"+id,el.value);}catch(_){} };
+      el.addEventListener("input",set); set(); });
+    let savedTheme="navy"; try{savedTheme=localStorage.getItem("baz_theme")||"navy";}catch(_){}
+    apply(savedTheme);
+    // Greetings cycle (time/day, no repeat consecutively)
+    window.__bazGreeting=()=>{ const now=new Date(), h=now.getHours(), d=now.getDay();
+      const pool=h<5?["Ou poko dòmi? M la pou ou.","Bonswa, m la si w bezwen m."]:
+        h<12?["Bonjou maten, kijan m ka ede w?","Bonjou! Sa n ap fè jodi a?"]:
+        h<18?["Bon apre midi, kijan m ka ede w?","Bon apre midi! Pale ak Baz ou."]:
+        ["Bonswa, kijan m ka ede w?","Bonswa! Sa k ap pase?"];
+      if(d===0||d===6) pool.push("Bon wikenn! Kijan m ka ede w?");
+      let last=""; try{last=localStorage.getItem("baz_last_greeting")||"";}catch(_){}
+      const choices=pool.filter(g=>g!==last); const g=choices[Math.floor(Math.random()*choices.length)]||pool[0];
+      try{localStorage.setItem("baz_last_greeting",g);}catch(_){} return g; };
+    const conn=document.getElementById("conn-label");
+    if(conn && /Pale ak Baz/.test(conn.textContent)) conn.textContent=window.__bazGreeting();
+    // Desktop nav + right news panel (CSS shows >=1024px only)
+    const shell=document.querySelector(".app-shell");
+    if(shell && !document.querySelector(".baz-desktop-nav")){
+      const nav=document.createElement("nav"); nav.className="baz-desktop-nav"; nav.setAttribute("aria-label","BAZ");
+      nav.innerHTML='<strong style="font-size:20px">BAZ</strong><small>Asistan AI an Kreyòl</small>';
+      [["Akèy",()=>window.scrollTo(0,0)],["Konvèsasyon",()=>{const i=document.getElementById("chat-input"); if(i)i.focus();}],
+       ["Nouvèl",()=>{if(window.submitText)window.submitText("Ki nouvèl jodi a Ayiti?");}],
+       ["Rechèch",()=>{const i=document.getElementById("chat-input"); if(i){i.value="Fè rechèch pwofon sou "; i.focus();}}],
+       ["Paramèt",()=>{const b=document.getElementById("settings-btn"); if(b)b.click();}]]
+       .forEach(([label,fn])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);nav.appendChild(b);});
+      shell.insertBefore(nav,shell.firstChild);
+      const right=document.createElement("aside"); right.className="baz-desktop-right";
+      right.innerHTML='<h3>Nouvèl Ayiti</h3><div id="baz-right-news"><small>Ap chèche...</small></div>';
+      shell.appendChild(right);
+      if(navigator.onLine){ fetch("/api/research",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({query:"Ki nouvèl jodi a Ayiti?",mode:"news"})}).then(r=>r.json()).then(d=>{
+          const el=document.getElementById("baz-right-news"); if(!el) return;
+          const src=(d.sources||[]).slice(0,6);
+          el.innerHTML=src.length?src.map(s=>'<a class="baz-right-card" target="_blank" rel="noopener" href="'+
+            String(s.url).replace(/"/g,"")+'"><strong>'+String(s.title||"").replace(/</g,"&lt;")+
+            '</strong><br><small>'+String(s.source||"")+" "+String(s.published_at||"")+"</small></a>").join("")
+            :"<small>M pa jwenn sous serye kounye a.</small>";
+        }).catch(()=>{const el=document.getElementById("baz-right-news"); if(el)el.innerHTML="<small>M pa jwenn sous serye kounye a.</small>";}); }
+    }
+    document.addEventListener("keydown",(e)=>{
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();const i=document.getElementById("chat-input");if(i)i.focus();}
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="n"){e.preventDefault();const b=document.getElementById("clear-chat-btn");if(b)b.click();}
+    });
   })();
 })();

@@ -16,7 +16,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.6.3" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=1.6.4" />
 <style>
 .baz-source-cards{display:grid;gap:8px;margin-top:8px}.baz-source-card{display:flex;gap:10px;padding:10px;border-radius:14px;background:rgba(255,255,255,.06);color:inherit;text-decoration:none}
 .baz-source-card img{width:72px;height:72px;object-fit:cover;border-radius:10px}.baz-source-card small{opacity:.75;display:block}
@@ -305,7 +305,13 @@
             <select id="ui-theme-select">
               <option value="navy" selected>Navy (#071826)</option>
               <option value="light">Off-White (#FFF8EE)</option>
+              <option value="nwa-vet">Nwa Vèt</option>
+              <option value="lavann-kle">Lavann Klè</option>
+              <option value="ve-lannwit">Vè Lannwit</option>
             </select>
+            <div id="baz-theme-previews" class="baz-theme-previews" role="radiogroup" aria-label="Chwazi tèm"></div>
+            <label for="baz-glow-range">Limyè (glow)</label><input id="baz-glow-range" type="range" min="0" max="100" value="60">
+            <label for="baz-glass-range">Transparans vè</label><input id="baz-glass-range" type="range" min="0" max="100" value="50">
           </div>
           <div class="field">
             <label for="font-size-select">Gwosè tèks</label>
@@ -441,6 +447,9 @@
               <select id="emb-theme">
                 <option value="dark" selected>Navy (#071826)</option>
                 <option value="light">Off-White (#FFF8EE)</option>
+              <option value="nwa-vet">Nwa Vèt</option>
+              <option value="lavann-kle">Lavann Klè</option>
+              <option value="ve-lannwit">Vè Lannwit</option>
                 <option value="auto">Auto (Sistèm)</option>
               </select>
             </div>
@@ -544,8 +553,8 @@
   </aside>
 
   <script src="/sdk/kreyol-widget.js?v=1.5.0" defer></script>
-  <script src="/sdk/fatiman-onnx.js?v=1.6.3" defer></script>
+  <script src="/sdk/fatiman-onnx.js?v=1.6.4" defer></script>
   <script src="/sdk/export-connectors.js?v=1.5.7" defer></script>
-  <script src="/studio/assets/app.js?v=1.6.3" defer></script>
+  <script src="/studio/assets/app.js?v=1.6.4" defer></script>
 </body>
 </html>

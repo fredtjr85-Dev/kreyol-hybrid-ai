@@ -1848,11 +1848,26 @@ const NEWS_CATEGORIES={ayiti:"Ayiti OR Haiti",florida:"Haiti diaspora Florida OR
   monn:"world news",espo:"sports OR espò",biznis:"business economy",teknoloji:"technology",legliz:"church legliz kretyen"};
 function detectConnectedIntent(text){
   const q=String(text||"").toLowerCase();
-  if(/(rechèch pwofon|rechech pwofon|deep research|fè rechèch|fe rechech|rechèch elaji)/.test(q)) return "deep";
-  if(/(nouvèl|nouvel|news|aktyalite|ki sa k ap pase|tit jodi)/.test(q)) return "news";
+  if(/(rechèch pwofon|rechech pwofon|deep research|fè rechèch|fe rechech|rechèch elaji|eksplike an detay|fè atik|konpare|istwa)/.test(q)) return "deep";
+  if(/(nouvèl|nouvel|news|aktyalite|actualit|ki sa k ap pase|ki sa k pase|dènye|tit jodi|jodi a)/.test(q)) return "news";
   if(/(sosyal|social|twitter|facebook|instagram|tiktok|tandans|trending|sa moun ap di)/.test(q)) return "social";
   if(/(imaj|foto|image|picture|videyo|video|youtube)/.test(q)) return "media";
   return "";
+}
+
+function expandQueryHT(q){ return String(q||"")
+  .replace(/Ayiti/gi,"Ayiti Haiti Haïti").replace(/Pòtoprens|Potoprens/gi,"Port-au-Prince Pòtoprens")
+  .replace(/nouvèl|nouvel/gi,"news actualités nouvèl"); }
+async function fetchGdelt(query,signal){
+  try{ const u="https://api.gdeltproject.org/api/v2/doc/doc?query="+
+    encodeURIComponent(query+" (sourcecountry:HT OR Haiti)")+
+    "&mode=ArtList&maxrecords=12&format=json&sort=DateDesc&timespan=3d";
+    const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
+    if(!r.ok) return []; const d=await r.json();
+    return (d.articles||[]).map(a=>({title:String(a.title||"").slice(0,140),url:a.url||"",
+      snippet:String(a.domain||"GDELT"),published_at:a.seendate||"",source:a.domain||"GDELT",type:"news"}))
+      .filter(s=>/^https?:\/\//i.test(s.url));
+  }catch{return[];}
 }
 async function gatherConnectedSources(query,mode){
   const q=String(query||"").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi,"").trim()||String(query||"");
@@ -1882,7 +1897,15 @@ async function gatherConnectedSources(query,mode){
           source:"Wikimedia Commons",type:"image",published_at:""};}).filter(s=>s.url&&s.image);
       }catch{return[];}})());
     }
+    if(mode==="news"||mode==="deep"){
+      const eq=expandQueryHT(q);
+      jobs.push(fetchGdelt(eq,ac.signal));
+      jobs.push(_fetchRss("https://www.alterpresse.org/spip.php?page=backend","news",ac.signal));
+      jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml","news",ac.signal));
+      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(eq)}&hl=en&gl=US&ceid=US:en`,"news",ac.signal));
+    }
     const lists=await Promise.all(jobs);
+    gatherConnectedSources.lastDiag=lists.map(l=>l.length).join(",");
     const seen=new Set(),out=[];
     for(const s of lists.flat()){
       if(!s||!/^https?:\/\//i.test(s.url||"")) continue;
@@ -2023,8 +2046,20 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     }
   }
 
-  const extracted = extractSuggestions(raw, userLanguage);
+  let extracted = extractSuggestions(raw, userLanguage);
   let displayText = normalizeDisplay(extracted.text);
+  if (deepMode && sources.length>=3) {
+    const words=displayText.split(/\s+/).filter(Boolean).length;
+    const cites=(displayText.match(/\[\d+\]/g)||[]).length;
+    if (words<600 || cites<3) {
+      try { const more=await callGeminiLLM(
+        cleaned+"\n\nElaji atik la: 800-1200 mo, Tit, Rezime, Kontèks, 3-5 seksyon, Sa sous yo di/dezakò, Konklizyon, sitasyon [n]. Pa envante sous.",
+        history, env, deviceClock, userLanguage, userLocation, searchContext+"\nDRAFT:\n"+displayText, true, userMemory);
+        const ex2=extractSuggestions(more.text,userLanguage); const t2=normalizeDisplay(ex2.text);
+        if (t2.split(/\s+/).filter(Boolean).length>words) displayText=t2;
+      } catch(e){ console.log(JSON.stringify({event:"deep_expansion_failed",error:String(e)})); }
+    }
+  }
   // Guarantee a Sources footer inside reports when verified search sources exist
   if (isReport && sources.length && !/##\s*(sous|sources|referans)/i.test(displayText)) {
     const footerLines = sources.map((s, i) => `${i + 1}. [${s.title}](${s.url})`).join("\n");
@@ -2058,6 +2093,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     audio_base64: null,
     sampling_rate: null,
     latency_ms: Date.now() - started,
+    connected_diag: { intent: connectedMode||"", sources: sources.length,
+      source_counts: gatherConnectedSources.lastDiag||"", query: searchQuery },
   };
 }
 
