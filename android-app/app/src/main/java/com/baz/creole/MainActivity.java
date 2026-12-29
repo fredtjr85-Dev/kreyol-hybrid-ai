@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -68,6 +70,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private PermissionRequest pendingWebPermission;
     private TextToSpeech nativeTts;
     private boolean ttsReady = false;
+    private volatile boolean offlineMode = false; // Phase 2.1 D: bundled UI same-origin
     private String activeVoiceInfo = "unavailable";
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -135,6 +138,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     }
                 } catch (Exception ignored) {
                 }
+                // Phase 2.1 D: offline -> bundled assets/web under SAME https
+                // origin /studio (localStorage/settings + API base preserved).
+                if (offlineMode && request != null && request.getUrl() != null
+                        && "kreyol-hybrid-ai.fjtrealestate.workers.dev".equals(request.getUrl().getHost())) {
+                    WebResourceResponse local = serveBundledWeb(request.getUrl().getPath());
+                    if (local != null) return local;
+                }
                 return super.shouldInterceptRequest(view, request);
             }
 
@@ -146,20 +156,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request != null && request.isForMainFrame()) {
-                    String offlineHtml = "<!DOCTYPE html><html lang='ht'><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                            + "<style>body{background:#071826;color:#FFF8EE;font-family:sans-serif;display:flex;flex-direction:column;"
-                            + "align-items:center;justify-content:center;height:90vh;margin:0;text-align:center;padding:24px;}"
-                            + "button{margin-top:18px;padding:14px 28px;border:none;border-radius:12px;background:#0B4F6C;"
-                            + "color:#FFF8EE;font-size:16px;font-weight:700;}</style></head><body>"
-                            + "<h1>BAZ</h1><p>Pale ak Baz ou.</p>"
-                            + "<p style='opacity:.75'>Pa gen koneksyon entènèt kounye a. Verifye Wi-Fi ou epi eseye ankò.</p>"
-                            + "<button onclick=\"location.href='" + BAZ_URL + "'\">Eseye ankò</button>"
-                            + "</body></html>";
-                    view.loadDataWithBaseURL(null, offlineHtml, "text/html", "UTF-8", null);
+                if (request != null && request.isForMainFrame() && !offlineMode) {
+                    // Phase 2.1 D: never dead-end on a static page. Switch to
+                    // bundled UI served same-origin; native TTS stays alive.
+                    offlineMode = true;
+                    Log.w("BAZ_OFFLINE", "main-frame error -> bundled UI: " + error);
+                    view.post(() -> view.loadUrl(BAZ_URL + "?offline=1&v=" + getInstalledVersionName()));
                 }
             }
         });
+
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -192,10 +198,57 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 webView.clearCache(true);
                 prefs.edit().putInt("last_version_code", currentCode).apply();
             }
-            webView.loadUrl(BAZ_URL + "?v=" + getInstalledVersionName() + "&t=" + System.currentTimeMillis());
+            if (!hasNetwork()) offlineMode = true;
+            webView.loadUrl(BAZ_URL + (offlineMode ? "?offline=1&v=" : "?v=") + getInstalledVersionName() + "&t=" + System.currentTimeMillis());
         }
         checkForAppUpdate(false);
     }
+
+
+    private boolean hasNetwork() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            android.net.Network net = cm.getActiveNetwork();
+            if (net == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) { return true; }
+    }
+    /** Map same-origin paths to assets/web. API paths get graceful Kreyol 503. */
+    private WebResourceResponse serveBundledWeb(String path) {
+        try {
+            if (path == null) path = "/studio";
+            if (path.startsWith("/api/") || path.equals("/health") || path.equals("/app-version")) {
+                String json = "{\"error\":\"offline\",\"message_ht\":\"Mòd offline — vwa Fatiman aktif. Chat ap tann koneksyon.\",\"queued\":true}";
+                Map<String,String> h = new HashMap<>(); h.put("Cache-Control","no-store");
+                return new WebResourceResponse("application/json","UTF-8",503,"Offline",h,
+                    new java.io.ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            }
+            String asset;
+            if (path.equals("/studio") || path.equals("/studio/") || path.equals("/")) asset = "web/index.html";
+            else if (path.equals("/studio/assets/app.js")) asset = "web/app.js";
+            else if (path.equals("/studio/assets/styles.css")) asset = "web/styles.css";
+            else if (path.startsWith("/sdk/") || path.startsWith("/brand/")) asset = "web" + path;
+            else if (path.equals("/embed.html")) asset = "web/embed.html";
+            else return null;
+            if (asset.contains("..")) return null;
+            InputStream is = getAssets().open(asset);
+            String mime = "application/octet-stream";
+            if (asset.endsWith(".html")) mime = "text/html";
+            else if (asset.endsWith(".js")) mime = "application/javascript";
+            else if (asset.endsWith(".css")) mime = "text/css";
+            else if (asset.endsWith(".json")) mime = "application/json";
+            else if (asset.endsWith(".png")) mime = "image/png";
+            else if (asset.endsWith(".gif")) mime = "image/gif";
+            Map<String,String> h = new HashMap<>(); h.put("Cache-Control","no-cache");
+            return new WebResourceResponse(mime,"UTF-8",200,"OK",h,is);
+        } catch (Exception e) {
+            Log.w("BAZ_OFFLINE","serveBundledWeb "+path+": "+e);
+            return null;
+        }
+    }
+    public boolean isOfflineMode() { return offlineMode; }
 
     @Override
     public void onInit(int status) {
@@ -304,11 +357,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 public void onStarted(String id, String v) { dispatchTtsEvent(id, "started", v, ""); }
                 public void onFinished(String id, String v) { dispatchTtsEvent(id, "finished", v, ""); }
                 public void onError(String id, String v, String err) { dispatchTtsEvent(id, "error", v, err); }
+                public void onCancelled(String id, String v) { dispatchTtsEvent(id, "cancelled", v, ""); }
             });
         }
         @JavascriptInterface public boolean isNativeLoaded() { return fatiman.isLoaded(); }
         @JavascriptInterface public boolean hasNativeModel() { return fatiman.hasEmbeddedModel(); }
-        @JavascriptInterface public String getNativeDiag() { return fatiman.diag(); }
+        @JavascriptInterface public String getNativeDiag() { return fatiman.diag() + " offline=" + offlineMode; }
         @JavascriptInterface public void preloadNative() { fatiman.preloadAsync(); }
         @JavascriptInterface public String getNativeVoices() {
             StringBuilder sb = new StringBuilder();
@@ -345,9 +399,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private String getInstalledVersionName() {
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pInfo.versionName != null ? pInfo.versionName : "1.6.0";
+            return pInfo.versionName != null ? pInfo.versionName : "1.6.1";
         } catch (Exception e) {
-            return "1.6.0";
+            return "1.6.1";
         }
     }
 
@@ -359,7 +413,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
             return pInfo.versionCode;
         } catch (Exception e) {
-            return 160;
+            return 161;
         }
     }
 

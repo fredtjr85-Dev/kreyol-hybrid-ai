@@ -1904,3 +1904,18 @@ html[data-theme="light"] .suggestion-chip {
   outline: 2px dashed var(--baz-mango);
   outline-offset: -4px;
 }
+
+/* Phase 2.1 UI polish — Muse design language, BAZ identity kept */
+:root{--baz-ease:cubic-bezier(.22,1,.36,1)}
+.baz-offline-banner{position:sticky;top:0;z-index:60;margin:8px auto;width:fit-content;max-width:92vw;
+ padding:8px 16px;border-radius:999px;background:linear-gradient(90deg,#0B4F6C,#123f7b 55%,#8c1d2f);
+ color:#FFF8EE;font-weight:700;font-size:13px;letter-spacing:.02em;box-shadow:0 8px 24px rgba(0,0,0,.28);
+ transition:opacity .35s var(--baz-ease),transform .35s var(--baz-ease)}
+.baz-conversation-chip{position:fixed;right:14px;bottom:96px;z-index:60;border:1px solid rgba(255,248,238,.35);
+ border-radius:999px;padding:9px 14px;background:rgba(7,24,38,.88);color:#FFF8EE;font-weight:700;font-size:12px;
+ backdrop-filter:blur(10px);transition:all .3s var(--baz-ease)}
+.baz-conversation-chip[aria-pressed="true"]{background:linear-gradient(90deg,#0B4F6C,#b8860b);border-color:transparent}
+#onnx-diag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.2em;line-height:1.2}
+button,.btn,.wake-pill{transition:transform .25s var(--baz-ease),opacity .25s var(--baz-ease),background .25s var(--baz-ease)}
+button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

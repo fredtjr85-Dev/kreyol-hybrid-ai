@@ -18,8 +18,8 @@ ORT_VERSION="1.20.0"
 ORT_CACHE="$DIR/.ort-cache"
 ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
 ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
-VERSION_CODE=160
-VERSION_NAME="1.6.0-offline"
+VERSION_CODE=161
+VERSION_NAME="1.6.1-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
@@ -37,7 +37,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v1.6.0-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v1.6.1-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -55,6 +55,29 @@ echo "==> 1/8 Staging Fatiman-TTS-v2-onnx assets (excluding WebView ort/ WASM)..
 cp -r "$MODEL_DIR"/* "$ASSETS_TMP/fatiman-onnx/"
 rm -rf "$ASSETS_TMP/fatiman-onnx/ort"
 find "$ASSETS_TMP" -name "*.wasm" -delete
+
+echo "==> 1b/8 Staging bundled offline web UI into assets/web (Phase 2.1 D)..."
+# Exact staging list (Antigravity): keep in sync with MainActivity offline map.
+WEB_ASSETS=(
+  "index.html" "embed.html" "app.js" "styles.css"
+  "sdk/fatiman-onnx.js" "sdk/kreyol-widget.js" "sdk/export-connectors.js"
+  "brand/brand-tokens.json"
+  "brand/app-icon/baz_app_icon_navy.png" "brand/app-icon/baz_app_icon_light.png"
+  "brand/logo/baz_black.png" "brand/logo/baz_icon.png"
+  "brand/logo/baz_master.png" "brand/logo/baz_white.png"
+  "brand/animation/baz_waveform_active_light.gif"
+  "brand/animation/baz_waveform_active_navy.gif"
+  "brand/animation/baz_waveform_active_transparent.gif"
+  "brand/animation/baz_waveform_thinking_light.gif"
+  "brand/animation/baz_waveform_thinking_navy.gif"
+  "brand/animation/baz_waveform_thinking_transparent.gif"
+)
+for f in "${WEB_ASSETS[@]}"; do
+  [ -f "$REPO_ROOT/web/$f" ] || { echo "ERROR: missing web asset web/$f"; exit 1; }
+  mkdir -p "$ASSETS_TMP/web/$(dirname "$f")"
+  cp "$REPO_ROOT/web/$f" "$ASSETS_TMP/web/$f"
+done
+echo "bundled web assets: ${#WEB_ASSETS[@]} files"
 
 echo "==> 2/8 Compiling resources (aapt2 compile)..."
 "$BT/aapt2" compile --dir "$SRC/res" -o "$BUILD/res_zip/res.zip"
@@ -111,7 +134,7 @@ keytool -genkeypair -v \
 
 echo "==> 8/8 Verifying signature, native libs & embedded model..."
 "$BT/apksigner" verify --verbose "$OUT_APK" | head -n 8
-unzip -l "$OUT_APK" | grep -E "lib/.*\.so|assets/fatiman-onnx/(bundle|flow_lm_main)" | head -n 25
+unzip -l "$OUT_APK" | grep -E "lib/.*\.so|assets/fatiman-onnx/(bundle|flow_lm_main)|assets/web/(index.html|app.js|styles.css)" | head -n 25
 ls -lh "$OUT_APK"
 sha256sum "$OUT_APK"
 echo "Install + device test:"

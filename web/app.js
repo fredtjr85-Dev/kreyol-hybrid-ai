@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.6.0";
-  const APP_VERSION_CODE = 160;
+  const APP_VERSION = "1.6.1";
+  const APP_VERSION_CODE = 161;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -694,6 +694,7 @@
   }
 
   async function submitText(text, opts = {}) {
+    if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(text)) return;
     const cleaned = String(text || "").trim();
     if (!cleaned) return;
     const researchBtnEl = $("research-mode-btn");
@@ -1298,7 +1299,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.6.0";
+  const CURRENT_APP_VERSION = "1.6.1";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1477,6 +1478,15 @@
               if (window.__setBazState) window.__setBazState("idle", "");
               if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK (natif)";
               callbacks.onEnd && callbacks.onEnd();
+              if (window.__bazConversationFollowUp) window.__bazConversationFollowUp(ttsText);
+            }
+            done(true);
+          } else if (ev.type === "cancelled") {
+            clearTimeout(timer);
+            if (!isStale()) {
+              voiceController.markSpeakingUi(false);
+              if (window.__setBazState) window.__setBazState("idle", "Kanpe.");
+              if (voiceStatus) voiceStatus.textContent = "Vwa kanpe.";
             }
             done(true);
           } else if (ev.type === "error") {
@@ -1484,7 +1494,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent += ` | ${nativeBridge.getNativeDiag()}`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.6.1`;
             done(false);
           }
         };
@@ -1890,9 +1900,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.6.0.
+          // Gate diag: "native loaded=true" (not wasm), app=1.6.1.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.0`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.6.1`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -1901,7 +1911,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.0`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.6.1`;
         }
       }
       if (!st.supported) {
@@ -3422,4 +3432,42 @@ console.log(data.backend, data.response, data.audio_url);`;
     if (hasNativeWake()) startWakeListener();
     else updateWakeUI('Tape "Hey Baz" yon fwa pou aktive mikwo a.');
   }
+
+  // Phase 2.1 C+D: conversation mode + intentional offline state.
+  (function bazPhase21() {
+    const offline = new URLSearchParams(location.search).get("offline") === "1" || !navigator.onLine;
+    if (offline && !document.getElementById("baz-offline-banner")) {
+      const b = document.createElement("div");
+      b.id = "baz-offline-banner"; b.className = "baz-offline-banner"; b.setAttribute("role","status");
+      b.textContent = "Mòd offline — vwa Fatiman aktif";
+      document.body.appendChild(b);
+    }
+    let convOn = true; try { convOn = localStorage.getItem("baz_conversation_mode") !== "false"; } catch (_) {}
+    let emptyListens = 0;
+    const chip = document.createElement("button");
+    chip.id = "baz-conversation-chip"; chip.type = "button"; chip.className = "baz-conversation-chip";
+    const paint = () => { chip.textContent = convOn ? "Konvèsasyon: ON" : "Konvèsasyon: OFF"; chip.setAttribute("aria-pressed", String(convOn)); };
+    chip.addEventListener("click", () => { convOn = !convOn; try{localStorage.setItem("baz_conversation_mode",String(convOn));}catch(_){} paint(); });
+    paint(); document.body.appendChild(chip);
+    window.__bazConversationFollowUp = (spokenText) => {
+      if (!convOn) return;
+      if (!/\?\s*$/.test(String(spokenText || "").trim())) return;
+      setTimeout(() => { // 350ms echo guard, AudioFocus TTS->recognizer via mic path
+        if (!state.busy && !state.recording) toggleMic();
+      }, 350);
+    };
+    window.__bazConversationStopCheck = (text) => {
+      const t = String(text || "").trim().toLowerCase();
+      if (!t) { if (++emptyListens >= 2) { convOn = false; paint(); } return true; }
+      emptyListens = 0;
+      if (["kanpe","ase","mèsi","mesi","bye","orevwa"].some(w => t === w || t.startsWith(w + " "))) {
+        convOn = false; paint();
+        if (window.NativeBridge && window.NativeBridge.stop) window.NativeBridge.stop();
+        if (window.__setBazState) window.__setBazState("idle", "Orevwa!");
+        return true;
+      }
+      return false;
+    };
+  })();
+
 })();
