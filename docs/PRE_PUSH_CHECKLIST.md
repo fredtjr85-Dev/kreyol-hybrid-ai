@@ -5,5 +5,6 @@ Before every push to feat/baz-native-tts-phase2, ALL gates must pass:
 3. Python vectors 178/178.
 4. Corpus 8/8.
 5. `aapt2 compile --dir android-app/app/src/main/res` + `aapt2 link` with AndroidManifest.xml + android.jar — full resource compile/link must pass (shortcuts.xml label incident: shortcutShortLabel/shortcutLongLabel must be @string refs, never literals). NEVER push res/ changes without aapt2.
-6. node --check web/app.js cloudflare/src/index.js; bash -n build_offline_apk.sh.
+6. FULL Java compile: `javac` ALL android-app Java sources (MainActivity, BazTextToSpeechService, FatimanNativeEngine, FatimanNormalize) against android.jar + ORT classes.jar/stubs — zero errors. NEVER push Java that only compiled FatimanNormalize (duplicate onNewIntent/@Override incident, 1.6.8).
+7. node --check web/app.js cloudflare/src/index.js; bash -n build_offline_apk.sh.
 No merge main, keystore untouched.

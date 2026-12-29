@@ -198,7 +198,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
 
             @Override
-            @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // 1.6.7: WebView renderer died (OOM on low-RAM). Log it and
                 // recover into the bundled offline UI instead of closing.
@@ -504,6 +503,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        // Merged: share/shortcut (1.6.7) + assist/voice-command (1.6.3).
+        String a = intent != null ? intent.getAction() : "";
+        if (Intent.ACTION_ASSIST.equals(a) || "android.intent.action.VOICE_COMMAND".equals(a)) {
+            Log.i("BAZ_MIC", "assist intent=" + a + " enabled=" + sideButtonEnabled + " trigger=sidebutton");
+            if (sideButtonEnabled) dispatchWakeEvent("wake", "");
+            return;
+        }
         handleIncomingIntent(intent);
     }
     private void handleIncomingIntent(Intent intent) {
@@ -991,14 +997,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return true;
         }
         return super.onKeyDown(keyCode, event);
-    }
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        String a = intent != null ? intent.getAction() : "";
-        if (Intent.ACTION_ASSIST.equals(a) || "android.intent.action.VOICE_COMMAND".equals(a)) {
-            Log.i("BAZ_MIC", "assist intent=" + a + " enabled=" + sideButtonEnabled + " trigger=sidebutton");
-            if (sideButtonEnabled) dispatchWakeEvent("wake", "");
-        }
     }
     private long lastWakeAt = 0;
     private void handleWakeResults(Bundle b) {
