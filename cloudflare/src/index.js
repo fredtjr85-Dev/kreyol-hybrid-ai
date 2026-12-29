@@ -2054,7 +2054,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1PR7WnF_5JioffAv2uLKpKcRfml1DAiKU/view";
+      "https://drive.google.com/file/d/1K2zYWMOtaKhzL4DRe5ZNaTAAzmTbzBac/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
