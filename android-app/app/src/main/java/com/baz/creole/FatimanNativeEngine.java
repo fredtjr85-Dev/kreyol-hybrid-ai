@@ -331,7 +331,7 @@ public final class FatimanNativeEngine {
         Map<String, T> tcFeeds = new HashMap<>();
         tcFeeds.put("token_ids", T.l(idArr, 1, idArr.length));
         Map<String, T> tcOut = run(textCond, tcFeeds);
-        T textEmb = tcOut.get(textCond.getOutputNames().get(0));
+        T textEmb = tcOut.get(textCond.getOutputNames().iterator().next());
 
         KvPrefix prefix = voicePrefix(voice, dim, layers);
         List<T> curK = new ArrayList<>(prefix.k), curV = new ArrayList<>(prefix.v);
@@ -372,7 +372,7 @@ public final class FatimanNativeEngine {
             flowFeeds.put("t", T.f(new float[]{1f}, 1, 1));
             flowFeeds.put("x", T.f(x, 1, latentDim));
             Map<String, T> flowOut = run(flowHead, flowFeeds);
-            float[] v = flowOut.get(flowHead.getOutputNames().get(0)).f;
+            float[] v = flowOut.get(flowHead.getOutputNames().iterator().next()).f;
             float[] next = new float[latentDim];
             for (int j = 0; j < latentDim; j++) next[j] = x[j] + v[j];
             latents.add(next); prevLatent = next;
@@ -388,7 +388,7 @@ public final class FatimanNativeEngine {
         String latentIn = null;
         for (String inName : mimi.getInputNames()) if (!state.containsKey(inName)) { latentIn = inName; break; }
         if (latentIn == null) throw new Exception("mimi latent input not found in " + mimi.getInputNames());
-        String audioOut = mimi.getOutputNames().get(0);
+        String audioOut = mimi.getOutputNames().iterator().next();
         List<float[]> chunks = new ArrayList<>(); int totalSamples = 0;
         for (float[] latent : latents) {
             if (stopRequested) throw new Exception("stopped");

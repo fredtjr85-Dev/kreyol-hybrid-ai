@@ -41,7 +41,7 @@ public class BazTextToSpeechService extends TextToSpeechService {
     @Override protected int onLoadLanguage(String lang, String country, String variant) {
         return onIsLanguageAvailable(lang, country, variant);
     }
-    @Override protected List<Voice> onGetVoices() {
+    @Override public List<Voice> onGetVoices() {
         List<Voice> voices = new ArrayList<>();
         for (int i = 0; i < FatimanNativeEngine.VOICE_IDS.length; i++) {
             voices.add(new Voice(FatimanNativeEngine.VOICE_IDS[i], new Locale("ht", "HT"),
@@ -49,11 +49,11 @@ public class BazTextToSpeechService extends TextToSpeechService {
         }
         return voices;
     }
-    @Override protected int onIsValidVoiceName(String voiceName) {
+    @Override public int onIsValidVoiceName(String voiceName) {
         for (String id : FatimanNativeEngine.VOICE_IDS) if (id.equals(voiceName)) return TextToSpeech.SUCCESS;
         return TextToSpeech.ERROR;
     }
-    @Override protected int onLoadVoice(String voiceName) { return onIsValidVoiceName(voiceName); }
+    @Override public int onLoadVoice(String voiceName) { return onIsValidVoiceName(voiceName); }
     @Override protected void onStop() { if (engine != null) engine.stop(); }
 
     @Override protected void onSynthesizeText(SynthesisRequest request, SynthesisCallback callback) {
