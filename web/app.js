@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "1.8.0";
-  const APP_VERSION_CODE = 180;
+  const APP_VERSION = "1.8.1";
+  const APP_VERSION_CODE = 181;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1114,7 +1114,7 @@
       [/\bdeux ans\b/gi,"de zan"],[/\bet quart\b/gi,"eka"],[/\bet demie\b/gi,"edmi"],
       [/\bsa\s*k\s*pas[eé]\b/gi,"sak pase"],[/\bpas\s*ke\b/gi,"paske"],[/\bkon\s*sa\b/gi,"konsa"],[/\ban\s*pil\b/gi,"anpil"],[/\bti\s*moun\b/gi,"timoun"],[/\bgran\s*moun\b/gi,"granmoun"],[/\bme\s*zan\s*mi\b/gi,"mezami"],[/\bmon\s*ch[eè]\b/gi,"monchè"],[/\bma\s*ch[eè]\b/gi,"machè"],[/\ben\s*ben\b/gi,"enben"],[/\ba\s*yi\s*bo\s*bo\b/gi,"ayibobo"],[/\bprobl[eè]m\b/gi,"pwoblèm"],[/\bjam[eè]\b/gi,"jamè"],[/\bkom[ae]n\s+(ou|w)\s+y[eé]\b/gi,"kòman $1 ye"]];
     for (const [re, rep] of rules) out = out.replace(re, rep);
-    // 1.8.0 STT reverse: heard loanword -> original, spoken money -> $3 000
+    // 1.8.1 STT reverse: heard loanword -> original, spoken money -> $3 000
     out = out.replace(/\byouzd\s+ka\b/gi, "used car").replace(/\byouzd\b/gi, "used")
       .replace(/\bdjòb\b/gi, "job").replace(/\briyel esteyt\b/gi, "real estate");
     const _ONES_ITN = {yon:1,de:2,twa:3,kat:4,senk:5,sis:6,"sèt":7,uit:8,"nèf":9,dis:10,ven:20,trant:30,karant:40,senkant:50,swasant:60,katreven:80,san:100};
@@ -1130,13 +1130,23 @@
   // refine+LLM). Server path remains fallback (upload / native error).
   // Stage timings: window.__bazSttTimings + BAZ_STT_TIMING log + diag.
   const _stt = { active: false, t0: 0, firstPartialMs: 0, partial: "", watchdog: null, gen: 0, silenceTimer: null, rmsPeak: -99, engine: "native-ht", lastError: 0 };
-  let _forceRecordOnce = false; // 1.8.0: native empty/error -> recording fallback
+  let _forceRecordOnce = false; // 1.8.1: native empty/error -> recording fallback
   window.__bazMicDiag = { engine: "?", lang: "ht-HT", rmsPeak: null, threshold: null, sampleRate: null, error: 0, route: "" };
   function _silenceMs(text) { let base = 1200; try { base = Math.min(2500, Math.max(800, Number(localStorage.getItem("baz_silence_ms")) || 1200)); } catch (_) {}
     return /\b(e|ak|pou|nan|ki|se|ap|te|pral|men|oswa|paske)\s*$/i.test(String(text || "")) ? Math.round(base * 1.5) : base; }
   window.__bazSttTimings = [];
   function _sttBridge() { const b = window.NativeBridge || window.AndroidTTS;
     return (b && b.startNativeStt && b.isNativeSttAvailable && b.isNativeSttAvailable()) ? b : null; }
+  window.__bazGibberishScore = function (text) {
+    const t = String(text || "").trim().toLowerCase(); if (!t) return 9;
+    const words = t.split(/\s+/); let s = 0;
+    const vowels = (t.match(/[aeiouàèéò]/g) || []).length;
+    if (t.length >= 6 && vowels / t.replace(/\s/g, "").length < 0.18) s += 2;
+    if (words.length >= 3 && new Set(words).size === 1) s += 2;
+    if (/([^aeiouàèéò\s]{5,})/.test(t)) s += 1;
+    if (words.length === 1 && t.length <= 2) s += 2;
+    if (/\b(uh+|um+|hmm+|aaa+|eee+)\b/.test(t) && words.length <= 2) s += 2;
+    return s; };
   function _sttFinish(text, conf, err) {
     if (!_stt.active) return; _stt.active = false; clearTimeout(_stt.watchdog); clearTimeout(_stt.silenceTimer);
     _stt.lastError = err || 0;
@@ -1146,13 +1156,13 @@
     const finalMs = Math.round(performance.now() - _stt.t0);
     const cleaned = window.__correctKreyolTranscript ? window.__correctKreyolTranscript(text || "") : String(text||"").trim();
     const rec = { first_partial_ms: _stt.firstPartialMs || null, final_ms: finalMs,
-      confidence: conf, error: err || 0, chars: cleaned.length, engine: "native-ht" };
+      confidence: conf, error: err || 0, chars: cleaned.length, engine: _stt.engine, rmsPeakDb: _stt.rmsPeak, rmsAvgDb: _stt.rmsAvg };
     window.__bazSttTimings.push(rec); if (window.__bazSttTimings.length > 20) window.__bazSttTimings.shift();
     try { localStorage.setItem("baz_stt_timings", JSON.stringify(window.__bazSttTimings)); } catch (_) {}
     console.log(`BAZ_STT_TIMING ${JSON.stringify(rec)}`);
     if (promptInput) promptInput.value = "";
     if (!cleaned) {
-      // 1.8.0 regression fix: native recognizer heard nothing/errored ->
+      // 1.8.1 regression fix: native recognizer heard nothing/errored ->
       // fall back ONCE to the recording+server path (1.6.8 behavior)
       // instead of dead-ending. Permission errors (9) do not fallback.
       if (err !== 9 && !_forceRecordOnce) { _forceRecordOnce = true;
@@ -1162,8 +1172,9 @@
       if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
       setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
-    // 1.7.0: low-confidence draft -> clarification, never confident wrong answer.
-    if (typeof conf === "number" && conf >= 0 && conf < 0.45 && cleaned.length >= 3) {
+    // 1.8.1 gibberish gate: reject noise/nonsense, edit-before-send.
+    const _gib = window.__bazGibberishScore ? window.__bazGibberishScore(cleaned) : 0;
+    if (_gib >= 2 || (typeof conf === "number" && conf >= 0 && conf < 0.6 && cleaned.length >= 3)) {
       if (promptInput) { promptInput.value = cleaned; autoResizeInput(); promptInput.focus(); }
       if (window.__setBazState) window.__setBazState("idle", "M pat byen tande, ou te vle di: " + cleaned + " ? Korije l epi voye, oswa repete.");
       return;
@@ -1177,7 +1188,7 @@
   }
   window.__bazSttEvent = function (ev) {
     if (!_stt.active || !ev) return;
-    if (ev.type === "rms") { // 1.8.0 mic level: B bars + diag peak
+    if (ev.type === "rms") { // 1.8.1 mic level: B bars + diag peak
       const rms = Number(ev.confidence); if (rms > _stt.rmsPeak) _stt.rmsPeak = rms;
       const logo = $("baz-header-logo");
       if (logo) { const lvl = Math.max(0, Math.min(1, (rms + 2) / 12));
@@ -1186,12 +1197,14 @@
       return;
     }
     if (typeof ev.rmsPeak === "number" && ev.rmsPeak > _stt.rmsPeak) _stt.rmsPeak = ev.rmsPeak;
+    if (typeof ev.rmsAvg === "number") _stt.rmsAvg = ev.rmsAvg;
+    if (ev.engine) { _stt.engine = ev.engine; window.__bazMicDiag.engine = ev.engine; }
     if (ev.type === "partial" && ev.text) {
       if (!_stt.firstPartialMs) _stt.firstPartialMs = Math.round(performance.now() - _stt.t0);
       _stt.partial = ev.text;
       if (promptInput) { promptInput.value = ev.text; autoResizeInput(); }
       if (window.__setBazState) window.__setBazState("listening", "M ap koute w... " + ev.text.slice(-60));
-      // 1.8.0 flow: silence ~1.2s (1.8s if sentence looks incomplete)
+      // 1.8.1 flow: silence ~1.2s (1.8s if sentence looks incomplete)
       // after last partial -> finalize now, processing starts at silence.
       clearTimeout(_stt.silenceTimer);
       _stt.silenceTimer = setTimeout(() => { if (!_stt.active) return;
@@ -1207,7 +1220,7 @@
     const b = _sttBridge(); if (!b) return false;
     voiceController.stopAll(); _unlockMobileAudio();
     _stt.active = true; _stt.t0 = performance.now(); _stt.firstPartialMs = 0; _stt.partial = ""; _stt.gen++;
-    _stt.rmsPeak = -99; _stt.engine = "native-ht";
+    _stt.rmsPeak = -99; _stt.engine = "android-ht"; _stt.rmsAvg = null;
     state.recording = true; micBtn.classList.add("recording");
     MicOwner.transition(window.__bazHandsFree ? "HANDSFREE_LISTENING" : "LISTENING", "native-stt");
     if (window.__setBazState) window.__setBazState("listening", "Pale ak Baz ou, m'ap tandew!");
@@ -1254,6 +1267,15 @@
         const _ds = (() => { const r = state.sampleRate || 16000; if (r <= 16000) return { d: merged, r };
           const ratio = r / 16000, n = Math.floor(merged.length / ratio), out = new Float32Array(n);
           for (let i = 0; i < n; i++) out[i] = merged[Math.floor(i * ratio)]; return { d: out, r: 16000 }; })();
+        // 1.8.1 safe gain: peak-normalize quiet/distant speech (cap 8x, soft clip)
+        let _pk = 0; for (let i = 0; i < _ds.d.length; i++) _pk = Math.max(_pk, Math.abs(_ds.d[i]));
+        let _rms = 0; for (let i = 0; i < _ds.d.length; i++) _rms += _ds.d[i] * _ds.d[i];
+        _rms = Math.sqrt(_rms / Math.max(1, _ds.d.length));
+        window.__bazMicDiag.peakDbfs = _pk > 0 ? Number((20 * Math.log10(_pk)).toFixed(1)) : null;
+        window.__bazMicDiag.rmsDbfs = _rms > 0 ? Number((20 * Math.log10(_rms)).toFixed(1)) : null;
+        const _gain = _pk > 0.001 ? Math.min(8, 0.89 / _pk) : 1;
+        window.__bazMicDiag.gainApplied = Number(_gain.toFixed(2));
+        if (_gain > 1.05) for (let i = 0; i < _ds.d.length; i++) _ds.d[i] = Math.tanh(_ds.d[i] * _gain);
         const wav = SDK.encodeWavBlob(_ds.d, _ds.r);
         if (window.__setBazState) window.__setBazState("thinking", "M ap reflechi...");
         await submitAudioFile(wav, "mic.wav");
@@ -1276,8 +1298,8 @@
     try {
       state.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: false, // 1.8.0: EC suppressed quiet/distant voice; TTS already stopped
-          noiseSuppression: true,
+          echoCancellation: false, // 1.8.1: EC suppressed quiet/distant voice; TTS already stopped
+          noiseSuppression: false, // 1.8.1: NS ate arm-length quiet voice
           autoGainControl: true,
           channelCount: 1,
           sampleRate: { ideal: 16000 },
@@ -1306,7 +1328,7 @@
         for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
         const rms = Math.sqrt(sum / samples.length);
         if (rms > _peakRms) _peakRms = rms;
-        // 1.8.0 adaptive VAD: was fixed rms>0.02 (shout needed at distance)
+        // 1.8.1 adaptive VAD: was fixed rms>0.02 (shout needed at distance)
         const thresh = Math.max(0.006, _noiseFloor * 2.5);
         window.__bazMicDiag.threshold = Number(thresh.toFixed(4));
         window.__bazMicDiag.rmsPeak = Number(_peakRms.toFixed(4));
@@ -1579,7 +1601,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "1.8.0";
+  const CURRENT_APP_VERSION = "1.8.1";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1775,7 +1797,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.8.0`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=1.8.1`;
             done(false);
           }
         };
@@ -2181,9 +2203,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=1.8.0.
+          // Gate diag: "native loaded=true" (not wasm), app=1.8.1.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.8.0`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=1.8.1`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2192,7 +2214,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.8.0`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=1.8.1`;
         }
       }
       if (!st.supported) {
@@ -3941,7 +3963,7 @@ console.log(data.backend, data.response, data.audio_url);`;
        .forEach(([label,fn])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",fn);nav.appendChild(b);});
       shell.insertBefore(nav,shell.firstChild);
       const right=document.createElement("aside"); right.className="baz-desktop-right";
-      right.innerHTML='<h3>Bagay nouvo</h3><p><small>Nouvèl, tandans ak Pou ou — san Wikipedia. Li chaje sèlman lè w peze.</small></p>';
+      right.style.display=(function(){try{return JSON.parse(localStorage.getItem('baz_bagay_enabled')||'false')===true?'':'none';}catch(_){return 'none';}})(); right.innerHTML='<h3>Bagay nouvo</h3><p><small>Nouvèl, tandans ak Pou ou — san Wikipedia. Li chaje sèlman lè w peze.</small></p>';
       const rb=document.createElement("button"); rb.type="button"; rb.textContent="Louvri Bagay nouvo";
       rb.addEventListener("click",()=>{ if(window.__bazDiscovery) window.__bazDiscovery.open(); });
       right.appendChild(rb);
@@ -4284,6 +4306,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     }else if(disc.ctrl){try{disc.ctrl.abort();}catch(_){} disc.loading=false;}
   }
   function renderDiscovery(){
+    if(LS.get("baz_bagay_enabled",false)!==true){const p0=document.getElementById("baz-discovery");if(p0)p0.remove();return;} // 1.8.1 shelved OFF default
     let panel=document.getElementById("baz-discovery");
     const main=document.getElementById("chat-main"); if(!main)return;
     if(!pluginOn("nouvel")){if(panel)panel.remove();return;}
@@ -4394,7 +4417,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "1.8.0";
+  var VERSION = "1.8.1";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -4657,7 +4680,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     settingsRendered = true;
     var s = document.createElement("div");
     s.id = "baz168-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.8.0)</h3>" +
+    s.innerHTML = "<h3>Dyagnostik &amp; Ekonomi done (1.8.1)</h3>" +
       "<label><input type='checkbox' id='baz168-saver'> Ekonomi done (data-saver) — " +
       "mwens blur, Bagay Nouvo soti nan kach, tèks anvan</label>" +
       "<small>Otomatik sou 2G / save-data si w pa chwazi. Kounye a: " +
@@ -4765,7 +4788,7 @@ console.log(data.backend, data.response, data.audio_url);`;
          (typeof last.confidence === "number" && last.confidence >= 0 ? Math.round(last.confidence * 100) + "%" : "?") +
          " · " + last.engine + " (sib: premye <500ms, final <1500ms)")
       : "Pokò gen mezi pale. Pale ak BAZ, mezi yo ap parèt isit la.";
-    s.innerHTML = "<h3>Vwa &amp; Pale (1.8.0)</h3>" +
+    s.innerHTML = "<h3>Vwa &amp; Pale (1.8.1)</h3>" +
       "<p><small>" + timingTxt + "</small></p>" +
       "<h4>Leksik pwononsyasyon pa w</h4>" +
       "<p><small>Non kote/moun BAZ pwononse mal: ekri mo a, jan w vle l sonnen. " +
@@ -4828,7 +4851,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   };
 })();
 
-/* ===== BAZ 1.8.0: long-article reader, sources/media, mic diag =====
+/* ===== BAZ 1.8.1: long-article reader, sources/media, mic diag =====
    Safe-win upgrades only (ranked list + rejects in docs handoff):
    continuous read with progress/pause/resume/speed/highlight, sources
    collapsed with tappable superscript numbers, media inline tap-to-play
@@ -4986,7 +5009,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   scan();
 
-  /* Paramèt 1.8.0: mic diag, silence, review mode, Teste vwa */
+  /* Paramèt 1.8.1: mic diag, silence, review mode, Teste vwa */
   var rendered = false;
   function renderSettings() {
     if (rendered) return;
@@ -5000,10 +5023,12 @@ console.log(data.backend, data.response, data.audio_url);`;
           review = localStorage.getItem("baz_voice_review") === "1"; } catch (_) {}
     var s = document.createElement("div");
     s.id = "baz180-settings"; s.className = "group settings-card";
-    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.8.0)</h3>" +
+    s.innerHTML = "<h3>Mikwo &amp; Li Atik (1.8.1)</h3>" +
+      "<label><input type='checkbox' id='baz181-bagay'> Bagay Nouvo (sou etajè — aktive sèlman si w vle)</label><br>" +
       "<p><small>Dyagnostik mikwo: motè=" + esc(d.engine || "?") + " lang=" + esc(d.lang || "ht-HT") +
       " nivo max=" + esc(d.rmsPeak == null ? "?" : d.rmsPeak) + " papòt=" + esc(d.threshold == null ? "?" : d.threshold) +
       " echantiyon=" + esc(d.sampleRate || "?") + " erè=" + esc(d.error || 0) +
+      (d.peakDbfs != null ? " peakDbFS=" + esc(d.peakDbfs) + " rmsDbFS=" + esc(d.rmsDbfs) + " gain=" + esc(d.gainApplied || 1) : "") +
       (d.route ? " wout=" + esc(String(d.route).slice(0, 40)) : "") +
       (nativeDiag ? "<br>Natif: " + esc(nativeDiag) : "") + "</small></p>" +
       "<label>Silans anvan BAZ reponn <select id='baz180-silence'>" +
@@ -5016,6 +5041,9 @@ console.log(data.backend, data.response, data.audio_url);`;
       "<p><small>20-29 vent-, epi $3 000 / $3k / used car. Fred: apwouve zòrèy ou.</small></p>" +
       "<button type='button' id='baz180-test'>Koute tès la</button>";
     host.appendChild(s);
+    try { var _bg = document.getElementById("baz181-bagay");
+      _bg.checked = JSON.parse(localStorage.getItem("baz_bagay_enabled") || "false") === true;
+      _bg.addEventListener("change", function () { localStorage.setItem("baz_bagay_enabled", JSON.stringify(_bg.checked)); location.reload(); }); } catch (_) {}
     document.getElementById("baz180-silence").addEventListener("change", function (e) {
       try { localStorage.setItem("baz_silence_ms", e.target.value); } catch (_) {}
     });
@@ -5034,7 +5062,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz180 = { renderSettings: renderSettings, chunksOf: chunksOf };
 })();
 
-/* ===== BAZ 1.8.0b (MD __5__): declutter menu, + menu, favorites/
+/* ===== BAZ 1.8.1b (MD __5__): declutter menu, + menu, favorites/
    collections/notebook, prosody moods. Local-only, private default. ===== */
 (function () {
   "use strict";
@@ -5205,7 +5233,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     try { mood = localStorage.getItem("baz_mood") || mood; } catch (_) {}
     var s = document.createElement("div");
     s.className = "group settings-card";
-    s.innerHTML = "<h3>Delivrans Vwa (1.8.0)</h3>" +
+    s.innerHTML = "<h3>Delivrans Vwa (1.8.1)</h3>" +
       "<label>Ambyans <select id='baz180-mood'>" +
       Object.keys(MOODS).map(function (m) {
         return "<option value='" + m + "'" + (m === mood ? " selected" : "") + ">" + m + "</option>";

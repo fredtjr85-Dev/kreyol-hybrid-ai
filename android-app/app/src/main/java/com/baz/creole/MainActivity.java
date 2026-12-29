@@ -21,6 +21,8 @@ import android.speech.tts.TextToSpeech;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -76,6 +78,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private int sttGen = -1; // 1.8.0: per-turn generation (listener is reused)
     private int wakeGen = -1;
     private float sttRmsPeak = -99f; private long sttRmsLastDispatch = 0;
+    private double sttRmsSum = 0; private int sttRmsCount = 0; private boolean sttOnDevice = false; private boolean sttOnline = false;
     private String sttDiag = "engine=? lang=ht-HT rmsPeak=? error=0";
     private long sttStartedAt = 0;
     private String sttLastPartial = "";
@@ -1064,12 +1067,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             JSONObject o = new JSONObject();
             o.put("type", type); o.put("text", text == null ? "" : text);
             o.put("confidence", conf); o.put("error", err);
-            o.put("onDevice", Build.VERSION.SDK_INT >= 31
-                && SpeechRecognizer.isOnDeviceRecognitionAvailable(this));
+            o.put("onDevice", sttOnDevice); o.put("online", sttOnline);
+            o.put("engine", sttOnDevice ? "android-ondevice-ht" : "android-cloud-ht");
+            o.put("rmsAvg", sttRmsCount > 0 ? sttRmsSum / sttRmsCount : -99);
             o.put("elapsedMs", sttStartedAt > 0 ? System.currentTimeMillis() - sttStartedAt : 0);
             o.put("rmsPeak", sttRmsPeak); o.put("lang", "ht-HT");
-            sttDiag = "engine=" + (o.optBoolean("onDevice") ? "on-device" : "cloud")
-                + " lang=ht-HT rmsPeak=" + sttRmsPeak + " error=" + err + " type=" + type;
+            sttDiag = "engine=" + o.optString("engine") + " online=" + sttOnline
+                + " lang=ht-HT rmsPeakDb=" + String.format(Locale.US, "%.1f", sttRmsPeak)
+                + " rmsAvgDb=" + String.format(Locale.US, "%.1f", sttRmsCount > 0 ? sttRmsSum / sttRmsCount : -99)
+                + " error=" + err + " type=" + type;
             String js = "window.__bazSttEvent && window.__bazSttEvent(" + o.toString() + ");";
             runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
         } catch (Exception ignored) {}
@@ -1093,10 +1099,21 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             // (STT "not taking voice"). Generation is now a per-turn field.
             sttGen = micGeneration;
             sttStartedAt = System.currentTimeMillis(); sttLastPartial = "";
-            sttRmsPeak = -99f;
+            sttRmsPeak = -99f; sttRmsSum = 0; sttRmsCount = 0;
+            // 1.8.1 engine audit: on-device ht-HT was preferred even online
+            // (weak, phone-to-mouth). Online -> cloud recognizer ht-HT
+            // (stronger model/AGC); offline/airplane -> on-device ht-HT.
+            try { ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                NetworkCapabilities nc = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
+                sttOnline = nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            } catch (Exception e) { sttOnline = false; }
+            boolean wantOnDevice = !sttOnline && Build.VERSION.SDK_INT >= 31
+                && SpeechRecognizer.isOnDeviceRecognitionAvailable(this);
+            if (sttRecognizer != null && wantOnDevice != sttOnDevice) {
+                try { sttRecognizer.destroy(); } catch (Exception ignored) {} sttRecognizer = null; }
+            sttOnDevice = wantOnDevice;
             if (sttRecognizer == null) {
-                sttRecognizer = (Build.VERSION.SDK_INT >= 31
-                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+                sttRecognizer = wantOnDevice
                     ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
                     : SpeechRecognizer.createSpeechRecognizer(this);
                 sttRecognizer.setRecognitionListener(new RecognitionListener() {
@@ -1130,6 +1147,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     public void onBeginningOfSpeech() { dispatchSttEvent("speech", "", 0f, 0); }
                     public void onRmsChanged(float rms) {
                         if (rms > sttRmsPeak) sttRmsPeak = rms;
+                        sttRmsSum += rms; sttRmsCount++;
                         long now = System.currentTimeMillis();
                         if (now - sttRmsLastDispatch >= 150) { sttRmsLastDispatch = now;
                             dispatchSttEvent("rms", sttLastPartial, rms, 0); }
@@ -1149,12 +1167,17 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0);
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, sttOnDevice);
+            if (Build.VERSION.SDK_INT >= 33) intent.putStringArrayListExtra(
+                "android.speech.extra.BIASING_STRINGS", new ArrayList<>(java.util.Arrays.asList(
+                "BAZ","Hey Baz","Kreyòl Ayisyen","kijan ou ye","sak pase","mèsi","kanpe","ase","orevwa",
+                "ventnef","twa mil dola","used car","job","Pòtoprens","Ayiti","de zan","konbyen kòb",
+                "nouvèl sou Ayiti","Fanm","Gason","tanpri","Bondye","legliz")));
             suppressRecognizerBeep();
             try {
                 sttRecognizer.startListening(intent);
                 sttListening = true;
-                Log.i("BAZ_STT", "start onDevice=" + (Build.VERSION.SDK_INT >= 31
-                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)));
+                Log.i("BAZ_STT", "start engine=" + (sttOnDevice ? "android-ondevice-ht" : "android-cloud-ht") + " online=" + sttOnline);
             } catch (Exception e) {
                 sttListening = false;
                 dispatchSttEvent("error", "", 0f, SpeechRecognizer.ERROR_CLIENT);

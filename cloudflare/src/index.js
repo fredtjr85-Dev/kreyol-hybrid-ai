@@ -1100,7 +1100,7 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   form.append("model", model);
   form.append("language", wLang);
   if (wLang === "ht") form.append("prompt", HT_WHISPER_PROMPT);
-  form.append("response_format", "json");
+  form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
   const resp = await _fetchTimeout("https://api.groq.com/openai/v1/audio/transcriptions", {
@@ -1116,10 +1116,18 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   }
   const data = await resp.json();
   const raw = String(data?.text || "").trim();
+  const segs = Array.isArray(data?.segments) ? data.segments : [];
+  const avgLogprob = segs.length ? segs.reduce((a, s) => a + (s.avg_logprob || 0), 0) / segs.length : null;
+  const noSpeech = segs.length ? Math.max(...segs.map(s => s.no_speech_prob || 0)) : null;
+  const confidence = avgLogprob == null ? null : Math.max(0, Math.min(1, Math.exp(avgLogprob)));
+  const gibberish = !raw || (noSpeech != null && noSpeech > 0.6) || (confidence != null && confidence < 0.35);
   const deterministic = wLang === "ht" ? correctKreyolTranscript(raw) : raw;
-  const _t0 = Date.now(); const corrected = (wLang === "ht" && deterministic.length > 80) ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : deterministic; const sttMs = Date.now() - _t0;
-  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, raw, corrected }));
-  return { raw_transcript: raw, corrected_transcript: corrected, asr_language: wLang, asr_model: model, stt_refine_ms: sttMs };
+  const _t0 = Date.now();
+  const needRefine = wLang === "ht" && !gibberish && (deterministic.length > 80 || (confidence != null && confidence < 0.75));
+  const corrected = needRefine ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : deterministic;
+  const sttMs = Date.now() - _t0;
+  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, confidence, noSpeech, gibberish, raw, corrected }));
+  return { raw_transcript: raw, corrected_transcript: gibberish ? "" : corrected, asr_language: wLang, asr_model: model, stt_refine_ms: sttMs, stt_confidence: confidence, stt_no_speech: noSpeech, stt_gibberish: gibberish };
 }
 
 function resolveCfLocation(request, clientLocation) {
@@ -2482,7 +2490,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/16ALIqhzf_zvDK5Gd9qEkEQ1IKsxABLKW/view";
+      "https://drive.google.com/file/d/1kG6sAXE7nqjlj3f5jgXY9JPfsP-ZNhqS/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2514,8 +2522,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.8.0: Money/large numbers + EN/FR/ES loanwords ($3 000, used), STT generation fix + 1.2s silence flow, long-article reader/sources/media, markup-skip, declutter, multi-file + upload (photo/PDF/Office), favorites, first-person status, prosody moods.",
-        notes_ht: "BAZ v1.8.0: Lajan/gwo chif + mo prete EN/FR/ES ($3 000, used), koreksyon STT + silans 1.2s, lektè atik long/sous/medya, sote markup, meni pwòp, + telechaje plizyè fichye (foto/PDF/Office), favori, estati 'M ap...', emosyon vwa.",
+        notes: "BAZ v1.7.0: Kreyòl vent- number correction across all layers (20s prefix parity: JS/Worker/Python/Java), Teste vwa Nimewo 20-29 first, lean arm64+armeabi-v7a APK.",
+        notes_ht: "BAZ v1.7.0: Koreksyon chif kreyòl vent- nan tout sistèm nan (20-29: JS/Worker/Python/Java), Teste vwa Nimewo 20-29 an premye, APK pi lejè (arm64+armeabi-v7a).",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
@@ -2773,6 +2781,7 @@ export default {
           typeof form.get("timezone") === "string" ? form.get("timezone") : "");
         const _a0 = Date.now(); const stt = await transcribeWithGroqWhisper(audio, env, userLang); const _sttMs = Date.now() - _a0;
         const transcript = stt.corrected_transcript;
+        if (stt.stt_gibberish) return json({ response: "M pat byen tande, ou te vle di: " + (stt.raw_transcript || "") + " ? Korije l epi voye, oswa repete pi dousman.", user_text: stt.raw_transcript || "", raw_transcript: stt.raw_transcript, corrected_transcript: "", stt_confidence: stt.stt_confidence, stt_gibberish: true, route_reason: "stt_gibberish_reject" });
         if (!transcript) {
           return json({
             user_text: "",
