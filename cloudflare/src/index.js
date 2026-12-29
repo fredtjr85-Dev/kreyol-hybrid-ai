@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "1.6.3";
-const CURRENT_APP_VERSION_CODE = 163;
+const CURRENT_APP_VERSION = "1.6.4";
+const CURRENT_APP_VERSION_CODE = 164;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2190,7 +2190,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/18MVSv_gMAJ3YuQqeF9R2YtvkvvzDphke/view";
+      "https://drive.google.com/file/d/15VQ3vNGd-qiAHp2LnGJEA2-DRvc4x3uF/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2222,8 +2222,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v1.6.3: Silent wake (on-device recognizer, exponential backoff, beep suppression, side-button opt-in) + connected news, social, and deep research (zero-cost RSS/Wikipedia/Commons, rich source cards, Paramèt toggles).",
-        notes_ht: "BAZ v1.6.3: Reveye an silans (rekonesans sou aparèy la, backoff eksponansyèl, koupe bip, bouton sou kote sèlman si w aktive l) + nouvèl, rezo sosyal ak rechèch pwofon (RSS/Wikipedia/Commons gratis, kat sous rich, Paramèt).",
+        notes: "BAZ v1.6.4: New themes (Nwa Vèt / Lavann Klè / Vè Lannwit), desktop 3-column layout, greetings & waiting phrase, and GDELT/Haiti news deep expansion.",
+        notes_ht: "BAZ v1.6.4: Nouvo tèm (Nwa Vèt / Lavann Klè / Vè Lannwit), layout 3 kolòn pou òdinatè, salitasyon ak fraz ap tann, plis rechèch nouvèl GDELT/Ayiti pi pwofon.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
