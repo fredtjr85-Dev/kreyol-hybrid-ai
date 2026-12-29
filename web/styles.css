@@ -907,8 +907,15 @@ html[data-theme="light"] .baz-mic-btn {
   gap: 12px;
 }
 
+#test-voice-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .voice-status {
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.35;
+  min-width: 0;
   color: var(--fg-secondary);
 }
 
