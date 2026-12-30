@@ -2791,7 +2791,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1FgpKKZB3b6lNrEVCdEUNyGBt6P4Svf97/view";
+      "https://drive.google.com/file/d/164vRtCNHf3w9mGYvov58AYn3RfJslSVG/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2823,7 +2823,7 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.5.0: Variant 2 brand redesign, Bon Bagay signature, truncation Kontinye, localized errors, single-row actions. Antigravity builds/uploads then bumps app-version.",
+        notes: "BAZ v2.5.0: Variant 2 brand redesign, Bon Bagay signature, truncation Kontinye, localized errors, single-row actions.",
         notes_ht: "BAZ v2.5.0: Nouvo mak Variant 2, siyati Bon Bagay, Kontinye lè repons long, erè nan lang ou chwazi a, aksyon sou yon sèl liy.",
         updated_at: "2026-12-30",
       };
