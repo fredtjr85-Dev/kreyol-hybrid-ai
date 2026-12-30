@@ -7191,21 +7191,24 @@ var V={
   wire(d);
  },
  bagay:function(){
-  var d=view(head("AN DIRÈK · SAN WIKIPEDIA","Bagay Nèf","Nouvèl fre, tandans, meteyo grafik ak eskò espò — tout an dirèk.")+
-   '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button type="button" class="'+(i?"":"on")+'" data-q="Bagay Nèf '+t+': montre sa k nèf kounye a ak sous ak dat">'+t+"</button>"}).join("")+"</div>"+
+  var d=view(head("AN DIRÈK · SAN WIKIPEDIA","Bagay Nèf","Nouvèl fre, tandans sosyal, meteyo grafik ak eskò espò — selon enterè w.")+
+   '<div id="b253-tags-slot"></div>'+
+   '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button type="button" class="'+(i?"":"on")+'" data-tagtrack="'+t+'" data-q="Bagay Nèf '+t+': montre sa k nèf kounye a ak sous ak dat">'+t+"</button>"}).join("")+"</div>"+
    '<div id="b253-dyn-slot"></div>'+
    '<div class="baz253-hero"><span class="live-pill">● An dirèk</span><h2>Nouvèl sou Ayiti</h2><p>Tit yo, kontèks fidèl, sous ak dat — m ka li yo awotvwa pou ou.</p><button class="baz253-btn grad-warm" type="button" data-q="Li nouvèl sou Ayiti pou mwen">Li pou mwen</button></div>'+
+   '<h2>Sosyal &amp; Videyo an dirèk</h2><div id="b253-soc-slot"><div class="baz-soc-card"><small class="baz253-sub" style="margin:0">Ap chèche tandans sosyal...</small></div></div>'+
    '<h2>Meteyo grafik</h2><div id="b253-wx-slot"><div class="baz-wx-card"><small style="color:#a8dcff">Ap chèche meteyo an dirèk...</small></div></div>'+
-   '<h2>Eskò espò</h2><div id="b253-sp-slot"><div class="baz-sp-card"><small class="baz253-sub">Ap chèche eskò espò...</small></div></div>'+
+   '<h2>Eskò espò &amp; lig</h2><div id="b253-sp-slot"><div class="baz-sp-card"><small class="baz253-sub">Ap chèche eskò espò...</small></div></div>'+
    '<h2>Pou ou</h2>'+
    cards([
     ["Espò","Grenadye / Espò","Ki eskò match yo? Grenadye an premye.","Eskò, stats, rezime","t-sport","star"],
     ["Meteyo","Meteyo","Ki meteyo jodi a kote m ye a?","Tanperati, lapli, semèn","t-weather","sun"],
     ["Kilti","Kilti / Mizik","Ki bagay nèf nan kilti ak mizik Ayiti?","Konpa, festival, atis","t-culture","sound"],
     ["Dyaspora","Dyaspora","Ki nouvèl dyaspora Ayisyen jodi a?","Miami · New York · Monreyal · Pari","t-diaspora","globe"]
-   ])+
-   '<p class="baz253-tags">#BagayNèf #Ayiti #Grenadye #KiltiAyisyen #Dyaspora</p>');
+   ]));
   wire(d);
+  d.querySelectorAll("[data-tagtrack]").forEach(function(b){b.addEventListener("click",function(){trackTopic(b.dataset.tagtrack)})});
+  loadPersonalizedSocial(d.querySelector("#b253-tags-slot"),d.querySelector("#b253-soc-slot"));
   loadDynCarousel(d.querySelector("#b253-dyn-slot"));
   loadWeatherCard(d.querySelector("#b253-wx-slot"));
   loadSportsCards(d.querySelector("#b253-sp-slot"));
@@ -7316,7 +7319,7 @@ function loadDynCarousel(slot){
  function paint(items){
   var list=items.concat(items);
   slot.innerHTML='<div class="baz-dyn-wrap"><div class="baz-dyn-track">'+list.map(function(x){
-   var img=x.image?'<img src="'+esc(x.image)+'" alt="" loading="lazy"/>':'';
+   var img=x.image?'<img src="'+esc(x.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"/>':'';
    var q=x.q||("Pale m de atik sa a: "+(x.title||""));
    return '<button type="button" class="baz-dyn-card" data-q="'+esc(q)+'"><div class="baz-dyn-media">'+img+'<span class="baz-dyn-badge">'+esc(x.tag||x.category||"NOUVÒ")+'</span></div><div class="baz-dyn-body"><b>'+esc(x.title||"")+'</b><small>'+esc(x.source||"BAZ")+(x.published_at?" · "+esc(String(x.published_at).slice(0,10)):"")+'</small></div></button>';
   }).join("")+'</div></div>';
@@ -7328,17 +7331,95 @@ function loadDynCarousel(slot){
   if(cardsArr.length>=2)paint(cardsArr.slice(0,8));
  }).catch(function(){});
 }
+function leagueIcon(lg){
+ var s=String(lg||"").toLowerCase();
+ if(s.indexOf("nba")>=0||s.indexOf("wnba")>=0||s.indexOf("basket")>=0)return"🏀";
+ if(s.indexOf("nfl")>=0||s.indexOf("american football")>=0)return"🏈";
+ if(s.indexOf("mlb")>=0||s.indexOf("baseball")>=0)return"⚾";
+ if(s.indexOf("nhl")>=0||s.indexOf("hockey")>=0)return"🏒";
+ return"⚽";
+}
 function loadSportsCards(slot){
  if(!slot)return;
  fetch(apiBase+"/api/sports").then(function(r){return r.ok?r.json():null}).then(function(d){
   var evs=(d&&(d.games||d.events||d.items))||[];
-  if(!evs.length){slot.innerHTML='<div class="baz-sp-card"><div class="baz-sp-meta"><span>Espò</span><span>Pa gen match an dirèk</span></div><small class="baz253-sub" style="margin:0">Mande BAZ pou dènye rezilta Grenadye, Premier League, NBA oswa NFL.</small></div>';return;}
-  slot.innerHTML=evs.slice(0,4).map(function(g){
+  if(!evs.length){slot.innerHTML='<div class="baz-sp-card"><div class="baz-sp-meta"><span class="baz-lg-badge">⚽ Grenadye · NBA · NFL</span><span>Pa gen match an dirèk</span></div><small class="baz253-sub" style="margin:0">Mande BAZ pou dènye rezilta Grenadye, Premier League, Champions League, NBA, NFL oswa MLB.</small></div>';return;}
+  slot.innerHTML=evs.slice(0,5).map(function(g){
    var h=g.home||{},a=g.away||{};
-   function team(t){var nm=t.name||"Ekip";var lg=t.logo?'<img class="baz-sp-logo" src="'+esc(t.logo)+'" alt=""/>':'<span class="baz-sp-logo">'+esc(nm.slice(0,2).toUpperCase())+'</span>';return '<div class="baz-sp-row"><div class="baz-sp-team">'+lg+'<b>'+esc(nm)+'</b></div><span class="baz-sp-score">'+esc(t.score??"-")+'</span></div>';}
-   return '<div class="baz-sp-card"><div class="baz-sp-meta"><span>'+esc(g.league||"ESPÒ")+'</span><span>'+esc(g.status||"")+'</span></div>'+team(h)+team(a)+'</div>';
+   var ic=leagueIcon(g.league);
+   function team(t){
+    var nm=t.name||"Ekip";
+    var init=esc(nm.split(/\s+/).map(function(w){return w[0]||""}).join("").slice(0,2).toUpperCase()||"EK");
+    var lg=t.logo?'<img class="baz-sp-logo" src="'+esc(t.logo)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<span class=&quot;baz-sp-logo&quot;>'+init+'</span>\'"/>':'<span class="baz-sp-logo">'+init+'</span>';
+    return '<div class="baz-sp-row"><div class="baz-sp-team">'+lg+'<b>'+esc(nm)+'</b></div><span class="baz-sp-score">'+esc(t.score??"-")+'</span></div>';
+   }
+   return '<div class="baz-sp-card"><div class="baz-sp-meta"><span class="baz-lg-badge">'+ic+' '+esc(g.league||"ESPÒ")+'</span><span>'+esc(g.status||"")+'</span></div>'+team(h)+team(a)+'</div>';
   }).join("");
  }).catch(function(){slot.innerHTML='<div class="baz-sp-card"><small class="baz253-sub" style="margin:0">Eskò espò disponib lè w sou entènèt.</small></div>';});
+}
+function trackTopic(tag){
+ if(!tag)return;
+ try{
+  var k="baz_topic_clicks",m=JSON.parse(localStorage.getItem(k)||"{}");
+  var key=String(tag).replace(/^#/,"").trim();
+  if(!key)return;
+  m[key]=(+m[key]||0)+1;
+  var keys=Object.keys(m);
+  if(keys.length>60){keys.sort(function(a,b){return m[a]-m[b]}).slice(0,keys.length-60).forEach(function(x){delete m[x]});}
+  localStorage.setItem(k,JSON.stringify(m));
+ }catch(_){}
+}
+function getRankedHashtags(){
+ var base=["Ayiti","Grenadye","Dyaspora","NouvèlSouAyiti","Konpa","Meteyo","NBA","KiltiAyisyen","Teknoloji","Biznis"];
+ var scores={};base.forEach(function(t,i){scores[t]=Math.max(1,10-i);});
+ try{
+  var setup=JSON.parse(localStorage.getItem("baz_setup")||"{}");
+  if(setup.city)scores[setup.city]=(scores[setup.city]||0)+14;
+  if(setup.interest)scores[setup.interest]=(scores[setup.interest]||0)+16;
+  var clicks=JSON.parse(localStorage.getItem("baz_topic_clicks")||"{}");
+  Object.keys(clicks).forEach(function(t){scores[t]=(scores[t]||0)+clicks[t]*6;});
+ }catch(_){}
+ return Object.keys(scores).sort(function(a,b){return scores[b]-scores[a]}).slice(0,10);
+}
+function loadPersonalizedSocial(tagSlot,socSlot){
+ var tags=getRankedHashtags();
+ var topTag=tags[0]||"Ayiti";
+ var q=encodeURIComponent(topTag+" Haiti");
+ if(tagSlot){
+  tagSlot.innerHTML='<div class="baz-tag-row">'+tags.map(function(t,i){
+   return '<button type="button" class="baz-tag-pill'+(i<2?' top':'')+'" data-tag="'+esc(t)+'">#'+esc(t)+'</button>';
+  }).join("")+'</div>';
+  tagSlot.querySelectorAll("[data-tag]").forEach(function(b){
+   b.onclick=function(){trackTopic(b.dataset.tag);ask("Ki sa k ap tandans sou #"+b.dataset.tag+" jodi a sou rezo sosyal ak nouvèl? Bay sous ak lyen.")};
+  });
+ }
+ if(!socSlot)return;
+ var links=[
+  {cls:"yt",icon:"YT",live:true,title:"Videyo an dirèk & resan — #"+topTag,sub:"YouTube · Gade dènye videyo ak dirèk yo",url:"https://www.youtube.com/results?search_query="+q+"&sp=CAI%253D"},
+  {cls:"x",icon:"𝕏",live:true,title:"Tandans X / Twitter — #"+topTag,sub:"Sosyal · Opinyon ak pòs resan (labelize)",url:"https://x.com/search?q="+q+"&f=live"},
+  {cls:"rd",icon:"R",live:false,title:"Diskisyon Reddit — "+topTag,sub:"Kominote · Pòs popilè jodi a",url:"https://www.reddit.com/search/?q="+q+"&sort=new"},
+  {cls:"ms",icon:"M",live:false,title:"Mastodon — #"+topTag,sub:"Rezo ouvè · Dènye pòs piblik",url:"https://mastodon.social/tags/"+encodeURIComponent(topTag.toLowerCase())},
+  {cls:"hn",icon:"HN",live:false,title:"Hacker News — Teknoloji & Ayiti",sub:"Atik ak diskisyon resan",url:"https://hn.algolia.com/?query="+encodeURIComponent(topTag)}
+ ];
+ socSlot.innerHTML='<div class="baz-soc-grid">'+links.map(function(l){
+  return '<a class="baz-soc-card" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer"><span class="baz-soc-icon '+l.cls+'">'+l.icon+'</span><div class="baz-soc-body"><b>'+esc(l.title)+'</b><small>'+esc(l.sub)+'</small></div>'+(l.live?'<span class="baz-live-dot">● LIVE</span>':'<span style="opacity:.5">↗</span>')+'</a>';
+ }).join("")+'</div>';
+}
+function openRealSettings(){
+ close();
+ var sb=document.getElementById("settings-btn");
+ if(sb){sb.click();return;}
+ var dr=document.getElementById("settings-drawer");
+ if(dr){dr.hidden=false;}
+}
+function injectSetupShortcut(){
+ var vs=document.getElementById("view-studio");
+ if(!vs||document.getElementById("baz-setup-shortcut"))return;
+ var b=document.createElement("button");
+ b.id="baz-setup-shortcut";b.type="button";b.className="baz-setup-shortcut";
+ b.innerHTML='<span>✨ Konfigirasyon rapid (Bon Bagay!)</span><span>→</span>';
+ b.onclick=function(){var cl=document.getElementById("drawer-close-btn");if(cl)cl.click();setTimeout(function(){V.setup()},120);};
+ vs.insertBefore(b,vs.firstChild);
 }
 function initFloatPP(){
  if(document.getElementById("baz-float-pp"))return;
@@ -7369,12 +7450,14 @@ function initFloatPP(){
 function nav(){
  if(document.querySelector(".baz253-nav"))return;
  var n=document.createElement("nav");n.className="baz253-nav";n.setAttribute("aria-label","Navigasyon BAZ");
- var items=[["home","Akèy",ICO.home],["recherche","Rechèch",ICO.search],["bagay","Bagay Nèf",ICO.spark],["aprann","Aprann",ICO.book],["setup","Konfigire",ICO.sliders]];
+ var items=[["home","Akèy",ICO.home],["recherche","Rechèch",ICO.search],["bagay","Bagay Nèf",ICO.spark],["aprann","Aprann",ICO.book],["settings","Paramèt",ICO.sliders]];
  n.innerHTML=items.map(function(x,i){return '<button type="button" data-v="'+x[0]+'" class="'+(i?"":"on")+'">'+x[2]+'<span>'+x[1]+'</span></button>'}).join("");
  document.body.appendChild(n);
  n.querySelectorAll("button").forEach(function(b){b.onclick=function(){
   n.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)});
-  if(b.dataset.v==="home"){close();window.scrollTo({top:0,behavior:"smooth"})}else V[b.dataset.v]();
+  if(b.dataset.v==="home"){close();window.scrollTo({top:0,behavior:"smooth"})}
+  else if(b.dataset.v==="settings"){openRealSettings();}
+  else V[b.dataset.v]();
  }});
 }
 function rail(){
@@ -7383,10 +7466,10 @@ function rail(){
  r.innerHTML='<div class="baz253-eyebrow"><span class="dot"></span>Sous &amp; Kat</div>'+
   '<div id="b253-rail-wx"></div>'+
   '<div class="baz253-rail-card"><b>An dirèk</b><p class="baz253-sub" style="margin:4px 0 0">Sous repons la, kat dinamik (maks 1), meteyo ak espò parèt isit la sou desktop.</p></div>'+
-  '<div class="baz253-rail-card"><b>Aksè rapid</b><div class="baz253-row" style="margin-top:8px"><button class="baz253-btn alt" type="button" data-v="bagay" style="padding:7px 12px;font-size:12px">Bagay Nèf</button><button class="baz253-btn alt" type="button" data-v="article" style="padding:7px 12px;font-size:12px">Atik</button></div></div>'+
+  '<div class="baz253-rail-card"><b>Aksè rapid</b><div class="baz253-row" style="margin-top:8px"><button class="baz253-btn alt" type="button" data-v="bagay" style="padding:7px 12px;font-size:12px">Bagay Nèf</button><button class="baz253-btn alt" type="button" data-v="article" style="padding:7px 12px;font-size:12px">Atik</button><button class="baz253-btn alt" type="button" data-v="settings" style="padding:7px 12px;font-size:12px">Paramèt</button></div></div>'+
   '<p class="baz253-tags" style="margin-top:auto">#Ayiti #NouvèlSouAyiti #Dyaspora</p>';
  document.body.appendChild(r);
- r.querySelectorAll("[data-v]").forEach(function(b){b.onclick=function(){V[b.dataset.v]()}});
+ r.querySelectorAll("[data-v]").forEach(function(b){b.onclick=function(){if(b.dataset.v==="settings")openRealSettings();else V[b.dataset.v]()}});
  if(window.innerWidth>=1024)loadWeatherCard(r.querySelector("#b253-rail-wx"));
 }
 function side(){
@@ -7481,7 +7564,7 @@ window.__bazStreamVoice = {
     return finalData;
   }
 };
-function init(){nav();rail();side();initFloatPP();
+function init(){nav();rail();side();initFloatPP();injectSetupShortcut();
  var hb=document.getElementById("history-btn");if(hb)hb.addEventListener("click",function(){setTimeout(side,120)});}
 window.__baz253.open=function(k){if(V[k])V[k]()};window.__baz253.ask=ask;
 window.__baz253.loadWeather=loadWeatherCard;window.__baz253.loadCarousel=loadDynCarousel;
