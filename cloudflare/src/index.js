@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.4"; // Antigravity bumps to 2.0.5 after APK upload
-const CURRENT_APP_VERSION_CODE = 204;
+const CURRENT_APP_VERSION = "2.0.5";
+const CURRENT_APP_VERSION_CODE = 205;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2779,7 +2779,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1rryGCOQykdaToQS14tMuE211JkQChQYH/view";
+      "https://drive.google.com/file/d/1XLutwwZsqPhrqSfMpClK5FopB83SUUXv/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2811,8 +2811,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.4: Barge-in pause/resume on the same sentence with Kontinye chip, sustained wake/VAD thresholds, opt-in on-device consent speaker profile in Paramèt > Vwa mwen, relevance/echo gate to prevent self-triggering.",
-        notes_ht: "BAZ v2.0.4: Koupe/rekòmanse nan menm fraz la ak bouton Kontinye, pi bon limit wake/VAD kont bri, pwofil vwa itilizatè (sou aparèy la sèlman) nan Paramèt > Vwa mwen, ak filt eko/pètinans.",
+        notes: "BAZ v2.0.5: Own lean Kreyòl STT engine (web/sdk/kreyol-stt.js, no bundled model bloat) with adaptive pitch-voiced VAD, decrypt/clitic repair (map pale -> m ap pale, Bible refs preserved), gibberish gate, stride chunking, and on-device Correct & Save phrase UI in Paramèt.",
+        notes_ht: "BAZ v2.0.5: Pwòp motè STT Kreyòl lejè (san gwo modèl lou) ak VAD adaptatif, koreksyon fraz (map pale -> m ap pale, referans Bib konsève), filt charabia, ak bouton Korije & Sove nan Paramèt.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -2996,7 +2996,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.0.4",
+        version: "2.0.5",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
