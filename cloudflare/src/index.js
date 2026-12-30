@@ -3129,6 +3129,241 @@ export default {
       return json(result);
     }
 
+    // ---- Real-time Voice Endpoints: /api/transcribe, /api/translate, /api/chat/stream ----
+    if (pathname === "/api/transcribe" && request.method === "POST") {
+      try {
+        const form = await request.formData();
+        const audio = form.get("file") || form.get("audio");
+        if (!audio || typeof audio === "string") {
+          return json({ error: "Missing 'file' or 'audio' field" }, 400);
+        }
+        const rawLang = typeof form.get("language") === "string" ? form.get("language") : "ht";
+        const userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
+        const t0 = Date.now();
+        const stt = await transcribeWithGroqWhisper(audio, env, userLang);
+        return json({
+          raw_transcript: stt.raw_transcript || "",
+          corrected_transcript: stt.corrected_transcript || "",
+          stt_confidence: stt.stt_confidence ?? null,
+          stt_gibberish: Boolean(stt.stt_gibberish),
+          asr_model: stt.asr_model || env.ASR_CLOUD_MODEL || "whisper-large-v3-turbo",
+          asr_language: stt.asr_language || userLang,
+          latency_ms: Date.now() - t0,
+        });
+      } catch (err) {
+        return json({ error: String(err?.message || err) }, 502);
+      }
+    }
+
+    if (pathname === "/api/translate" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON body" }, 400);
+      }
+      const text = String(body?.text || "").trim().slice(0, 6000);
+      if (!text) return json({ error: "Missing text" }, 400);
+      const targetCode = LANG_LABELS[body?.target_lang] ? body.target_lang : "ht";
+      const targetLabel = LANG_LABELS[targetCode] || "Kreyòl Ayisyen";
+      const t0 = Date.now();
+      const groqKey = (env.GROQ_API_KEY || "").trim();
+      const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
+      const sys = `Ou se yon tradiktè natirèl ekspè. Tradui tèks la natirèlman nan ${targetLabel} (pa tradui mo pou mo). Retounen sèlman tradiksyon an, san kòmantè.`;
+      if (!groqKey) return json({ error: "GROQ_API_KEY missing" }, 503);
+      try {
+        const resp = await _fetchTimeout("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            max_tokens: 1200,
+            messages: [
+              { role: "system", content: sys },
+              { role: "user", content: text },
+            ],
+          }),
+        }, 12000);
+        if (!resp.ok) return json({ error: `Groq HTTP ${resp.status}` }, 502);
+        const data = await resp.json();
+        const translated = String(data?.choices?.[0]?.message?.content || "").trim();
+        const tts_text = targetCode === "ht" ? normalizeKreyolTextV2(translated) : translated;
+        return json({
+          original: text,
+          translated,
+          tts_text,
+          target_lang: targetCode,
+          model,
+          latency_ms: Date.now() - t0,
+        });
+      } catch (err) {
+        return json({ error: String(err?.message || err) }, 502);
+      }
+    }
+
+    if (pathname === "/api/chat/stream" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON body" }, 400);
+      }
+      const message = String(body?.message || "").trim();
+      if (!message) return json({ error: "Missing message" }, 400);
+      const userLang = LANG_LABELS[body?.language] ? body.language : "ht";
+      const history = Array.isArray(body?.history) ? body.history.slice(-12) : [];
+      const groqKey = (env.GROQ_API_KEY || "").trim();
+      const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
+      const t0 = Date.now();
+      const encoder = new TextEncoder();
+
+      const sse = (event, payload) =>
+        encoder.encode(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (ev, data) => {
+            try { controller.enqueue(sse(ev, data)); } catch {}
+          };
+          send("meta", { model, provider: "groq", language: userLang, t0 });
+
+          if (!groqKey) {
+            try {
+              const fb = await runChatTurn(message, history, env, body?.device_clock || null, userLang, body?.user_location || "", body?.user_memory || "", Boolean(body?.research_mode), body?.connected || {});
+              const txt = String(fb?.response || "");
+              const tts = String(fb?.tts_text || normalizeKreyolTextV2(txt));
+              send("token", { text: txt });
+              send("sentence", { text: txt, tts_text: tts, index: 0 });
+              send("done", { response: txt, tts_text: tts, truncated: Boolean(fb?.truncated), ttft_ms: Date.now() - t0, latency_ms: Date.now() - t0, model: fb?.model || "fallback" });
+            } catch (err) {
+              send("error", { error: String(err?.message || err) });
+            }
+            controller.close();
+            return;
+          }
+
+          try {
+            const langLine = userLang === "ht"
+              ? "Reponn nan Kreyòl Ayisyen natirèl e vivan. Kòmanse dirèkteman ak repons lan."
+              : `Respond naturally in ${LANG_LABELS[userLang]}.`;
+            const messages = [
+              { role: "system", content: `${CREOLE_SYSTEM_PROMPT}\n${langLine}` },
+              ...history.map((h) => ({
+                role: h?.role === "assistant" ? "assistant" : "user",
+                content: String(h?.content || "").slice(0, 2000),
+              })).filter((h) => h.content),
+              { role: "user", content: message.slice(0, 4000) },
+            ];
+            const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${groqKey}`,
+              },
+              body: JSON.stringify({
+                model,
+                stream: true,
+                temperature: 0.55,
+                max_tokens: body?.research_mode ? 1800 : 600,
+                messages,
+              }),
+            });
+            if (!upstream.ok || !upstream.body) {
+              const fb = await runChatTurn(message, history, env, body?.device_clock || null, userLang, body?.user_location || "", body?.user_memory || "", Boolean(body?.research_mode), body?.connected || {});
+              const txt = String(fb?.response || "");
+              const tts = String(fb?.tts_text || normalizeKreyolTextV2(txt));
+              send("token", { text: txt });
+              send("sentence", { text: txt, tts_text: tts, index: 0 });
+              send("done", { response: txt, tts_text: tts, truncated: Boolean(fb?.truncated), ttft_ms: Date.now() - t0, latency_ms: Date.now() - t0, model: fb?.model || "fallback" });
+              controller.close();
+              return;
+            }
+
+            const reader = upstream.body.getReader();
+            const decoder = new TextDecoder();
+            let sseBuf = "";
+            let full = "";
+            let sentBuf = "";
+            let sentIdx = 0;
+            let ttftMs = null;
+            let finishReason = null;
+
+            const flushSentences = (force = false) => {
+              while (true) {
+                const m = sentBuf.match(/^(.*?[.!?…]+(?:\s+|$))/s);
+                if (m && m[1].trim().length >= 8) {
+                  const chunk = m[1].trim();
+                  sentBuf = sentBuf.slice(m[1].length);
+                  const tts = userLang === "ht" ? normalizeKreyolTextV2(chunk) : chunk;
+                  send("sentence", { text: chunk, tts_text: tts, index: sentIdx++ });
+                } else {
+                  break;
+                }
+              }
+              if (force && sentBuf.trim()) {
+                const tail = sentBuf.trim();
+                sentBuf = "";
+                const tts = userLang === "ht" ? normalizeKreyolTextV2(tail) : tail;
+                send("sentence", { text: tail, tts_text: tts, index: sentIdx++ });
+              }
+            };
+
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              sseBuf += decoder.decode(value, { stream: true });
+              const lines = sseBuf.split("\n");
+              sseBuf = lines.pop() || "";
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
+                const payload = trimmed.slice(5).trim();
+                if (!payload || payload === "[DONE]") continue;
+                try {
+                  const j = JSON.parse(payload);
+                  const choice = j?.choices?.[0];
+                  if (choice?.finish_reason) finishReason = choice.finish_reason;
+                  const delta = choice?.delta?.content;
+                  if (delta) {
+                    if (ttftMs === null) ttftMs = Date.now() - t0;
+                    full += delta;
+                    sentBuf += delta;
+                    send("token", { text: delta });
+                    flushSentences(false);
+                  }
+                } catch {}
+              }
+            }
+            flushSentences(true);
+            const fullTts = userLang === "ht" ? normalizeKreyolTextV2(full.trim()) : full.trim();
+            send("done", {
+              response: full.trim(),
+              tts_text: fullTts,
+              truncated: finishReason === "length",
+              ttft_ms: ttftMs ?? (Date.now() - t0),
+              latency_ms: Date.now() - t0,
+              model,
+            });
+          } catch (err) {
+            send("error", { error: String(err?.message || err) });
+          } finally {
+            try { controller.close(); } catch {}
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          ...CORS_HEADERS,
+        },
+      });
+    }
+
     if (pathname === "/api/chat/audio" && request.method === "POST") {
       try {
         const form = await request.formData();

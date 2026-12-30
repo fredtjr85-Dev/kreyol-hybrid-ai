@@ -7399,6 +7399,88 @@ function side(){
  d.innerHTML=links.map(function(x){return '<button class="baz253-side-item" type="button" data-q="'+x[0]+' BAZ: louvri / montre mwen">'+x[1]+'<span>'+x[0]+'</span></button>'}).join("");
  h.parentNode.insertBefore(d,h);wire(d);
 }
+/* ----- Real-Time Streaming Voice Client (zero-buffering SSE + sentence-chunked offline TTS) ----- */
+window.__bazStreamVoice = {
+  apiBase: apiBase,
+  async transcribeFast(audioBlob, language) {
+    var fd = new FormData();
+    fd.append("file", audioBlob, "voice.webm");
+    fd.append("language", language || "ht");
+    var r = await fetch(apiBase + "/api/transcribe", { method: "POST", body: fd });
+    if (!r.ok) throw new Error("transcribe HTTP " + r.status);
+    return r.json();
+  },
+  async translateFast(text, targetLang) {
+    var r = await fetch(apiBase + "/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text, target_lang: targetLang || "ht" })
+    });
+    if (!r.ok) throw new Error("translate HTTP " + r.status);
+    return r.json();
+  },
+  async streamChat(opts) {
+    opts = opts || {};
+    var queue = [];
+    var speaking = false;
+    function pump() {
+      if (speaking || !queue.length || opts.autoSpeak === false) return;
+      var next = queue.shift();
+      if (!next || typeof window.__bazSpeakBazText !== "function") return;
+      speaking = true;
+      window.__bazSpeakBazText(next, {
+        onEnd: function () { speaking = false; pump(); },
+        onError: function () { speaking = false; pump(); }
+      });
+    }
+    var r = await fetch(apiBase + "/api/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({
+        message: opts.message || "",
+        history: opts.history || [],
+        language: opts.language || "ht",
+        research_mode: Boolean(opts.research_mode)
+      }),
+      signal: opts.signal
+    });
+    if (!r.ok || !r.body) throw new Error("stream HTTP " + r.status);
+    var reader = r.body.getReader();
+    var dec = new TextDecoder();
+    var buf = "";
+    var evName = "message";
+    var finalData = null;
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      var lines = buf.split("\n");
+      buf = lines.pop() || "";
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i].trim();
+        if (!ln) { evName = "message"; continue; }
+        if (ln.indexOf("event:") === 0) { evName = ln.slice(6).trim(); continue; }
+        if (ln.indexOf("data:") === 0) {
+          try {
+            var data = JSON.parse(ln.slice(5).trim());
+            if (evName === "token" && typeof opts.onToken === "function") opts.onToken(data.text || "");
+            else if (evName === "sentence") {
+              if (typeof opts.onSentence === "function") opts.onSentence(data);
+              queue.push(data.tts_text || data.text || "");
+              pump();
+            } else if (evName === "done") {
+              finalData = data;
+              if (typeof opts.onDone === "function") opts.onDone(data);
+            } else if (evName === "error" && typeof opts.onError === "function") {
+              opts.onError(data);
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    return finalData;
+  }
+};
 function init(){nav();rail();side();initFloatPP();
  var hb=document.getElementById("history-btn");if(hb)hb.addEventListener("click",function(){setTimeout(side,120)});}
 window.__baz253.open=function(k){if(V[k])V[k]()};window.__baz253.ask=ask;
