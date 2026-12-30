@@ -2491,6 +2491,7 @@ body.baz-data-saver img{image-rendering:auto}
 [data-baz-state="listening"] .baz-bar-3,[data-baz-state="thinking"] .baz-bar-3,[data-baz-state="speaking"] .baz-bar-3{animation-delay:.2s}
 [data-baz-state="listening"] .baz-bar-4,[data-baz-state="thinking"] .baz-bar-4,[data-baz-state="speaking"] .baz-bar-4{animation-delay:.3s}
 [data-baz-state="listening"] .baz-bar-5,[data-baz-state="thinking"] .baz-bar-5,[data-baz-state="speaking"] .baz-bar-5{animation-delay:.4s}
+[data-baz-state="listening"] .baz-bar-6,[data-baz-state="thinking"] .baz-bar-6,[data-baz-state="speaking"] .baz-bar-6{animation-delay:.5s}
 @keyframes bazBarPulse{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
 @media (prefers-reduced-motion:reduce){.baz-bar{animation:none!important}}
 
