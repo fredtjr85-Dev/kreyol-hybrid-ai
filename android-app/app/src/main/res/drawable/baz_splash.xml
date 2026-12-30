@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 2.5.1 crash fix: NEVER <bitmap android:src="@mipmap/ic_launcher"/> here.
+     On API 26+ ic_launcher resolves to the adaptive-icon XML, not a bitmap;
+     BitmapDrawable.inflate then throws XmlPullParserException
+     ("<bitmap> requires a valid src attribute") while inflating the
+     windowBackground, crashing before MainActivity/WebView (2.5.0 wont open).
+     Layer item with the vector foreground drawable inflates on all APIs. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/baz_nwa_vet" />
-    <item><bitmap android:src="@mipmap/ic_launcher" android:gravity="center" /></item>
+    <item android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" android:width="144dp" android:height="144dp" />
 </layer-list>

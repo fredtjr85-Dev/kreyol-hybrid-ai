@@ -8,3 +8,4 @@ Before every push to feat/baz-native-tts-phase2, ALL gates must pass:
 6. FULL Java compile: `javac` ALL android-app Java sources (MainActivity, BazTextToSpeechService, FatimanNativeEngine, FatimanNormalize) against android.jar + ORT classes.jar/stubs — zero errors. NEVER push Java that only compiled FatimanNormalize (duplicate onNewIntent/@Override incident, 1.6.8).
 7. node --check web/app.js cloudflare/src/index.js; bash -n build_offline_apk.sh.
 No merge main, keystore untouched.
+8. Splash/windowBackground: NEVER `<bitmap android:src="@mipmap/ic_launcher"/>` (API 26+ resolves to adaptive-icon XML -> BitmapDrawable inflate crash on open, 2.5.0 incident). Layer item drawable=vector foreground only.

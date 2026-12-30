@@ -1,5 +1,5 @@
 
-/* BAZ 2.5.0 localized errors: chosen UI language only */
+/* BAZ 2.5.1 localized errors: chosen UI language only */
 window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_lang")||document.getElementById("language-select")?.value||"ht"}catch(_){}
  var M={mic:{ht:"Mikwofòn pa disponib nan navigatè sa a. Ou ka chaje yon fichye .wav pito.",fr:"Le microphone n'est pas disponible dans ce navigateur. Vous pouvez charger un fichier .wav.",en:"Microphone is not available in this browser. You can upload a .wav file instead.",es:"El micrófono no está disponible en este navegador. Puedes subir un archivo .wav.","pt-BR":"O microfone não está disponível neste navegador. Você pode enviar um arquivo .wav."},
  offline:{ht:"Pa gen koneksyon. Mwen sove kesyon an sou aparèy la.",fr:"Pas de connexion. J'ai enregistré la question sur l'appareil.",en:"No connection. I saved your question on this device.",es:"Sin conexión. Guardé tu pregunta en este dispositivo.","pt-BR":"Sem conexão. Salvei sua pergunta neste aparelho."}};
@@ -57,8 +57,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "2.5.0";
-  const APP_VERSION_CODE = 250;
+  const APP_VERSION = "2.5.1";
+  const APP_VERSION_CODE = 251;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1785,7 +1785,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "2.5.0";
+  const CURRENT_APP_VERSION = "2.5.1";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -2012,7 +2012,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.5.0`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.5.1`;
             done(false);
           }
         };
@@ -2418,9 +2418,9 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=2.5.0.
+          // Gate diag: "native loaded=true" (not wasm), app=2.5.1.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.5.0`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.5.1`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2429,7 +2429,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.5.0`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.5.1`;
         }
       }
       if (!st.supported) {
@@ -4645,7 +4645,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "2.5.0";
+  var VERSION = "2.5.1";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -7109,7 +7109,7 @@ console.log(data.backend, data.response, data.audio_url);`;
  // Settings panel additions
  function render(){var host=document.getElementById("view-studio");if(!host||document.getElementById("baz206-set"))return;
   var d=document.createElement("div");d.id="baz206-set";d.className="group settings-card";var sp=window.__baz206.speed();
-  d.innerHTML="<h3>BAZ 2.5.0</h3><p><small>Vitès pale: "+(sp.count?("p50 "+sp.p50+"ms · p95 "+sp.p95+"ms ("+sp.count+" mezi)"):"pokò gen mezi")+"</small></p>"+
+  d.innerHTML="<h3>BAZ 2.5.1</h3><p><small>Vitès pale: "+(sp.count?("p50 "+sp.p50+"ms · p95 "+sp.p95+"ms ("+sp.count+" mezi)"):"pokò gen mezi")+"</small></p>"+
   "<label><input type='checkbox' id='baz206-preview' "+(ls("baz_preview_transcript",true)?"checked":"")+"> Toujou montre transkripsyon anvan voye</label>"+
   "<p><small>Aprann: "+ls("baz_vocab",[]).length+" mo sove · Sous ofisyèl/gazèt nan entegrasyon yo · Kat lokal: OpenStreetMap</small></p>"+
   "<button type='button' id='baz206-setup'>Konfigirasyon gide (lang/rejyon/enterè)</button>";
