@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "2.0.0";
-  const APP_VERSION_CODE = 200;
+  const APP_VERSION = "2.0.1";
+  const APP_VERSION_CODE = 201;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1601,7 +1601,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "2.0.0";
+  const CURRENT_APP_VERSION = "2.0.1";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1797,7 +1797,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.0`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.1`;
             done(false);
           }
         };
@@ -2203,9 +2203,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=2.0.0.
+          // Gate diag: "native loaded=true" (not wasm), app=2.0.1.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.0`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.1`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2214,7 +2214,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.0`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.1`;
         }
       }
       if (!st.supported) {
@@ -4421,7 +4421,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "2.0.0";
+  var VERSION = "2.0.1";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -6053,7 +6053,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz192={closeMenu:closeMenu,syncChatting:syncChatting};
 })();
 
-/* ===== BAZ 2.0.0: device assistant + integrations + learning/feedback + structured STT + dev log =====
+/* ===== BAZ 2.0.1: device assistant + integrations + learning/feedback + structured STT + dev log =====
    Privacy: device actions OFF until consent in Paramèt; dial/SMS/email are compose-only
    (Android requires user press / special permissions BAZ does not request); learning,
    feedback and logs stay on-device unless user exports/shares. */
@@ -6062,7 +6062,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   var LS={get:function(k,d){try{var v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(_){return d;}},
           set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}};
   function esc(s){return String(s||"").replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-  function log(kind,msg){var l=LS.get("baz_dev_log",[]);l.unshift({at:new Date().toISOString(),v:"2.0.0",kind:kind,msg:String(msg).slice(0,300)});LS.set("baz_dev_log",l.slice(0,200));}
+  function log(kind,msg){var l=LS.get("baz_dev_log",[]);l.unshift({at:new Date().toISOString(),v:"2.0.1",kind:kind,msg:String(msg).slice(0,300)});LS.set("baz_dev_log",l.slice(0,200));}
   window.addEventListener("error",function(e){log("bug",(e.message||"error")+" @"+(e.filename||"")+":"+(e.lineno||""));});
   // --- structured sentence cleanup: only sensible, well-formed Kreyòl reaches chat ---
   function structureSentence(raw){
@@ -6163,7 +6163,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   function renderPanel(){
     var host=document.getElementById("view-studio"); if(!host||document.getElementById("baz200-settings")) return;
     var s=document.createElement("div"); s.id="baz200-settings"; s.className="group settings-card";
-    s.innerHTML="<h3>Asistan aparèy + Entegrasyon (2.0.0)</h3>"+
+    s.innerHTML="<h3>Asistan aparèy + Entegrasyon (2.0.1)</h3>"+
       "<p><small>BAZ ka louvri aplikasyon, flach, volim, alam/minitè, kat/direksyon, paramèt, epi prepare apèl/mesaj/imèl. "+
       "Android pa pèmèt BAZ rele oswa voye SMS otomatikman — ou peze bouton an ou menm. Pa gen aksè kontak/mesaj/fichye san pèmisyon Android.</small></p>"+
       "<label><input type='checkbox' id='baz200-consent'> Aktive asistan aparèy (mwen dakò)</label>"+
@@ -6201,6 +6201,6 @@ console.log(data.backend, data.response, data.audio_url);`;
       else if(navigator.share)navigator.share({title:"BAZ dev log",text:text});
     };
   }
-  renderPanel(); decorateThumbs(); log("boot","2.0.0");
+  renderPanel(); decorateThumbs(); log("boot","2.0.1");
   window.__baz200={parseDevice:parseDevice,structureSentence:structureSentence,sensible:sensible,log:log};
 })();

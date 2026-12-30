@@ -1,4 +1,5 @@
 # BAZ dev / bug log
+- 2.0.1/201 (2026-12-29): verified free news/search/social stack; direct Haitian RSS, GDELT domain, UN Americas, Mastodon/HN, Crossref/OpenAlex; Reddit/Bluesky keyless removed (auth/blocked); source_limits registry.
 - 2.0.0/200 (2026-12-29): device assistant bridge + consent, integrations registry, structured STT sense gate, thumbs learning, on-device dev log. Known limits: dial/SMS compose-only (Android), assistant role needs system grant, translate link-only (no paid key).
 - 1.9.2/192: declutter top bar, transcribing button removed.
 - 1.9.1/191: Haitian source tiers, hashtags, Golden Nugget, card tints.

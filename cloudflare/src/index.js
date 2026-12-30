@@ -5,7 +5,7 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.0";
+const CURRENT_APP_VERSION = "2.0.0"; // Antigravity bumps to 2.0.1 after APK upload
 const CURRENT_APP_VERSION_CODE = 200;
 
 const LANG_LABELS = {
@@ -1880,7 +1880,7 @@ function extractSuggestions(rawText, userLanguage = "ht") {
 
 
 // ---- Connected BAZ 1.6.3: zero-cost live search/news/social/research ----
-// Sources: Google News RSS + Bing News RSS (public feeds), DuckDuckGo
+// Sources: direct publisher RSS + GDELT + Bing News RSS, DuckDuckGo
 // instant answers, Wikipedia ht/en, Wikimedia Commons images. No paid API,
 // no login scraping. Video/audio cards are labeled SEARCH links (YouTube /
 // SoundCloud) - never invented video IDs.
@@ -1918,9 +1918,9 @@ function detectConnectedIntent(text){
 function expandQueryHT(q){ return String(q||"")
   .replace(/Ayiti/gi,"Ayiti Haiti Haïti").replace(/Pòtoprens|Potoprens/gi,"Port-au-Prince Pòtoprens")
   .replace(/nouvèl|nouvel/gi,"news actualités nouvèl"); }
-async function fetchGdelt(query,signal){
-  try{ const u="https://api.gdeltproject.org/api/v2/doc/doc?query="+
-    encodeURIComponent(query+" (sourcecountry:HT OR Haiti)")+
+async function fetchGdelt(query,signal,opts={}){
+  try{ const q=opts.domain?`domain:${opts.domain} ${query||""}`.trim():(opts.world?query:query+" (sourcecountry:HT OR Haiti)");
+    const u="https://api.gdeltproject.org/api/v2/doc/doc?query="+encodeURIComponent(q)+
     "&mode=ArtList&maxrecords=12&format=json&sort=DateDesc&timespan=2d";
     const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
     if(!r.ok) return []; const d=await r.json();
@@ -1929,48 +1929,43 @@ async function fetchGdelt(query,signal){
       .filter(s=>/^https?:\/\//i.test(s.url));
   }catch{return[];}
 }
-async function fetchRedditPublic(query, signal, opts = {}) {
+// 2.0.1 social knowledge limits (verified 2026-12-29): Reddit unauthenticated
+// .json is blocked/OAuth+approval required; Bluesky searchPosts needs auth
+// (public host 403). Neither is called keyless. Mastodon hashtag timelines
+// are public on mastodon.social (instance rules vary); HN Algolia is keyless.
+async function fetchMastodonPublic(query, signal) {
   try {
-    const sort = opts.sort || "relevance", win = opts.t || "month";
-    const u = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&sort=${sort}&t=${win}&limit=8`;
-    const r = await fetch(u, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
-    if (!r.ok) return [];
-    const d = await r.json();
-    return (d?.data?.children || []).map((c) => c?.data).filter((p) => p && p.title && p.permalink).map((p) => ({
-      title: String(p.title).slice(0, 140),
-      url: `https://www.reddit.com${p.permalink}`,
-      snippet: String(p.selftext || "").replace(/\s+/g, " ").slice(0, 260) || `Reddit · r/${p.subreddit} · ${p.score || 0} votes`,
-      published_at: p.created_utc ? new Date(p.created_utc * 1000).toISOString() : "",
-      source: `Reddit r/${p.subreddit || "all"}`,
-      type: "social",
-      engagement: Number(p.score || 0) + Number(p.num_comments || 0),
-      image: /^https?:\/\//i.test(p.thumbnail || "") ? p.thumbnail : "",
-    }));
-  } catch { return []; }
-}
-async function fetchBlueskyPublic(query, signal) {
-  try {
-    const u = `https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(query)}&limit=5&sort=latest`;
-    const r = await fetch(u, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
-    if (!r.ok) return [];
-    const d = await r.json();
-    return (d?.posts || []).map((p) => {
-      const handle = p?.author?.handle || "";
-      const rkey = String(p?.uri || "").split("/").pop() || "";
-      const text = String(p?.record?.text || "").replace(/\s+/g, " ").trim();
-      if (!handle || !rkey || !text) return null;
-      return {
-        title: text.slice(0, 120),
-        url: `https://bsky.app/profile/${handle}/post/${rkey}`,
-        snippet: text.slice(0, 280),
-        published_at: p?.record?.createdAt || "",
-        source: `Bluesky @${handle}`,
-        type: "social",
-        engagement: Number(p?.likeCount || 0) + Number(p?.repostCount || 0) + Number(p?.replyCount || 0),
-        image: "",
-      };
+    const words=String(query||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+      .replace(/[^a-z0-9\s]/g," ").split(/\s+/).filter(w=>w.length>2&&!["the","and","pou","sou","nan","ki","sa","ap","yon","news","nouvel"].includes(w));
+    const tag=(words.find(w=>["haiti","ayiti","haitian","ayisyen"].includes(w))||words[0]||"haiti").slice(0,40);
+    const u=`https://mastodon.social/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=6`;
+    const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
+    if(!r.ok) return []; const d=await r.json();
+    return (Array.isArray(d)?d:[]).map(s=>{
+      const text=String(s?.content||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+      if(!text||!/^https?:\/\//i.test(s?.url||"")) return null;
+      return {title:text.slice(0,120),url:s.url,snippet:text.slice(0,280),
+        published_at:s.created_at||"",source:`Mastodon @${s?.account?.acct||"public"} #${tag}`,
+        type:"social",engagement:Number(s.favourites_count||0)+Number(s.reblogs_count||0)+Number(s.replies_count||0),image:""};
     }).filter(Boolean);
-  } catch { return []; }
+  }catch{return[];}
+}
+async function fetchScholarlyPublic(query,signal){
+  // Crossref public pool (no key; polite mailto omitted - no personal email in code)
+  // + OpenAlex keyless small daily budget. Deep research only, metadata only.
+  const jobs=[
+    (async()=>{try{const u=`https://api.crossref.org/works?query.bibliographic=${encodeURIComponent(query)}&rows=4&select=title,DOI,published,container-title,author`;
+      const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}}); if(!r.ok)return[];
+      const d=await r.json(); return (d?.message?.items||[]).map(x=>({title:String((x.title||[])[0]||"").slice(0,140),
+        url:x.DOI?`https://doi.org/${x.DOI}`:"",snippet:`Crossref · ${String((x["container-title"]||[])[0]||"")}`,
+        published_at:String(x.published?.["date-parts"]?.[0]?.[0]||""),source:"Crossref",type:"research",image:""})).filter(s=>s.title&&s.url);}catch{return[];}})(),
+    (async()=>{try{const u=`https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=4&select=display_name,doi,publication_year,primary_location,cited_by_count`;
+      const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}}); if(!r.ok)return[];
+      const d=await r.json(); return (d?.results||[]).map(x=>({title:String(x.display_name||"").slice(0,140),
+        url:x.doi||x.primary_location?.landing_page_url||"",snippet:`OpenAlex · ${x.cited_by_count||0} citations`,
+        published_at:String(x.publication_year||""),source:"OpenAlex",type:"research",image:""})).filter(s=>s.title&&/^https?:\/\//i.test(s.url));}catch{return[];}})(),
+  ];
+  return (await Promise.all(jobs)).flat();
 }
 async function fetchHackerNewsPublic(query, signal) {
   try {
@@ -2006,23 +2001,23 @@ const HAITIAN_SOURCES = [
   { name: "Faces of Haiti", domain: "facesofhaiti.online", tier: 1, mode: "search", topics: "nouvel espò kilti dyaspora" },
   { name: "AlterPresse", domain: "alterpresse.org", tier: 1, mode: "rss", feed: "https://www.alterpresse.org/spip.php?page=backend", topics: "nouvel" },
   { name: "HaitiLibre", domain: "haitilibre.com", tier: 1, mode: "rss", feed: "https://www.haitilibre.com/rss/flash.xml", topics: "nouvel espò" },
-  { name: "Le Nouvelliste", domain: "lenouvelliste.com", tier: 1, mode: "search", topics: "nouvel kilti" },
+  { name: "Le Nouvelliste", domain: "lenouvelliste.com", tier: 1, mode: "rss", feed: "https://lenouvelliste.com/feed", topics: "nouvel kilti" },
   { name: "Le National", domain: "lenational.org", tier: 1, mode: "search", topics: "nouvel" },
   { name: "AyiboPost", domain: "ayibopost.com", tier: 1, mode: "search", topics: "nouvel kilti" },
-  { name: "Juno7", domain: "juno7.ht", tier: 1, mode: "search", topics: "nouvel espò" },
-  { name: "Haiti24", domain: "haiti24.net", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "Juno7", domain: "juno7.ht", tier: 1, mode: "rss", feed: "https://juno7.ht/feed", topics: "nouvel espò" },
+  { name: "Haiti24", domain: "haiti24.net", tier: 1, mode: "rss", feed: "https://haiti24.net/feed", topics: "nouvel" },
   { name: "Gazette Haiti", domain: "gazettehaiti.com", tier: 1, mode: "search", topics: "nouvel" },
-  { name: "Rezo Nodwes", domain: "rezonodwes.com", tier: 1, mode: "search", topics: "nouvel" },
+  { name: "Rezo Nodwes", domain: "rezonodwes.com", tier: 1, mode: "rss", feed: "https://rezonodwes.com/feed/", topics: "nouvel" },
   { name: "Balistrad", domain: "balistrad.com", tier: 1, mode: "search", topics: "nouvel" },
   { name: "VOA Kreyol", domain: "voanouvel.com", tier: 1, mode: "rss", feed: "https://www.voanouvel.com/api/z-$qre$e_q", topics: "nouvel" },
-  { name: "Haitian Times", domain: "haitiantimes.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
+  { name: "Haitian Times", domain: "haitiantimes.com", tier: 2, mode: "rss", feed: "https://haitiantimes.com/feed/", topics: "dyaspora nouvel" },
   { name: "Haiti Liberte", domain: "haitiliberte.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
   { name: "Loop Haiti", domain: "haiti.loopnews.com", tier: 2, mode: "search", topics: "nouvel espò kilti" },
   { name: "Miami Herald Haiti", domain: "miamiherald.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
   { name: "South Florida Caribbean News", domain: "sflcn.com", tier: 2, mode: "search", topics: "dyaspora" },
   { name: "Radio Kiskeya", domain: "radiokiskeya.com", tier: 3, mode: "search", topics: "nouvel" },
   { name: "Signal FM", domain: "signalfmhaiti.com", tier: 3, mode: "search", topics: "nouvel" },
-  { name: "Radio Metropole", domain: "metropolehaiti.com", tier: 3, mode: "search", topics: "nouvel" },
+  { name: "Radio Metropole", domain: "metropole.ht", tier: 3, mode: "rss", feed: "https://metropole.ht/feed/", topics: "nouvel" },
   { name: "TeleCaribes", domain: "telecaraibes.com", tier: 3, mode: "search", topics: "nouvel" },
   { name: "RTVC", domain: "rtvc.radiotelevisioncaraibes.com", tier: 3, mode: "search", topics: "nouvel" },
   { name: "FHF Grenadiers", domain: "fhf.ht", tier: 4, mode: "search", topics: "espò" },
@@ -2055,9 +2050,31 @@ function _rumorLabel(meta, type) {
     ? "Rimè/sosyal — poko konfime" : "";
 }
 function _siteSearchRss(domain, extra, signal) {
-  const q = `site:${domain} ${extra || ""} when:2d`.trim();
-  return _fetchRss(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=fr&gl=HT&ceid=HT:fr`, "local", signal);
+  // 2.0.1: GDELT domain: search (keyless, cite GDELT) instead of Google
+  // News RSS site: queries (Google feed terms: personal non-commercial only).
+  return fetchGdelt(String(extra||"Haiti"), signal, { domain });
 }
+const WORLD_RSS=[
+ {name:"UN News Americas",feed:"https://news.un.org/feed/subscribe/en/news/region/americas/feed/rss.xml"},
+ {name:"UN News",feed:"https://news.un.org/feed/subscribe/en/news/all/rss.xml"},
+ {name:"France 24",feed:"https://www.france24.com/en/rss"},
+ {name:"DW",feed:"https://rss.dw.com/rdf/rss-en-all"},
+ {name:"RFI",feed:"https://www.rfi.fr/en/rss"},
+];
+const SOURCE_LIMITS={
+ gdelt:"Free/keyless, 15-min updates, max 250/query, ~1 req/5s, no SLA; cite GDELT Project.",
+ google_bing_news_rss:"Headline discovery only; Google feed terms personal non-commercial - do not build paid/commercial tier on it.",
+ direct_rss:"Publisher feed headline+summary+link only, attribution, no full-text scrape/paywall bypass.",
+ reliefweb:"Free but pre-approved appname required since 2025-11-01; not wired until Fred approves appname request.",
+ reddit:"Unauthenticated JSON blocked; OAuth+approval/commercial contract - not called.",
+ bluesky:"Public profiles/feeds keyless; searchPosts needs auth - not called keyless.",
+ mastodon:"Public hashtag timeline keyless on mastodon.social; instance rules vary; rumor label.",
+ x_facebook_instagram_tiktok:"No free general search: X pay-per-use, Meta App Review/hashtag caps, TikTok Research academic/nonprofit only - link/search cards only.",
+ youtube:"Search link cards keyless; Data API needs free key, 100 search calls/day/project - optional BYOK later.",
+ duckduckgo:"Instant Answers only, not ranked web search; sparse for Kreyol/news.",
+ wikimedia:"Keyless, compliant User-Agent, 200 req/min UA-only, <=3 concurrent.",
+ scholarly:"Crossref public pool + OpenAlex keyless small daily budget; metadata/abstract rights vary.",
+};
 
 // ---- Bagay Nouvo v2 (1.6.6): live/trending/personal, 0 Wikipedia ----
 // Hard gates: dated + <=48h, exact Haiti/dyaspora relevance (no fuzzy
@@ -2126,13 +2143,15 @@ async function buildDiscovery(body) {
   add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
   add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
   add("news", "Nouvèl sou Ayiti jodi a", "", _fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
+  for(const src of HAITIAN_SOURCES.filter(x=>x.mode==="rss"&&x.tier<=2&&!["alterpresse.org","haitilibre.com","voanouvel.com"].includes(x.domain)).slice(0,5))
+    add("news", `Sous ayisyen: ${src.name}`, "", _fetchRss(src.feed, "local", ac.signal));
+  add("news", "Monn / Amerik", "", _fetchRss(WORLD_RSS[0].feed, "regional", ac.signal));
   add("news", "Nouvèl sou Ayiti ak dyaspora jodi a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Ayiti OR Haiti")}&format=rss`, "regional", ac.signal));
   add("news", "Nouvèl sou Ayiti jodi a", "", fetchGdelt("Haiti", ac.signal));
   if (location) add("news", `Nouvèl lokal ${location}`, location,
     _fetchRss(`https://news.google.com/rss/search?q=${enc(location + " news when:2d")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
   // 25% trending/social live (velocity + recency decay in score)
-  add("trending", "Ap tandans Ayiti/dyaspora", "", fetchRedditPublic("Haiti OR Ayiti", ac.signal, { sort: "new", t: "day" }));
-  add("trending", "Ap tandans Ayiti/dyaspora", "", fetchBlueskyPublic("Haiti Ayiti", ac.signal));
+  add("trending", "Ap tandans Ayiti/dyaspora", "", fetchMastodonPublic("Haiti Ayiti", ac.signal));
   add("trending", "Ap tandans Ayiti/dyaspora", "", fetchHackerNewsPublic("Haiti", ac.signal));
   add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Haiti OR Haitian diaspora when:1d")}&hl=en&gl=US&ceid=US:en`, "social", ac.signal));
   add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Haiti diaspora Ayisyen")}&format=rss`, "social", ac.signal));
@@ -2253,6 +2272,9 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
       jobs.push(_fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
       jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
       jobs.push(_fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
+      for(const src of HAITIAN_SOURCES.filter(x=>x.mode==="rss"&&x.tier<=2).slice(0,6)) jobs.push(_fetchRss(src.feed,"local",ac.signal));
+      jobs.push(_fetchRss(WORLD_RSS[0].feed,"regional",ac.signal));
+      jobs.push(fetchGdelt(eq,ac.signal,{world:true}));
       if (loc) {
         jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(loc + " news")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
       }
@@ -2262,8 +2284,7 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
       jobs.push(fetchGdelt(eq, ac.signal));
     }
     if (mode === "social" || mode === "deep" || mode === "news") {
-      jobs.push(fetchRedditPublic(q, ac.signal));
-      jobs.push(fetchBlueskyPublic(q, ac.signal));
+      jobs.push(fetchMastodonPublic(q, ac.signal));
       if (mode === "social" || mode === "deep") {
         jobs.push(fetchHackerNewsPublic(q, ac.signal));
         jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(q + " (site:x.com OR site:facebook.com OR site:instagram.com OR site:tiktok.com)")}&format=rss`, "social", ac.signal));
@@ -2272,10 +2293,11 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
     if (mode === "deep" || mode === "media" || mode === "seo") {
       // Bagay Nouvo v2: Wikipedia is NOT news/trending — web/wiki only in deep research.
       jobs.push(searchWebZeroCost(q, true));
+      if(mode==="deep") jobs.push(fetchScholarlyPublic(q,ac.signal));
     }
     if (mode === "seo") {
       jobs.push(fetchHackerNewsPublic(q, ac.signal));
-      jobs.push(fetchRedditPublic(q, ac.signal));
+      jobs.push(fetchMastodonPublic(q, ac.signal));
       jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(q + " SEO guide strategy")}&hl=en&gl=US&ceid=US:en`, "seo", ac.signal));
     }
     if (mode === "media" || mode === "deep") {
@@ -2601,7 +2623,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1EkjSLDW4cQ9Xusxxo_Z8g87b0sKMlYxK/view";
+      "https://drive.google.com/file/d/16od6xpIfQ2c68OlBHBp3DN_rIVZF_9X-/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2633,8 +2655,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.0: Consent-gated device assistant (open app, flashlight, volume, alarm/timer, calendar, maps, dial/SMS compose, settings, battery, assistant role), /api/integrations registry, structured STT with learned corrections, thumbs up/down learning, on-device dev log.",
-        notes_ht: "BAZ v2.0.0: Asistan aparèy ak konsantman (louvri app, flach, volim, alam, kalandriye, kat, rele/mesaj, paramèt, batri, asistan defo), rejis entegrasyon, STT estriktire ak aprantisaj koreksyon, pous anlè/anba, jounal dev.",
+        notes: "BAZ v1.9.2: Decluttered UI — top bar hamburger | BAZ | ... with animated thinking waveform icon, smaller subtle composer B, removed permanent pills/footer hint/transcribing button, minimal plain icons.",
+        notes_ht: "BAZ v1.9.2: UI pi pwòp — ba anlè hamburger | BAZ | ... ak ikòn anime lè m ap reflechi, ti bouton B pi diskrè anba, retire pilil/tèks pèmanan yo ak bouton transkripsyon an.",
         updated_at: "2026-12-29",
       };
       return new Response(JSON.stringify(payload), {
@@ -2818,10 +2840,11 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.0.0",
+        version: "2.0.1",
+        source_limits: SOURCE_LIMITS,
         integrations: [
-          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","GDELT","Google/Bing News RSS"], endpoint:"/api/discovery" },
-          { id:"search", name:"Rechèch", kind:"api", status:"live", sources:["DuckDuckGo Instant","GDELT","Wikimedia Commons","Reddit/Bluesky/HN"], endpoint:"/api/search" },
+          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
+          { id:"search", name:"Rechèch", kind:"api", status:"live", sources:["DuckDuckGo Instant (not web search)","GDELT","Wikimedia","Mastodon hashtag/HN","Crossref/OpenAlex deep"], endpoint:"/api/search" },
           { id:"research", name:"Rechèch pwofon", kind:"api", status:"live", endpoint:"/api/research" },
           { id:"weather", name:"Meteyo", kind:"api", status:"live", sources:["Open-Meteo"], link:"https://open-meteo.com" },
           { id:"maps", name:"Kat / Direksyon", kind:"api+intent", status:"live", sources:["OpenStreetMap Nominatim/Overpass"], endpoint:"/api/places", link:"https://www.openstreetmap.org" },
@@ -2873,7 +2896,7 @@ export default {
         tandans: all.filter((s) => s.type === "social"),
       };
       return json({ query, tab, results: (byTab[tab] || all).slice(0, 24),
-        providers: ["Faces of Haiti (sous priyorite, rechèch etikete)", "AlterPresse/HaitiLibre/VOA Kreyol (RSS)", "Le Nouvelliste/AyiboPost/Juno7 + dyaspora (rechèch etikete)", "Google/Bing News RSS", "GDELT", "DuckDuckGo Instant Answers", "Wikimedia Commons", "Reddit/Bluesky/HN (rimè/sosyal etikete)"],
+        providers: ["Faces of Haiti (sous priyorite, GDELT domain, pa scrape)", "AlterPresse/HaitiLibre/VOA/Le Nouvelliste/Juno7/Haiti24/Rezo/Haitian Times (RSS dirèk)", "UN News Americas/France24/DW/RFI (RSS monn)", "GDELT (gratis, site GDELT)", "DuckDuckGo Instant (pa rechèch web)", "Wikimedia Commons", "Mastodon/HN (rimè/sosyal etikete)", "Crossref/OpenAlex (rechèch pwofon)"],
         sponsor: { enabled: false, note: "Sponsor slot reserved, disabled; no pay-to-rank." },
         generated_at: new Date().toISOString() });
     }
