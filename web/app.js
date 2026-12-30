@@ -7237,17 +7237,39 @@ var V={
  },
  setup:function(){
   var s={};try{s=JSON.parse(localStorage.getItem("baz_setup")||"{}")}catch(_){}
-  var d=view(head("KONFIGIRASYON","Bon Bagay!","Byenveni nan BAZ — Baz ou, toujou la. Chwazi preferans ou yo.")+
-   '<div class="baz253-setup-brand"><img src="/brand/logo/baz_variant2.svg" alt="BAZ"/><div><b style="font-size:17px">BAZ · Asistan Kreyòl</b><div class="baz253-sub" style="margin:2px 0 0">Tout paramèt sove lokalman sou aparèy la.</div></div></div>'+
+  var rp={};try{rp=JSON.parse(localStorage.getItem("baz_region_profile")||"{}")}catch(_){}
+  var REG=[
+    ["haiti_pap","Ayiti · Pòtoprens"],["haiti_north","Ayiti · Okap / Nò"],["haiti_south","Ayiti · Okay / Jakmèl"],
+    ["south_fl","South FL (Miami)"],["sw_fl","SWFL (Fort Myers)"],["nyc","New York (Flatbush)"],
+    ["boston","Boston"],["montreal","Monreyal (CA)"],["paris","Pari (FR)"],["dr","Seng Domeng (DR)"],
+    ["chile","Santyago (CL)"],["brazil","São Paulo (BR)"],["bahamas","Nasò (BS)"]
+  ];
+  var d=view(head("KONFIGIRASYON & DYALÈK","Bon Bagay!","Byenveni nan BAZ — Baz ou, toujou la. Chwazi rejyon Ayiti, dyaspora oswa kòd postal (ZIP).")+
+   '<div class="baz253-setup-brand"><img src="/brand/logo/baz_variant2.svg" alt="BAZ"/><div><b style="font-size:17px">BAZ · Asistan Kreyòl</b><div class="baz253-sub" style="margin:2px 0 0">'+(rp.place?esc(rp.place)+" · "+esc(rp.dialect_name||""):"Tout paramèt sove lokalman sou aparèy la.")+'</div></div></div>'+
+   '<div class="baz253-setup-card"><h2>Kòd postal (ZIP) — Dyaspora Etazini</h2><div class="baz253-row"><input class="baz253-input" id="b253zip" inputmode="numeric" maxlength="5" placeholder="Egz: 33150, 11226, 34986" value="'+esc(rp.zip||"")+'" style="flex:1;padding-left:16px"/><button class="baz253-btn" type="button" id="b253ziplk">Jwenn</button></div><p class="baz253-sub" id="b253rpinfo" style="margin:8px 0 0">'+(rp.dialect_notes?esc(rp.dialect_notes):"Tape ZIP ou oswa chwazi yon rejyon Ayiti / dyaspora anba.")+'</p></div>'+
+   '<div class="baz253-setup-card"><h2>Rejyon Ayiti &amp; Dyaspora mondyal</h2><div class="baz253-chips">'+REG.map(function(x){return '<button type="button" data-reg="'+x[0]+'" class="'+(rp.region_id===x[0]?"on":"")+'">'+x[1]+"</button>"}).join("")+"</div></div>"+
    '<div class="baz253-setup-card"><h2>Chwazi lang ou</h2><div class="baz253-chips">'+["Kreyòl","Français","English","Español","Português"].map(function(x){return '<button type="button" data-lang="'+x+'" class="'+(s.lang===x?"on":"")+'">'+x+"</button>"}).join("")+"</div></div>"+
-   '<div class="baz253-setup-card"><h2>Pèsonalite / vil</h2><div class="baz253-chips">'+["Ayiti","Miami","New York","Monreyal","Pari"].map(function(x){return '<button type="button" data-city="'+x+'" class="'+(s.city===x?"on":"")+'">'+x+"</button>"}).join("")+"</div></div>"+
    '<div class="baz253-setup-card"><h2>Ki sa ki enterese w?</h2><div class="baz253-chips">'+["Nouvèl","Espò","Mizik","Kilti","Biznis","Fanmi"].map(function(x){return '<button type="button" data-int="'+x+'" class="'+(s.interest===x?"on":"")+'">'+x+"</button>"}).join("")+"</div></div>"+
    '<div class="baz253-row"><button class="baz253-btn alt" type="button" id="b253voice">Teste vwa BAZ</button><button class="baz253-btn grad-warm" type="button" id="b253done">Kontinye →</button></div><p class="baz253-sub" id="b253st"></p>');
+  function applyProfile(p){
+    rp=p;localStorage.setItem("baz_region_profile",JSON.stringify(p));
+    s.city=p.place||s.city;localStorage.setItem("baz_setup",JSON.stringify(s));
+    d.querySelector("#b253rpinfo").textContent="✓ "+(p.place||"")+" ("+(p.dialect_name||"")+") — "+(p.dialect_notes||"");
+    d.querySelectorAll("[data-reg]").forEach(function(x){x.classList.toggle("on",x.dataset.reg===p.region_id)});
+  }
   function save(k,v,btn,sel){s[k]=v;localStorage.setItem("baz_setup",JSON.stringify(s));d.querySelectorAll(sel).forEach(function(x){x.classList.toggle("on",x===btn)});d.querySelector("#b253st").textContent="Sove: "+(s.lang||"Kreyòl")+" · "+(s.city||"Ayiti")+(s.interest?" · "+s.interest:"");}
+  d.querySelector("#b253ziplk").onclick=function(){
+    var z=String(d.querySelector("#b253zip").value||"").replace(/\D/g,"").slice(0,5);
+    if(z.length!==5){d.querySelector("#b253rpinfo").textContent="Antre yon ZIP ki gen 5 chif (egz: 33150).";return;}
+    d.querySelector("#b253rpinfo").textContent="Ap chèche rejyon pou ZIP "+z+"...";
+    fetch(apiBase+"/api/location/profile?zip="+encodeURIComponent(z)).then(function(r){return r.ok?r.json():null}).then(function(p){if(p)applyProfile(p);}).catch(function(){d.querySelector("#b253rpinfo").textContent="Pa ka konekte kounye a.";});
+  };
+  d.querySelectorAll("[data-reg]").forEach(function(b){b.onclick=function(){
+    fetch(apiBase+"/api/location/profile?region="+encodeURIComponent(b.dataset.reg)).then(function(r){return r.ok?r.json():null}).then(function(p){if(p)applyProfile(p);}).catch(function(){save("city",b.textContent,b,"[data-reg]")});
+  }});
   d.querySelectorAll("[data-lang]").forEach(function(b){b.onclick=function(){save("lang",b.dataset.lang,b,"[data-lang]")}});
-  d.querySelectorAll("[data-city]").forEach(function(b){b.onclick=function(){save("city",b.dataset.city,b,"[data-city]")}});
   d.querySelectorAll("[data-int]").forEach(function(b){b.onclick=function(){save("interest",b.dataset.int,b,"[data-int]")}});
-  d.querySelector("#b253voice").onclick=function(){ask("Bon Bagay! Teste vwa w epi di m yon ti blag")};
+  d.querySelector("#b253voice").onclick=function(){ask("Bon Bagay! Teste vwa w epi di m yon ti blag selon rejyon mwen")};
   d.querySelector("#b253done").onclick=function(){localStorage.setItem("baz_setup_done","1");close();};
  },
  article:function(){
@@ -7523,7 +7545,8 @@ window.__bazStreamVoice = {
         message: opts.message || "",
         history: opts.history || [],
         language: opts.language || "ht",
-        research_mode: Boolean(opts.research_mode)
+        research_mode: Boolean(opts.research_mode),
+        region_profile: (function(){try{return JSON.parse(localStorage.getItem("baz_region_profile")||"null")}catch(_){return null}})()
       }),
       signal: opts.signal
     });

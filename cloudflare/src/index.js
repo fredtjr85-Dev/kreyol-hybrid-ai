@@ -380,7 +380,7 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
     ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
     ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","okap"],["Gonaïves","gonayiv"],
     ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
-    ["Croix-des-Bouquets","kwadèboukè"],["Rezo Nodwes","rezo nòdwès"]];
+    ["Croix-des-Bouquets","kwadèboukè"],["Little Haiti","litèl ayiti"],["Fort Lauderdale","fòt lòdèdèl"],["West Palm Beach","wès pam bitch"],["Port St. Lucie","pòt sen lisi"],["Flatbush","flatbouch"],["Brooklyn","brouklin"],["Montréal","monreyal"],["Montreal","monreyal"],["Santo Domingo","seng domeng"],["São Paulo","saw palo"],["Cash App","kach ap"],["Zelle","zèl"],["Instagram","enstagram"],["Spotify","spotifay"],["Google Maps","gougèl maps"],["ChatGPT","tchat ji pi ti"],["Rezo Nodwes","rezo nòdwès"]];
   for (const [w, s] of _BRAND)
     out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
   const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
@@ -393,7 +393,7 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
     ["password","paswòd"],["account","akawnt"],["business","biznis"],["cash","kach"],["check","tchèk"],
     ["loan","lòn"],["offer","ofè"],["buyer","bayè"],["seller","selè"],["money","mani"],
     ["thanks","tanks"],["please","pliz"],["sorry","sori"],["hello","elo"],["gracias","grasyas"],
-    ["hola","ola"],["trabajo","trabaho"],["bonjour","bonjou"],["merci","mèsi"],["voilà","vwala"],
+    ["hola","ola"],["trabajo","trabaho"],["bonjour","bonjou"],["merci","mèsi"],["license","laysans"],["airport","èpòt"],["flight","flayt"],["ticket","tikè"],["groceries","groseri"],["receipt","risit"],["delivery","delivrè"],["wifi","wayfay"],["bluetooth","bloutout"],["charger","tchadjè"],["laptop","laptòp"],["email","imèl"],["update","apdeyt"],["forecast","fòkas"],["highlight","aylayt"],["podcast","pòdkas"],["mañana","manyana"],["buenas noches","bwenas notches"],["s'il vous plaît","silvouplè"],["au revoir","orevwa"],["bienvenue","byenveni"],["voilà","vwala"],
     ["toujours","toujou"],["déjà","deja"]];
   out = out.replace(/\bUSD\b/g, "dola ameriken").replace(/\bHTG\b/g, "goud");
   for (const [w, s] of _LOAN)
@@ -3129,6 +3129,82 @@ export default {
       return json(result);
     }
 
+    // ---- Regional Dialect & Haitian/Diaspora Cultural Profile (ZIP / Region / Global Hubs) ----
+    if (pathname === "/api/location/profile" && request.method === "GET") {
+      const PROFILES = {
+        haiti_pap: { region_id: "haiti_pap", label: "Pòtoprens / Lwès (Ayiti)", place: "Pòtoprens, Ayiti", country: "HT", dialect_name: "Kreyòl Santral / Estanda", dialect_notes: "Sèvi ak Kreyòl estanda vivan (m ap, w ap, l ap, n ap, y ap, 'lakay mwen', 'manje mwen').", cultural_refs: ["tap-tap", "Pòtoprens", "Petyonvil", "Kafou", "Channmas", "griyo", "pikliz", "soup joumou", "MonCash", "Natcash", "konpa", "rabòday"], slang: ["n ap boule", "tèt chaje", "sa cho", "fè mouvman", "pran san w"], code_switch: "Kreyòl Ayisyen natirèl an premye (kèk mo fransè sèlman si natirèl)." },
+        haiti_north: { region_id: "haiti_north", label: "Okap / Nò (Ayiti)", place: "Okap, Ayiti", country: "HT", dialect_name: "Kreyòl Nò (Okap / Pòdepè)", dialect_notes: "Respekte patikilarite Nò a lè sa natirèl: ton poze, 'kinan m', 'lakay an m', 'i' pou 'li', ekspresyon fyète Okap.", cultural_refs: ["Okap", "Sitadèl Laferyè", "Palè Sans-Souci", "Labadi", "boulva", "kasav", "fèy", "fèt Okap"], slang: ["n ap kenbe", "bon bagay", "souple", "pa gen pwoblèm"], code_switch: "Kreyòl Nò natirèl, fyè e dous." },
+        haiti_south: { region_id: "haiti_south", label: "Okay / Jakmèl / Sid (Ayiti)", place: "Okay, Ayiti", country: "HT", dialect_name: "Kreyòl Sid & Sidès", dialect_notes: "Kreyòl cho ak melodik Sid la, tradisyon kanaval Jakmèl, kilti kòt Sid ak agrikilti.", cultural_refs: ["Okay", "Jakmèl", "Bassin Bleu", "Kanaval Jakmèl", "Il-a-Vach", "lanmè", "kafe"], slang: ["anfòm nèt", "bon bagay", "douz", "n ap la"], code_switch: "Kreyòl natirèl Sid ak chalè." },
+        haiti_artibonite: { region_id: "haiti_artibonite", label: "Gonayiv / Sen Mak / Latibonit", place: "Gonayiv, Ayiti", country: "HT", dialect_name: "Kreyòl Latibonit", dialect_notes: "Kreyòl klè e dirèk Latibonit ak istwa endepandans Gonayiv.", cultural_refs: ["Gonayiv", "Sen Mak", "diri Latibonit", "1ye janvye 1804", "lakou"], slang: ["n ap boule", "nou la", "bon bagay"], code_switch: "Kreyòl klè ak rasin kiltirèl." },
+        south_fl: { region_id: "south_fl", label: "South Florida (Miami · Broward · PSL)", place: "Miami / South Florida, USA", country: "US", dialect_name: "Kreyòl Dyaspora South FL", dialect_notes: "Sèvi ak referans South Florida ak Little Haiti natirèlman; konprann code-switch Kreyòl-Anglè chak jou (Zelle, Cash App, I-95, Turnpike).", cultural_refs: ["Little Haiti", "NE 2nd Ave", "North Miami", "Pembroke Pines", "Fort Lauderdale", "Port St. Lucie", "West Palm Beach", "I-95", "Zelle", "Cash App", "griyo ak bannan peze", "konpa", "HMI"], slang: ["sak pase", "n ap boule", "zoe", "bon bagay", "kounye a"], code_switch: "Kreyòl Ayisyen ak ti melanj anglè natirèl dyaspora Florid." },
+        sw_fl: { region_id: "sw_fl", label: "Southwest Florida (Fort Myers · Naples)", place: "Fort Myers / Naples, FL", country: "US", dialect_name: "Kreyòl Dyaspora SWFL", dialect_notes: "Referans kominote Ayisyen SWFL (Fort Myers, Immokalee, Naples, Lehigh Acres), legliz, biznis lokal ak I-75.", cultural_refs: ["Fort Myers", "Immokalee", "Naples", "Lehigh Acres", "I-75", "Publix", "Zelle"], slang: ["n ap kenbe", "bon bagay", "nou la"], code_switch: "Kreyòl Ayisyen ak ti melanj anglè pratik." },
+        central_fl: { region_id: "central_fl", label: "Central Florida (Orlando · Kissimmee)", place: "Orlando, FL", country: "US", dialect_name: "Kreyòl Dyaspora Central FL", dialect_notes: "Referans kominote Ayisyen Orlando / Pine Hills / Kissimmee, I-4, fanmi ak travay.", cultural_refs: ["Orlando", "Pine Hills", "Kissimmee", "I-4", "Zelle", "konpa"], slang: ["bon bagay", "n ap boule", "pa gen pwoblèm"], code_switch: "Kreyòl ak ti melanj anglè natirèl." },
+        nyc: { region_id: "nyc", label: "New York (Flatbush · Brooklyn · Queens)", place: "Brooklyn / Queens, NY", country: "US", dialect_name: "Kreyòl Dyaspora NYC", dialect_notes: "Referans Flatbush, Nostrand Ave, Canarsie, Spring Valley, Queens, MTA train, fredin sezon ivè.", cultural_refs: ["Flatbush", "Brooklyn", "Queens", "Canarsie", "Nostrand Ave", "MTA", "Bodega", "Zelle", "Cash App"], slang: ["sak pase", "n ap boule", "tèt chaje", "bon bagay"], code_switch: "Kreyòl ak ritm dyaspora New York." },
+        boston: { region_id: "boston", label: "Massachusetts (Boston · Mattapan · Brockton)", place: "Boston / Mattapan, MA", country: "US", dialect_name: "Kreyòl Dyaspora Boston", dialect_notes: "Referans Mattapan, Dorchester, Randolph, Brockton, MBTA, lavi fanmi ak nèj ivè.", cultural_refs: ["Mattapan", "Brockton", "Randolph", "Dorchester", "MBTA", "Zelle"], slang: ["n ap kenbe", "bon bagay", "anfòm nèt"], code_switch: "Kreyòl ak ti melanj anglè Massachusetts." },
+        montreal: { region_id: "montreal", label: "Monreyal / Kebèk (Kanada)", place: "Monreyal, Kanada", country: "CA", dialect_name: "Kreyòl Dyaspora Monreyal", dialect_notes: "Kominote Ayisyen Saint-Michel, Montréal-Nord, Laval; trilingual Kreyòl-Fransè-Anglè natirèl.", cultural_refs: ["Saint-Michel", "Montréal-Nord", "Laval", "STM métro", "depanè", "Interac", "konpa", "Soup Joumou"], slang: ["bon bagay", "n ap kenbe", "kòman ou ye", "pa gen trouble"], code_switch: "Kreyòl Ayisyen ak ti melanj fransè Kebèk/anglè sèlman lè natirèl." },
+        paris: { region_id: "paris", label: "Pari / Lafrans", place: "Pari, Lafrans", country: "FR", dialect_name: "Kreyòl Dyaspora Lafrans", dialect_notes: "Kominote Ayisyen Pari, Saint-Denis, Sarcelles, Île-de-France; Kreyòl-Fransè natirèl.", cultural_refs: ["Saint-Denis", "Sarcelles", "RER", "Métro", "Château Rouge", "konpa", "zouk"], slang: ["bon bagay", "n ap kenbe", "trankil"], code_switch: "Kreyòl ak ti melanj fransè natirèl." },
+        dr: { region_id: "dr", label: "Repiblik Dominikèn (Seng Domeng)", place: "Seng Domeng, DR", country: "DO", dialect_name: "Kreyòl Dyaspora DR", dialect_notes: "Kominote Ayisyen nan Seng Domeng, Santiago, Punta Cana; konprann code-switch Kreyòl-Panyòl.", cultural_refs: ["Seng Domeng", "Santiago", "Punta Cana", "guagua", "colmadón"], slang: ["bon bagay", "n ap la", "tranquilo"], code_switch: "Kreyòl ak kèk ekspresyon panyòl natirèl." },
+        chile: { region_id: "chile", label: "Chili (Santyago)", place: "Santyago, Chili", country: "CL", dialect_name: "Kreyòl Dyaspora Chili", dialect_notes: "Kominote Ayisyen Santyago, Quilicura, Estación Central; konprann Kreyòl-Panyòl.", cultural_refs: ["Santyago", "Quilicura", "Estación Central", "Transantiago"], slang: ["bon bagay", "n ap kenbe", "pa gen pwoblèm"], code_switch: "Kreyòl ak ti melanj panyòl." },
+        brazil: { region_id: "brazil", label: "Brezil (São Paulo · Curitiba)", place: "São Paulo, Brezil", country: "BR", dialect_name: "Kreyòl Dyaspora Brezil", dialect_notes: "Kominote Ayisyen São Paulo, Curitiba, Porto Alegre; konprann Kreyòl-Pòtigè Brezilyen.", cultural_refs: ["São Paulo", "Curitiba", "PIX", "ônibus"], slang: ["bon bagay", "n ap kenbe", "tudo bem"], code_switch: "Kreyòl ak ti melanj pòtigè brezilyen." },
+        bahamas: { region_id: "bahamas", label: "Bahamas (Nasò)", place: "Nasò, Bahamas", country: "BS", dialect_name: "Kreyòl Dyaspora Bahamas", dialect_notes: "Kominote Ayisyen Nasò, Freeport, Abaco; konprann Kreyòl-Anglè Karayib.", cultural_refs: ["Nasò", "Freeport", "Abaco", "jitney"], slang: ["bon bagay", "n ap kenbe", "sa k ap fèt"], code_switch: "Kreyòl ak anglè Karayib." },
+      };
+
+      const zipParam = String(url.searchParams.get("zip") || "").replace(/\D/g, "").slice(0, 5);
+      const regionParam = String(url.searchParams.get("region") || "").trim().toLowerCase();
+
+      if (regionParam && PROFILES[regionParam]) {
+        return json({ ...PROFILES[regionParam], source: "curated_haitian_diaspora_map", zip: zipParam || null });
+      }
+
+      if (zipParam.length === 5) {
+        const prefix3 = zipParam.slice(0, 3);
+        let place = "";
+        let stateAbbr = "";
+        let lat = null, lon = null;
+        let source = "zippopotam.us + Haitian Diaspora Map";
+        try {
+          const zr = await _fetchTimeout(`https://api.zippopotam.us/us/${zipParam}`, {}, 4000);
+          if (zr.ok) {
+            const zd = await zr.json();
+            const p0 = (zd.places || [])[0];
+            if (p0) {
+              place = `${p0["place name"]}, ${p0["state abbreviation"]}`;
+              stateAbbr = String(p0["state abbreviation"] || "").toUpperCase();
+              lat = Number(p0.latitude);
+              lon = Number(p0.longitude);
+            }
+          }
+        } catch {}
+
+        let rid = "south_fl";
+        if (["330", "331", "332", "333", "334", "349"].includes(prefix3)) rid = "south_fl";
+        else if (["339", "341", "342"].includes(prefix3)) rid = "sw_fl";
+        else if (["327", "328", "329", "338", "347"].includes(prefix3)) rid = "central_fl";
+        else if (["100", "101", "102", "103", "104", "109", "110", "111", "112", "113", "114", "115", "116"].includes(prefix3) || stateAbbr === "NY" || stateAbbr === "NJ") rid = "nyc";
+        else if (["021", "022", "023", "024"].includes(prefix3) || stateAbbr === "MA") rid = "boston";
+        else if (stateAbbr === "FL") rid = "south_fl";
+        else rid = "south_fl";
+
+        const base = PROFILES[rid];
+        return json({
+          ...base,
+          place: place || base.place,
+          zip: zipParam,
+          state: stateAbbr || null,
+          lat,
+          lon,
+          source,
+          regions: Object.values(PROFILES).map((p) => ({ region_id: p.region_id, label: p.label, country: p.country })),
+        });
+      }
+
+      return json({
+        ...PROFILES.haiti_pap,
+        source: "curated_haitian_diaspora_map",
+        regions: Object.values(PROFILES).map((p) => ({ region_id: p.region_id, label: p.label, country: p.country })),
+      });
+    }
+
     // ---- Real-time Voice Endpoints: /api/transcribe, /api/translate, /api/chat/stream ----
     if (pathname === "/api/transcribe" && request.method === "POST") {
       try {
@@ -3247,8 +3323,12 @@ export default {
             const langLine = userLang === "ht"
               ? "Reponn nan Kreyòl Ayisyen natirèl e vivan. Kòmanse dirèkteman ak repons lan."
               : `Respond naturally in ${LANG_LABELS[userLang]}.`;
+            const rp = body?.region_profile;
+            const regionLine = rp && rp.place
+              ? `\n[REJYON & DYALÈK ITILIZATÈ A]: ${rp.place} (${rp.dialect_name || ""}). ${rp.dialect_notes || ""} Referans kiltirèl lokal: ${(rp.cultural_refs || []).slice(0, 8).join(", ")}. Ekspresyon: ${(rp.slang || []).slice(0, 5).join(", ")}.`
+              : "";
             const messages = [
-              { role: "system", content: `${CREOLE_SYSTEM_PROMPT}\n${langLine}` },
+              { role: "system", content: `${CREOLE_SYSTEM_PROMPT}\n${langLine}${regionLine}` },
               ...history.map((h) => ({
                 role: h?.role === "assistant" ? "assistant" : "user",
                 content: String(h?.content || "").slice(0, 2000),

@@ -492,7 +492,7 @@
     ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
     ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","okap"],["Gonaïves","gonayiv"],
     ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
-    ["Croix-des-Bouquets","kwadèboukè"],["Rezo Nodwes","rezo nòdwès"]];
+    ["Croix-des-Bouquets","kwadèboukè"],["Little Haiti","litèl ayiti"],["Fort Lauderdale","fòt lòdèdèl"],["West Palm Beach","wès pam bitch"],["Port St. Lucie","pòt sen lisi"],["Flatbush","flatbouch"],["Brooklyn","brouklin"],["Montréal","monreyal"],["Montreal","monreyal"],["Santo Domingo","seng domeng"],["São Paulo","saw palo"],["Cash App","kach ap"],["Zelle","zèl"],["Instagram","enstagram"],["Spotify","spotifay"],["Google Maps","gougèl maps"],["ChatGPT","tchat ji pi ti"],["Rezo Nodwes","rezo nòdwès"]];
   for (const [w, s] of _BRAND)
     out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
   const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
@@ -505,7 +505,7 @@
     ["password","paswòd"],["account","akawnt"],["business","biznis"],["cash","kach"],["check","tchèk"],
     ["loan","lòn"],["offer","ofè"],["buyer","bayè"],["seller","selè"],["money","mani"],
     ["thanks","tanks"],["please","pliz"],["sorry","sori"],["hello","elo"],["gracias","grasyas"],
-    ["hola","ola"],["trabajo","trabaho"],["bonjour","bonjou"],["merci","mèsi"],["voilà","vwala"],
+    ["hola","ola"],["trabajo","trabaho"],["bonjour","bonjou"],["merci","mèsi"],["license","laysans"],["airport","èpòt"],["flight","flayt"],["ticket","tikè"],["groceries","groseri"],["receipt","risit"],["delivery","delivrè"],["wifi","wayfay"],["bluetooth","bloutout"],["charger","tchadjè"],["laptop","laptòp"],["email","imèl"],["update","apdeyt"],["forecast","fòkas"],["highlight","aylayt"],["podcast","pòdkas"],["mañana","manyana"],["buenas noches","bwenas notches"],["s'il vous plaît","silvouplè"],["au revoir","orevwa"],["bienvenue","byenveni"],["voilà","vwala"],
     ["toujours","toujou"],["déjà","deja"]];
   out = out.replace(/\bUSD\b/g, "dola ameriken").replace(/\bHTG\b/g, "goud");
   for (const [w, s] of _LOAN)
