@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.3";
-const CURRENT_APP_VERSION_CODE = 203;
+const CURRENT_APP_VERSION = "2.0.4";
+const CURRENT_APP_VERSION_CODE = 204;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2760,7 +2760,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1uVTIQ2zyaYWl_dRj0j9PDUJ_pF6dWgQe/view";
+      "https://drive.google.com/file/d/1rryGCOQykdaToQS14tMuE211JkQChQYH/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2792,8 +2792,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.3: Home news carousel with article thumbnails, redundant Pale block removed, Juno7/konpa pronunciation & vent- liaison respelling (219/219 vectors), free Open-Meteo weather (/api/weather), free ESPN sports scores (/api/sports) with league/team prefs, unified frosted menus with line SVG icons.",
-        notes_ht: "BAZ v2.0.3: Kawousèl nouvèl ak foto sou akèy la, retire blòk Pale redondan an, pwononsyasyon Juno7/konpa ak lyezon vent- (219/219 tès), meteyo gratis Open-Meteo, eskò espò ESPN ak preferans lig/ekip, meni vè glase ak ikòn liy senp.",
+        notes: "BAZ v2.0.4: Barge-in pause/resume on the same sentence with Kontinye chip, sustained wake/VAD thresholds, opt-in on-device consent speaker profile in Paramèt > Vwa mwen, relevance/echo gate to prevent self-triggering.",
+        notes_ht: "BAZ v2.0.4: Koupe/rekòmanse nan menm fraz la ak bouton Kontinye, pi bon limit wake/VAD kont bri, pwofil vwa itilizatè (sou aparèy la sèlman) nan Paramèt > Vwa mwen, ak filt eko/pètinans.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -2977,7 +2977,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.0.3",
+        version: "2.0.4",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
