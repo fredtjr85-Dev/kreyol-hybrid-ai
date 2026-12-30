@@ -162,6 +162,18 @@ public final class FatimanNormalize {
             intWords(Long.parseLong(m.group(1) + m.group(2).replace(" ", ""))));
         out = sub(out, "\\b(\\d+),(\\d{1,2})(?!\\d)", m ->
             intWords(Long.parseLong(m.group(1))) + " vigil " + digitsWord(m.group(2)));
+        String[][] BRAND = {{"Juno7","jino sèt"},{"Juno 7","jino sèt"},{"HaitiLibre","ayiti lib"},
+            {"AlterPresse","altè près"},{"Le Nouvelliste","nouvèlis"},{"Haitian Times","ayichyen taymz"},
+            {"Radio Métropole","radyo metwopòl"},{"Faces of Haiti","feyses òf ayiti"},{"VOA","ve o a"},
+            {"compas","konnpa"},{"kompa","konnpa"},{"konpa","konnpa"},{"raboday","rabòday"},
+            {"WhatsApp","watsap"},{"TikTok","tiktòk"},{"MonCash","monn kach"},{"Natcash","nat kach"},
+            {"Facebook","fesbouk"},{"YouTube","youtoub"},{"Grenadiers","grenadye"},
+            {"Port-au-Prince","pòtoprens"},{"Cap-Haïtien","okap"},{"Gonaïves","gonayiv"},
+            {"Les Cayes","okay"},{"Saint-Marc","sen mak"},{"Petit-Goâve","tigwav"},
+            {"Croix-des-Bouquets","kwadèboukè"},{"Rezo Nodwes","rezo nòdwès"}};
+        for (String[] pair : BRAND)
+            out = out.replaceAll("(?i)(?<![A-Za-zÀ-ÿ0-9])" + Pattern.quote(pair[0]) + "(?![A-Za-zÀ-ÿ0-9])",
+                                 Matcher.quoteReplacement(pair[1]));
         String[][] LOAN = {{"used car","youzd ka"},{"real estate","riyel esteyt"},{"down payment","dawn peyman"},
             {"credit score","kredi skò"},{"merci beaucoup","mèsi anpil"},{"por favor","pò favò"},
             {"buenos días","bwenos diyas"},{"buenos dias","bwenos diyas"},{"rendez-vous","randevou"},
@@ -333,6 +345,11 @@ public final class FatimanNormalize {
         // survive; placeholder ids must never leak into spoken output.
         for (java.util.Map.Entry<String, String> e : preMap.entrySet())
             out = out.replace(e.getKey(), e.getValue().toLowerCase(Locale.ROOT));
+        out = out.replaceAll("\\bventeyen\\b","vanteyen").replaceAll("\\bventde\\b","vantde")
+            .replaceAll("\\bventtwa\\b","vanttwa").replaceAll("\\bventkat\\b","vantkat")
+            .replaceAll("\\bventsenk\\b","vantsenk").replaceAll("\\bventsis\\b","vantsis")
+            .replaceAll("\\bventset\\b","vantset").replaceAll("\\bventuit\\b","vantuit")
+            .replaceAll("\\bventnef\\b","vantnef");
         if (out.contains("zzpwoteksyon"))
             out = out.replaceAll("zzpwoteksyon[a-z]{2}", " ").replaceAll("\\s+", " ").trim();
         return out;

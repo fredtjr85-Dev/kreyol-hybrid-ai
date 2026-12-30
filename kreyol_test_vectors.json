@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots. bug18=1.8.0 large/money, bug19=loanwords, bug20=markup-skip.",
+  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots. bug18=1.8.0 large/money, bug19=loanwords, bug20=markup-skip. bug21=2.0.3 Juno7/konpa/brands + vent- liaison tts respell vanteyen/vantde.",
   "vectors": [
     {
       "bug": 1,
@@ -25,7 +25,7 @@
     {
       "bug": 2,
       "input": "7:25 AM",
-      "expected": "sètè ventsenk nan maten"
+      "expected": "sètè vantsenk nan maten"
     },
     {
       "bug": 3,
@@ -180,7 +180,7 @@
     {
       "bug": 0,
       "input": "21 moun",
-      "expected": "venteyen moun"
+      "expected": "vanteyen moun"
     },
     {
       "bug": 17,
@@ -290,47 +290,47 @@
     {
       "bug": 17,
       "input": "21",
-      "expected": "venteyen"
+      "expected": "vanteyen"
     },
     {
       "bug": 17,
       "input": "22",
-      "expected": "ventde"
+      "expected": "vantde"
     },
     {
       "bug": 17,
       "input": "23",
-      "expected": "venttwa"
+      "expected": "vanttwa"
     },
     {
       "bug": 17,
       "input": "24",
-      "expected": "ventkat"
+      "expected": "vantkat"
     },
     {
       "bug": 17,
       "input": "25",
-      "expected": "ventsenk"
+      "expected": "vantsenk"
     },
     {
       "bug": 17,
       "input": "26",
-      "expected": "ventsis"
+      "expected": "vantsis"
     },
     {
       "bug": 17,
       "input": "27",
-      "expected": "ventset"
+      "expected": "vantset"
     },
     {
       "bug": 17,
       "input": "28",
-      "expected": "ventuit"
+      "expected": "vantuit"
     },
     {
       "bug": 17,
       "input": "29",
-      "expected": "ventnef"
+      "expected": "vantnef"
     },
     {
       "bug": 17,
@@ -715,7 +715,7 @@
     {
       "bug": 17,
       "input": "2026",
-      "expected": "de mil ventsis"
+      "expected": "de mil vantsis"
     },
     {
       "bug": 17,
@@ -740,7 +740,7 @@
     {
       "bug": 17,
       "input": "$21",
-      "expected": "venteyen dola"
+      "expected": "vanteyen dola"
     },
     {
       "bug": 17,
@@ -765,7 +765,7 @@
     {
       "bug": 17,
       "input": "21%",
-      "expected": "venteyen pousan"
+      "expected": "vanteyen pousan"
     },
     {
       "bug": 17,
@@ -825,7 +825,7 @@
     {
       "bug": 17,
       "input": "21 janvye 2026",
-      "expected": "venteyen janvye de mil ventsis"
+      "expected": "vanteyen janvye de mil vantsis"
     },
     {
       "bug": 17,
@@ -835,7 +835,7 @@
     {
       "bug": 17,
       "input": "9:21 PM",
-      "expected": "nèvè venteyen aswè"
+      "expected": "nèvè vanteyen aswè"
     },
     {
       "bug": 17,
@@ -860,7 +860,7 @@
     {
       "bug": 17,
       "input": "venn-senk moun",
-      "expected": "ventsenk moun"
+      "expected": "vantsenk moun"
     },
     {
       "bug": 17,
@@ -875,17 +875,17 @@
     {
       "bug": 17,
       "input": "-21",
-      "expected": "mwens venteyen"
+      "expected": "mwens vanteyen"
     },
     {
       "bug": 17,
       "input": "21-22",
-      "expected": "venteyen a ventde"
+      "expected": "vanteyen a vantde"
     },
     {
       "bug": 17,
       "input": "21.5",
-      "expected": "venteyen pwen senk"
+      "expected": "vanteyen pwen senk"
     },
     {
       "bug": 17,
@@ -1061,6 +1061,41 @@
       "bug": 18,
       "input": "USD",
       "expected": "dola ameriken"
+    },
+    {
+      "bug": 21,
+      "input": "Juno7 bay nouvèl la",
+      "expected": "jino sèt bay nouvèl la"
+    },
+    {
+      "bug": 21,
+      "input": "Mizik konpa a dous",
+      "expected": "mizik konnpa a dous"
+    },
+    {
+      "bug": 21,
+      "input": "Yo jwe compas chak samdi",
+      "expected": "yo jwe konnpa chak samdi"
+    },
+    {
+      "bug": 21,
+      "input": "HaitiLibre ak AlterPresse ekri sa",
+      "expected": "ayiti lib ak altè près ekri sa"
+    },
+    {
+      "bug": 21,
+      "input": "Grenadiers yo jwe Port-au-Prince",
+      "expected": "grenadye yo jwe pòtoprens"
+    },
+    {
+      "bug": 21,
+      "input": "20 21 22 23 24 25 26 27 28 29",
+      "expected": "ven, vanteyen, vantde, vanttwa vantkat, vantsenk, vantsis, vantset vantuit vantnef"
+    },
+    {
+      "bug": 21,
+      "input": "WhatsApp ak MonCash sou telefòn nan",
+      "expected": "watsap ak monn kach sou telefòn nan"
     }
   ]
 }

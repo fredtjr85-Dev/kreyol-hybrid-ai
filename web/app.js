@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "2.0.2";
-  const APP_VERSION_CODE = 202;
+  const APP_VERSION = "2.0.3";
+  const APP_VERSION_CODE = 203;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -1613,7 +1613,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "2.0.2";
+  const CURRENT_APP_VERSION = "2.0.3";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1809,7 +1809,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.2`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.3`;
             done(false);
           }
         };
@@ -2215,9 +2215,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=2.0.2.
+          // Gate diag: "native loaded=true" (not wasm), app=2.0.3.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.2`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.3`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2226,7 +2226,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.2`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.3`;
         }
       }
       if (!st.supported) {
@@ -4439,7 +4439,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "2.0.2";
+  var VERSION = "2.0.3";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -5074,7 +5074,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     });
     document.getElementById("baz180-test").addEventListener("click", function () {
       if (window.__bazSpeakBazText) window.__bazSpeakBazText(
-        "Ven, venteyen, ventde, venttwa, ventkat, ventsenk, ventsis, ventset, ventuit, ventnef. " +
+        "Ven, 21, 22, 23, 24, 25, 26, 27, 28, 29. Juno7 pale konpa. " +
         "Avèk $3 000, w ap pi fasil jwenn yon used car. $3k se twa mil dola. " +
         "Job la, boss la, store a, phone nan. Merci beaucoup, gracias por favor.");
     });
@@ -6413,4 +6413,236 @@ console.log(data.backend, data.response, data.audio_url);`;
   Object.keys(tabMap).forEach(function(id){var b=document.getElementById(id);if(b)b.textContent=tabMap[id];});
 
   window.__baz202={ticker:tick,tickRemove:tickRemove,declutter:declutter};
+})();
+
+/* ================================================================
+   BAZ 2.0.3 — home news carousel (thumbnails, sliding feed),
+   Pale-ak-Baz block removed, free weather (Open-Meteo) + sports
+   scores (ESPN) with location/league/team preferences, frosted
+   unified menus. Pronunciation: Juno7=jino sèt, konpa, vent-
+   liaison respelling in normalizers (bug21 vectors).
+   ================================================================ */
+(function baz203(){
+  "use strict"; if(window.__baz203) return;
+  function esc(s){return String(s||"").replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function apiBase(){try{return (document.getElementById("api-url-input")||{}).value||"";}catch(_){return "";}}
+  function ls(k,d){try{var v=localStorage.getItem(k);return v===null?d:JSON.parse(v);}catch(_){return d;}}
+  function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}
+  var css=
+    /* frosted, smaller, unified menus matching chat surface */
+    ".baz180-plusmenu,.baz-overflow-menu,.baz202-tick-detail,#attachment-bar{"+
+    "background:color-mix(in srgb,var(--card,#16222e) 72%,transparent)!important;"+
+    "backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);"+
+    "border:1px solid rgba(255,255,255,.14)!important;border-radius:18px!important;"+
+    "box-shadow:0 16px 40px rgba(0,0,0,.32)!important;color:inherit!important}"+
+    ".baz180-plusmenu{max-width:min(280px,86vw)!important;padding:6px!important}"+
+    ".baz180-plusmenu button,.baz-overflow-menu button{display:flex;align-items:center;gap:10px;"+
+    "width:100%;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:inherit;"+
+    "font:inherit;font-size:14px;cursor:pointer;text-align:left}"+
+    ".baz180-plusmenu button:hover,.baz-overflow-menu button:hover{background:rgba(245,158,11,.14)}"+
+    ".baz203-ic{flex:none;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;"+
+    "stroke-linecap:round;stroke-linejoin:round;opacity:.85}"+
+    /* carousel */
+    "#baz202-ticker{display:none!important}"+
+    ".baz203-car{margin:14px auto 4px;max-width:640px;text-align:left}"+
+    ".baz203-car-head{display:flex;align-items:center;gap:8px;padding:0 4px 8px}"+
+    ".baz203-car-head h3{margin:0;font-size:15px;font-weight:800}"+
+    ".baz203-car-head small{opacity:.7}"+
+    ".baz203-car-x{margin-left:auto;width:30px;height:30px;border-radius:50%;border:0;"+
+    "background:transparent;color:inherit;cursor:pointer;opacity:.75;font-size:15px}"+
+    ".baz203-track{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;"+
+    "padding:2px 4px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}"+
+    ".baz203-track::-webkit-scrollbar{display:none}"+
+    ".baz203-card{flex:0 0 min(78%,340px);scroll-snap-align:start;border-radius:18px;overflow:hidden;"+
+    "border:1px solid rgba(255,255,255,.13);background:color-mix(in srgb,var(--card,#16222e) 78%,transparent);"+
+    "backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);"+
+    "color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0}"+
+    ".baz203-thumb{width:100%;height:150px;object-fit:cover;display:block;background:"+
+    "linear-gradient(135deg,rgba(0,47,167,.55),rgba(210,16,52,.45))}"+
+    ".baz203-noimg{height:150px;display:flex;align-items:center;justify-content:center;"+
+    "font-weight:900;letter-spacing:.06em;font-size:20px;color:rgba(255,255,255,.9);"+
+    "background:linear-gradient(135deg,rgba(0,47,167,.75),rgba(27,122,67,.55),rgba(210,16,52,.65))}"+
+    ".baz203-body{padding:12px 14px 14px}"+
+    ".baz203-badge{font-size:11px;font-weight:800;letter-spacing:.05em;padding:3px 8px;"+
+    "border-radius:999px;background:rgba(245,158,11,.2)}"+
+    ".baz203-title{display:block;margin-top:8px;font-size:15.5px;font-weight:750;line-height:1.35;"+
+    "display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}"+
+    ".baz203-src{display:block;margin-top:6px;font-size:12px;opacity:.72;white-space:nowrap;"+
+    "overflow:hidden;text-overflow:ellipsis}"+
+    ".baz203-dots{display:flex;gap:6px;justify-content:center;padding:2px}"+
+    ".baz203-dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.25}"+
+    ".baz203-dots i.on{opacity:.9;width:18px;border-radius:99px}"+
+    ".baz203-detail{margin:8px 4px;padding:14px;border-radius:16px;font-size:14px;line-height:1.55;"+
+    "border:1px solid rgba(255,255,255,.13);background:color-mix(in srgb,var(--card,#16222e) 78%,transparent);"+
+    "backdrop-filter:blur(14px)}"+
+    ".baz203-detail .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}"+
+    ".baz203-detail button,.baz203-detail a{padding:8px 12px;border-radius:999px;"+
+    "border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font:inherit;"+
+    "font-size:13px;cursor:pointer;text-decoration:none}"+
+    "body.baz192-chatting .baz203-car{display:none!important}"+
+    "@media (prefers-reduced-motion:reduce){.baz203-track{scroll-behavior:auto}}";
+  var st=document.createElement("style"); st.id="baz203-style"; st.textContent=css;
+  document.head.appendChild(st);
+
+  /* remove redundant Pale ak Baz suggestion (composer B is that) */
+  function dropPale(){
+    document.querySelectorAll(".baz190-suggest-item").forEach(function(b){
+      if(/Pale ak mwen/i.test(b.textContent)) b.remove(); });
+  }
+  /* plain unified icons in + menu (no emoji) */
+  var ICONS={
+    photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 15l-5-5-9 9"/>',
+    doc:'<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/>',
+    audio:'<path d="M12 3v10"/><path d="M8 7v6M16 7v6M4 10v2M20 10v2"/>',
+    link:'<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 1 0-6-6l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 6 6L12.5 17.5"/>',
+    research:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'};
+  function plainIcons(){
+    document.querySelectorAll(".baz180-plusmenu button[data-a]").forEach(function(b){
+      if(b.dataset.baz203) return; b.dataset.baz203="1";
+      var label=b.textContent.replace(/^[^\p{L}]+/u,"").trim();
+      b.innerHTML='<svg class="baz203-ic" viewBox="0 0 24 24" aria-hidden="true">'+
+        (ICONS[b.dataset.a]||ICONS.doc)+"</svg><span></span>";
+      b.querySelector("span").textContent=label;
+    });
+  }
+
+  /* ---------- carousel ---------- */
+  var car={el:null,track:null,items:[],timer:null,paused:false,done:false};
+  function chatStarted(){var s=document.getElementById("chat-stream");
+    return !!(s&&s.querySelector(".msg,.message"));}
+  function carRemove(){ if(car.timer)clearInterval(car.timer); car.timer=null; car.done=true;
+    if(car.el)car.el.remove(); car.el=null; }
+  function detail(it){
+    car.paused=true;
+    var old=car.el.querySelector(".baz203-detail"); if(old)old.remove();
+    var d=document.createElement("section"); d.className="baz203-detail";
+    d.innerHTML="<strong>"+esc(it.title)+"</strong>"+
+      (it.snippet?"<p>"+esc(it.snippet)+"</p>":"")+
+      "<small>"+esc([it.source,it.date].filter(Boolean).join(" · "))+"</small>"+
+      "<div class='row'><button type='button' data-r='1'>Li l pou mwen</button>"+
+      "<button type='button' data-d='1'>Eksplike kontèks la</button>"+
+      (it.url?"<a href='"+esc(it.url)+"' target='_blank' rel='noopener'>Louvri sous la</a>":"")+
+      "<button type='button' data-c='1'>Fèmen</button></div>";
+    d.querySelector("[data-r]").onclick=function(){
+      if(window.__bazReadOriginal)window.__bazReadOriginal((it.source?it.source+": ":"")+it.title+". "+(it.snippet||""));};
+    d.querySelector("[data-d]").onclick=function(){ carRemove();
+      if(window.submitText)window.submitText("Li nouvèl sa a pou mwen epi eksplike kontèks la fidèlman: «"+it.title+"» ("+(it.source||"sous")+")");};
+    d.querySelector("[data-c]").onclick=function(){ d.remove(); car.paused=false; };
+    car.el.appendChild(d);
+  }
+  function mount(items){
+    if(car.done||chatStarted()||!items.length)return;
+    try{ if(sessionStorage.getItem("baz203_car_closed")==="1")return; }catch(_){}
+    var home=document.getElementById("baz190-home");
+    var host=home||document.getElementById("chat-stream"); if(!host)return;
+    car.items=items;
+    var sec=document.createElement("section"); sec.className="baz203-car"; sec.id="baz203-car";
+    sec.setAttribute("aria-label","Nouvèl k ap pase");
+    sec.innerHTML="<div class='baz203-car-head'><h3>Nouvèl k ap pase</h3>"+
+      "<small>glise oswa tann li glise</small>"+
+      "<button type='button' class='baz203-car-x' aria-label='Fèmen nouvèl yo'>✕</button></div>"+
+      "<div class='baz203-track'></div><div class='baz203-dots'></div>";
+    var track=sec.querySelector(".baz203-track"), dots=sec.querySelector(".baz203-dots");
+    items.forEach(function(it,i){
+      var c=document.createElement("button"); c.type="button"; c.className="baz203-card";
+      c.innerHTML=(it.image?"<img class='baz203-thumb' loading='lazy' alt='' src='"+esc(it.image)+"'>"
+                            :"<span class='baz203-noimg'>BAZ</span>")+
+        "<span class='baz203-body'><span class='baz203-badge'>"+esc(it.badge||"Nouvèl")+"</span>"+
+        "<span class='baz203-title'></span><span class='baz203-src'></span></span>";
+      var img=c.querySelector("img");
+      if(img)img.onerror=function(){ var s=document.createElement("span");
+        s.className="baz203-noimg"; s.textContent="BAZ"; img.replaceWith(s); };
+      c.querySelector(".baz203-title").textContent=it.title;
+      c.querySelector(".baz203-src").textContent=[it.source,it.date].filter(Boolean).join(" · ");
+      c.onclick=function(){ detail(it); };
+      track.appendChild(c);
+      var dot=document.createElement("i"); if(i===0)dot.className="on"; dots.appendChild(dot);
+    });
+    sec.querySelector(".baz203-car-x").onclick=function(){
+      try{sessionStorage.setItem("baz203_car_closed","1");}catch(_){} carRemove(); };
+    ["pointerdown","touchstart","focusin"].forEach(function(ev){
+      sec.addEventListener(ev,function(){car.paused=true;},{passive:true});});
+    sec.addEventListener("pointerup",function(){
+      setTimeout(function(){ if(!sec.querySelector(".baz203-detail"))car.paused=false; },4000);});
+    track.addEventListener("scroll",function(){
+      var w=track.children[0]?track.children[0].offsetWidth+12:300;
+      var idx=Math.round(track.scrollLeft/w);
+      dots.querySelectorAll("i").forEach(function(d,i){d.className=i===idx?"on":"";});
+    },{passive:true});
+    host.appendChild(sec); car.el=sec; car.track=track;
+    car.timer=setInterval(function(){
+      if(car.paused||document.hidden||!car.track)return;
+      if(chatStarted()){carRemove();return;}
+      var w=car.track.children[0]?car.track.children[0].offsetWidth+12:300;
+      var max=car.track.scrollWidth-car.track.clientWidth-4;
+      car.track.scrollTo({left:car.track.scrollLeft>=max?0:car.track.scrollLeft+w,behavior:"smooth"});
+    },5000);
+  }
+  function boot(){
+    dropPale(); plainIcons();
+    if(chatStarted())return;
+    var leagues=ls("baz_sports_leagues",["foutbòl Ayiti / Grenadye","Premier League","NBA"]);
+    var teams=String(ls("baz_sports_teams","")).split(",").map(function(s){return s.trim();}).filter(Boolean);
+    var city=ls("baz_weather_city","");
+    var post=function(path,body){return fetch(apiBase()+path,{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})
+      .then(function(r){return r.json();}).catch(function(){return null;});};
+    Promise.all([post("/api/discovery",{}),
+                 post("/api/weather",{city:city}),
+                 post("/api/sports",{leagues:leagues,teams:teams})])
+    .then(function(res){
+      var items=[];
+      var w=res[1];
+      if(w&&w.spoken)items.push({badge:"Meteyo",title:w.place+" — "+(w.current?w.current.condition:"")+
+        " "+Math.round(w.current?w.current.temp_c:0)+"°C",source:"Open-Meteo",
+        snippet:w.spoken,url:w.url,image:""});
+      var sp=res[2];
+      if(sp&&sp.games&&sp.games[0]){var g=sp.games[0];
+        items.push({badge:"Espò",title:g.title,source:"ESPN · "+g.league,
+          snippet:sp.spoken,url:g.url,image:g.image||""});}
+      var cards=((res[0]&&res[0].cards)||[]).slice(0,9).map(function(c){
+        return {badge:c.badge||(c.kind==="trending"?"Tandans":c.kind==="pouou"?"Pou ou":"Nouvèl"),
+          title:c.title||"",source:c.source||"",snippet:c.snippet||c.summary||"",
+          url:c.url||"",date:c.published_at||c.date||"",image:c.image||""};})
+        .filter(function(c){return c.title;});
+      mount(items.concat(cards));
+    }).catch(function(){});
+  }
+
+  /* ---------- Paramèt: meteyo + espò preferences ---------- */
+  var LEAGUES=["foutbòl Ayiti / Grenadye","Koup di Monn","Premier League","La Liga","Ligue 1",
+    "MLS","Champions League","NBA","NFL","MLB","NHL","WNBA"];
+  function prefsSettings(){
+    var host=document.getElementById("view-studio");
+    if(!host||document.getElementById("baz203-prefs"))return;
+    var chosen=ls("baz_sports_leagues",["foutbòl Ayiti / Grenadye","Premier League","NBA"]);
+    var g=document.createElement("div"); g.className="group settings-card"; g.id="baz203-prefs";
+    g.innerHTML="<h3 class='group-title'>Meteyo &amp; Espò</h3>"+
+      "<label>Vil meteyo <input id='baz203-city' type='text' placeholder='Egzanp: Port St. Lucie, Pòtoprens, Okap'></label>"+
+      "<p><small>Lig ou vle swiv (eskò ESPN, gratis):</small></p>"+
+      LEAGUES.map(function(l){return "<label style='display:inline-block;margin:3px 10px 3px 0'>"+
+        "<input type='checkbox' class='baz203-league' value='"+esc(l)+"'"+
+        (chosen.indexOf(l)>=0?" checked":"")+"> "+esc(l)+"</label>";}).join("")+
+      "<label style='display:block;margin-top:8px'>Ekip ou yo (separe ak vigil) "+
+      "<input id='baz203-teams' type='text' placeholder='Egzanp: Haiti, Miami Heat, Inter Miami'></label>"+
+      "<button type='button' id='baz203-save' class='action-chip'>Sove meteyo &amp; espò</button>"+
+      "<p><small id='baz203-status'></small></p>";
+    host.appendChild(g);
+    g.querySelector("#baz203-city").value=ls("baz_weather_city","");
+    g.querySelector("#baz203-teams").value=ls("baz_sports_teams","");
+    g.querySelector("#baz203-save").onclick=function(){
+      save("baz_weather_city",g.querySelector("#baz203-city").value.trim());
+      save("baz_sports_teams",g.querySelector("#baz203-teams").value.trim());
+      save("baz_sports_leagues",Array.prototype.map.call(
+        g.querySelectorAll(".baz203-league:checked"),function(x){return x.value;}));
+      g.querySelector("#baz203-status").textContent="Sove ✓ — carousel la ap swiv chwa w yo.";
+    };
+  }
+  setTimeout(boot,900);
+  var tries=0; var iv=setInterval(function(){ dropPale(); plainIcons(); prefsSettings();
+    if(++tries>20)clearInterval(iv); },700);
+  var stream=document.getElementById("chat-stream");
+  if(stream&&window.MutationObserver)new MutationObserver(function(){
+    dropPale(); if(chatStarted())carRemove(); }).observe(stream,{childList:true,subtree:true});
+  window.__baz203={carousel:car,carRemove:carRemove,prefsSettings:prefsSettings};
 })();

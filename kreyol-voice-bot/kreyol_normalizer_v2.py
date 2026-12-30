@@ -253,6 +253,17 @@ def _kreyol_pre_fix(text):
                  lambda m: _int_to_kreyol(int(m.group(1) + m.group(2).replace(" ", ""))), out)
     out = re.sub(r"\b(\d+),(\d{1,2})(?!\d)",
                  lambda m: f"{_int_to_kreyol(int(m.group(1)))} vigil {digits(m.group(2))}", out)
+    _BRAND = [("Juno7","jino sèt"),("Juno 7","jino sèt"),("HaitiLibre","ayiti lib"),
+        ("AlterPresse","altè près"),("Le Nouvelliste","nouvèlis"),("Haitian Times","ayichyen taymz"),
+        ("Radio Métropole","radyo metwopòl"),("Faces of Haiti","feyses òf ayiti"),("VOA","ve o a"),
+        ("compas","konnpa"),("kompa","konnpa"),("konpa","konnpa"),("raboday","rabòday"),
+        ("WhatsApp","watsap"),("TikTok","tiktòk"),("MonCash","monn kach"),("Natcash","nat kach"),
+        ("Facebook","fesbouk"),("YouTube","youtoub"),("Grenadiers","grenadye"),
+        ("Port-au-Prince","pòtoprens"),("Cap-Haïtien","okap"),("Gonaïves","gonayiv"),
+        ("Les Cayes","okay"),("Saint-Marc","sen mak"),("Petit-Goâve","tigwav"),
+        ("Croix-des-Bouquets","kwadèboukè"),("Rezo Nodwes","rezo nòdwès")]
+    for _w, _s in _BRAND:
+        out = re.sub(r"(?<![A-Za-zÀ-ÿ0-9])" + re.escape(_w) + r"(?![A-Za-zÀ-ÿ0-9])", _s, out, flags=re.I)
     _LOAN = [("used car","youzd ka"),("real estate","riyel esteyt"),("down payment","dawn peyman"),
         ("credit score","kredi skò"),("merci beaucoup","mèsi anpil"),("por favor","pò favò"),
         ("buenos días","bwenos diyas"),("buenos dias","bwenos diyas"),("rendez-vous","randevou"),
@@ -308,6 +319,10 @@ def _kreyol_post_fix(text, _map):
     out = str(text or "")
     for pid, spoken in (_map or []):
         out = re.sub(pid, spoken, out, flags=re.I)
+    for _a,_b in [("venteyen","vanteyen"),("ventde","vantde"),("venttwa","vanttwa"),
+        ("ventkat","vantkat"),("ventsenk","vantsenk"),("ventsis","vantsis"),
+        ("ventset","vantset"),("ventuit","vantuit"),("ventnef","vantnef")]:
+        out = re.sub(r"\b"+_a+r"\b", _b, out, flags=re.I)
     return out
 
 

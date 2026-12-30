@@ -5,7 +5,7 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.2";
+const CURRENT_APP_VERSION = "2.0.2"; // Antigravity bumps to 2.0.3 after APK upload
 const CURRENT_APP_VERSION_CODE = 202;
 
 const LANG_LABELS = {
@@ -366,6 +366,19 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   // Loanwords: display keeps original, tts_text = original-language word in
   // Kreyòl phonetic spelling (Haitian accent), never letter-spelled, never
   // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
+  // 2.0.3 bug21 nuance audit: brands/genre/places spoken Haitian-style.
+  // Juno7 digit must be heard (jino sèt); konpa never compas/konpas.
+  const _BRAND = [["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
+    ["AlterPresse","altè près"],["Le Nouvelliste","nouvèlis"],["Haitian Times","ayichyen taymz"],
+    ["Radio Métropole","radyo metwopòl"],["Faces of Haiti","feyses òf ayiti"],["VOA","ve o a"],
+    ["compas","konnpa"],["kompa","konnpa"],["konpa","konnpa"],["raboday","rabòday"],
+    ["WhatsApp","watsap"],["TikTok","tiktòk"],["MonCash","monn kach"],["Natcash","nat kach"],
+    ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
+    ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","okap"],["Gonaïves","gonayiv"],
+    ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
+    ["Croix-des-Bouquets","kwadèboukè"],["Rezo Nodwes","rezo nòdwès"]];
+  for (const [w, s] of _BRAND)
+    out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
   const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
     ["credit score","kredi skò"],["merci beaucoup","mèsi anpil"],["por favor","pò favò"],
     ["buenos días","bwenos diyas"],["buenos dias","bwenos diyas"],["rendez-vous","randevou"],
@@ -421,6 +434,13 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
 function kreyolPostFix(text, map) {
   let out = String(text || "");
   for (const [id, spoken] of (map || [])) out = out.replace(new RegExp(id, "gi"), spoken);
+  // 2.0.3 vent- liaison: display fused, tts_text hyphenated so Fatiman
+  // sounds the /t/ (vantde, vanteyen) instead of dropping it.
+  out = out.replace(/\bventeyen\b/gi,"vanteyen").replace(/\bventde\b/gi,"vantde")
+    .replace(/\bventtwa\b/gi,"vanttwa").replace(/\bventkat\b/gi,"vantkat")
+    .replace(/\bventsenk\b/gi,"vantsenk").replace(/\bventsis\b/gi,"vantsis")
+    .replace(/\bventset\b/gi,"vantset").replace(/\bventuit\b/gi,"vantuit")
+    .replace(/\bventnef\b/gi,"vantnef");
   return out;
 }
 
@@ -1893,7 +1913,7 @@ function _parseRss(xml,type){
     const g=(tag)=>{const m=it.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">"));return m?_xmlDecode(m[1]):"";};
     const url=g("link"); if(!/^https?:\/\//i.test(url)) continue;
     const srcM=it.match(/<source[^>]*>([\s\S]*?)<\/source>/);
-    const imgM=it.match(/<media:(?:content|thumbnail)[^>]+url=["']([^"']+)["']/)||it.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]*type=["']image/);
+    const imgM=it.match(/<media:(?:content|thumbnail)[^>]+url=["']([^"']+)["']/)||it.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]*type=["']image/)||it.match(/<img[^>]+src=["']([^"']+)["']/i)||it.match(/&lt;img[^&]*src=(?:&quot;|")([^"&]+)/i);
     out.push({title:g("title").slice(0,140),url,snippet:g("description").slice(0,420),
       published_at:g("pubDate")||g("dc:date"),source:srcM?_xmlDecode(srcM[1]):"",type,
       image:imgM&&/^https?:\/\//i.test(imgM[1])?imgM[1]:""});
@@ -1909,6 +1929,8 @@ function detectConnectedIntent(text){
   const q=String(text||"").toLowerCase();
   if(/(rechèch pwofon|rechech pwofon|deep research|fè rechèch|fe rechech|rechèch elaji|eksplike an detay|fè atik|konpare|istwa)/.test(q)) return "deep";
   if(/(seo|mot-clé|mo kle|keyword|ranking|google search|analytics|backlink|schema markup|meta description|trafik sit)/.test(q)) return "seo";
+  if(/(meteyo|weather|tanperati|lapli|solèy|soley|van an|imidite|previzyon tan)/.test(q)) return "weather";
+  if(/(espò|espo|match|eskò|esko|score|foutbòl|football|soccer|grenadye|grenadiers|nba|nfl|mlb|nhl|lig|champion|koup di monn|world cup|ekip mwen|rezilta match)/.test(q)) return "sports";
   if(/(nouvèl|nouvel|news|aktyalite|actualit|ki sa k ap pase|ki sa k pase|dènye|tit jodi|jodi a)/.test(q)) return "news";
   if(/(sosyal|social|twitter|facebook|instagram|tiktok|reddit|bluesky|tandans|trending|sa moun ap di)/.test(q)) return "social";
   if(/(imaj|foto|image|picture|videyo|video|youtube)/.test(q)) return "media";
@@ -1925,7 +1947,7 @@ async function fetchGdelt(query,signal,opts={}){
     const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
     if(!r.ok) return []; const d=await r.json();
     return (d.articles||[]).map(a=>({title:String(a.title||"").slice(0,140),url:a.url||"",
-      snippet:String(a.domain||"GDELT"),published_at:a.seendate||"",source:a.domain||"GDELT",type:"news"}))
+      snippet:String(a.domain||"GDELT"),published_at:a.seendate||"",source:a.domain||"GDELT",type:"news",image:/^https?:\/\//i.test(a.socialimage||"")?a.socialimage:""}))
       .filter(s=>/^https?:\/\//i.test(s.url));
   }catch{return[];}
 }
@@ -2249,6 +2271,76 @@ async function buildDiscovery(body) {
     note: cards.length ? "Sous reyèl, dat sou chak kat. Wikipedia: 0." : "Pa gen nouvo ki vo lapenn kounye a." };
 }
 
+
+// ---- 2.0.3 free weather + sports (no key, no card) ----
+// Weather: Open-Meteo forecast + geocoding (free, attribution, non-commercial
+// free tier). Sports: ESPN public scoreboard JSON (unofficial, no key; treat
+// as best-effort, cite ESPN) + Haitian/world sports RSS via news jobs.
+const SPORT_LEAGUES={
+  "foutbòl Ayiti / Grenadye":"soccer/fifa.world","Koup di Monn":"soccer/fifa.world",
+  "Premier League":"soccer/eng.1","La Liga":"soccer/esp.1","Ligue 1":"soccer/fra.1",
+  "MLS":"soccer/usa.1","Champions League":"soccer/uefa.champions","NBA":"basketball/nba",
+  "NFL":"football/nfl","MLB":"baseball/mlb","NHL":"hockey/nhl","WNBA":"basketball/wnba"};
+const _WX={0:"syèl klè",1:"prèske klè",2:"kèk nwaj",3:"nwaj",45:"bwouya",48:"bwouya",
+ 51:"ti lapli fen",53:"lapli fen",55:"lapli fen fò",61:"ti lapli",63:"lapli",65:"gwo lapli",
+ 71:"ti nèj",73:"nèj",75:"gwo nèj",80:"ti lapli kout",81:"lapli kout",82:"gwo lapli kout",
+ 95:"loraj",96:"loraj ak lagrèl",99:"gwo loraj ak lagrèl"};
+async function fetchWeatherFree(opts={},signal){
+  try{
+    let lat=Number(opts.lat),lon=Number(opts.lon),place=String(opts.city||opts.place||"").trim();
+    if((!Number.isFinite(lat)||!Number.isFinite(lon))&&place){
+      const g=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name="+encodeURIComponent(place),{signal});
+      if(g.ok){const gd=await g.json();const r=(gd.results||[])[0];
+        if(r){lat=r.latitude;lon=r.longitude;place=[r.name,r.admin1,r.country].filter(Boolean).join(", ");}}}
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)){lat=18.5944;lon=-72.3074;place=place||"Pòtoprens, Ayiti";}
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
+      "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation"+
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=4&timezone=auto";
+    const r=await fetch(u,{signal}); if(!r.ok) return null; const d=await r.json();
+    const c=d.current||{},dy=d.daily||{};
+    const days=(dy.time||[]).map((day,i)=>({date:day,condition:_WX[dy.weather_code?.[i]]||"",
+      high_c:dy.temperature_2m_max?.[i],low_c:dy.temperature_2m_min?.[i],
+      rain_pct:dy.precipitation_probability_max?.[i]}));
+    const spoken=`Meteyo ${place}: ${_WX[c.weather_code]||"tan an"}, ${Math.round(c.temperature_2m)} degre sèlsiyis`+
+      ` (santi l tankou ${Math.round(c.apparent_temperature)}), imidite ${Math.round(c.relative_humidity_2m)} pousan,`+
+      ` van ${Math.round(c.wind_speed_10m)} kilomèt pa è.`+
+      (days[0]?` Jodi a maksimòm ${Math.round(days[0].high_c)}, minimòm ${Math.round(days[0].low_c)}, chans lapli ${days[0].rain_pct??"?"} pousan.`:"")+
+      (days[1]?` Demen: ${days[1].condition}, ${Math.round(days[1].low_c)} a ${Math.round(days[1].high_c)} degre.`:"");
+    return {place,lat,lon,current:{temp_c:c.temperature_2m,feels_c:c.apparent_temperature,
+      humidity:c.relative_humidity_2m,wind_kmh:c.wind_speed_10m,condition:_WX[c.weather_code]||"",code:c.weather_code},
+      days,spoken,source:"Open-Meteo",url:"https://open-meteo.com"};
+  }catch{return null;}
+}
+async function fetchSportsFree(opts={},signal){
+  const wanted=(Array.isArray(opts.leagues)&&opts.leagues.length?opts.leagues:
+    ["foutbòl Ayiti / Grenadye","Premier League","NBA","NFL"]).slice(0,6);
+  const teams=(Array.isArray(opts.teams)?opts.teams:[]).map(s=>String(s).toLowerCase()).filter(Boolean);
+  const jobs=wanted.map(async(name)=>{
+    const path=SPORT_LEAGUES[name]||String(name);
+    if(!/^[a-z]+\/[a-z0-9._-]+$/i.test(path)) return [];
+    try{
+      const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`,
+        {signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
+      if(!r.ok) return []; const d=await r.json();
+      return (d.events||[]).slice(0,8).map(ev=>{
+        const comp=(ev.competitions||[])[0]||{}; const cs=comp.competitors||[];
+        const side=c=>({name:c?.team?.displayName||"",score:c?.score??"",logo:c?.team?.logo||""});
+        const home=side(cs.find(c=>c.homeAway==="home")||cs[0]),away=side(cs.find(c=>c.homeAway==="away")||cs[1]);
+        const state=ev.status?.type?.state||""; const detail=ev.status?.type?.detail||ev.date||"";
+        const mine=teams.length&&teams.some(tm=>(home.name+" "+away.name).toLowerCase().includes(tm));
+        return {league:name,title:`${away.name} ${away.score} — ${home.score} ${home.name}`.trim(),
+          home,away,state,detail,date:ev.date||"",mine:!!mine,
+          url:ev.links?.[0]?.href||"https://www.espn.com",source:"ESPN",image:home.logo||away.logo||""};
+      }).filter(g=>g.home.name&&g.away.name);
+    }catch{return[];}
+  });
+  let games=(await Promise.all(jobs)).flat();
+  games.sort((a,b)=>(b.mine-a.mine)||String(a.date).localeCompare(String(b.date)));
+  return {games:games.slice(0,16),leagues:Object.keys(SPORT_LEAGUES),source:"ESPN scoreboard (gratis, san kle)",
+    spoken:games.length?games.slice(0,6).map(g=>`${g.league}: ${g.away.name} ${g.away.score}, ${g.home.name} ${g.home.score} (${g.detail}).`).join(" ")
+      :"Pa gen match nan lig ou chwazi yo kounye a."};
+}
+
 async function gatherConnectedSources(query, mode, userLocation = "", opts = {}) {
   const q = String(query || "").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi, "").trim() || String(query || "");
   const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 9500);
@@ -2256,6 +2348,17 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
   const loc = String(userLocation || "").trim();
   try {
     const jobs = [];
+    if (mode === "weather") jobs.push(fetchWeatherFree({city:opts.city||loc},ac.signal).then(w=>w?
+      [{title:"Meteyo "+w.place,url:w.url,snippet:w.spoken,published_at:new Date().toISOString(),
+        source:"Open-Meteo",type:"weather",image:""}]:[]));
+    if (mode === "sports") {
+      jobs.push(fetchSportsFree({leagues:opts.leagues,teams:opts.teams},ac.signal).then(s=>
+        s.games.slice(0,8).map(g=>({title:g.title,url:g.url,
+          snippet:`${g.league} · ${g.detail} · sous ESPN`,published_at:g.date,
+          source:"ESPN",type:"sports",image:g.image}))));
+      jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml","sports",ac.signal));
+      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(q+" espò Grenadye")}&hl=fr&gl=HT&ceid=HT:fr`,"sports",ac.signal));
+    }
     if (mode === "news" || mode === "deep") {
       const cat = Object.keys(NEWS_CATEGORIES).find((k) => q.toLowerCase().includes(k));
       const nq = cat ? NEWS_CATEGORIES[cat] : q;
@@ -2874,13 +2977,14 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.0.1",
+        version: "2.0.3",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
           { id:"search", name:"Rechèch", kind:"api", status:"live", sources:["DuckDuckGo Instant (not web search)","GDELT","Wikimedia","Mastodon hashtag/HN","Crossref/OpenAlex deep"], endpoint:"/api/search" },
           { id:"research", name:"Rechèch pwofon", kind:"api", status:"live", endpoint:"/api/research" },
-          { id:"weather", name:"Meteyo", kind:"api", status:"live", sources:["Open-Meteo"], link:"https://open-meteo.com" },
+          { id:"weather", name:"Meteyo", kind:"api", status:"live", sources:["Open-Meteo forecast+geocoding (gratis, san kle)"], endpoint:"/api/weather", link:"https://open-meteo.com" },
+          { id:"sports", name:"Espò / Eskò", kind:"api+rss", status:"live", sources:["ESPN scoreboard (gratis, san kle, best-effort)","HaitiLibre/Grenadye RSS"], endpoint:"/api/sports" },
           { id:"maps", name:"Kat / Direksyon", kind:"api+intent", status:"live", sources:["OpenStreetMap Nominatim/Overpass"], endpoint:"/api/places", link:"https://www.openstreetmap.org" },
           { id:"geocode", name:"Kote m ye", kind:"api", status:"live", endpoint:"/api/geocode" },
           { id:"video", name:"Videyo / Mizik", kind:"link", status:"live", sources:["YouTube","SoundCloud"], link:"https://www.youtube.com" },
@@ -2891,6 +2995,17 @@ export default {
           { id:"feedback", name:"Aprantisaj / Feedback", kind:"local-first", status:"live", endpoint:"/api/feedback", note:"Sou aparèy la an premye; voye sèlman si itilizatè aktive." }
         ]
       });
+    }
+    if (pathname === "/api/weather" && (request.method === "POST" || request.method === "GET")) {
+      let body = {}; try { body = await request.json(); } catch {}
+      const u = new URL(request.url);
+      const w = await fetchWeatherFree({city:body.city||u.searchParams.get("city")||body.user_location||"",
+        lat:body.lat||u.searchParams.get("lat"), lon:body.lon||u.searchParams.get("lon")});
+      return json(w || { error:"meteyo pa disponib kounye a" }, w?200:502);
+    }
+    if (pathname === "/api/sports" && (request.method === "POST" || request.method === "GET")) {
+      let body = {}; try { body = await request.json(); } catch {}
+      return json(await fetchSportsFree({leagues:body.leagues,teams:body.teams}));
     }
     if (pathname === "/api/discovery" && (request.method === "POST" || request.method === "GET")) {
       let body = {}; try { body = await request.json(); } catch {}

@@ -480,6 +480,19 @@
   // Loanwords: display keeps original, tts_text = original-language word in
   // Kreyòl phonetic spelling (Haitian accent), never letter-spelled, never
   // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
+  // 2.0.3 bug21 nuance audit: brands/genre/places spoken Haitian-style.
+  // Juno7 digit must be heard (jino sèt); konpa never compas/konpas.
+  const _BRAND = [["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
+    ["AlterPresse","altè près"],["Le Nouvelliste","nouvèlis"],["Haitian Times","ayichyen taymz"],
+    ["Radio Métropole","radyo metwopòl"],["Faces of Haiti","feyses òf ayiti"],["VOA","ve o a"],
+    ["compas","konnpa"],["kompa","konnpa"],["konpa","konnpa"],["raboday","rabòday"],
+    ["WhatsApp","watsap"],["TikTok","tiktòk"],["MonCash","monn kach"],["Natcash","nat kach"],
+    ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
+    ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","okap"],["Gonaïves","gonayiv"],
+    ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
+    ["Croix-des-Bouquets","kwadèboukè"],["Rezo Nodwes","rezo nòdwès"]];
+  for (const [w, s] of _BRAND)
+    out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
   const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
     ["credit score","kredi skò"],["merci beaucoup","mèsi anpil"],["por favor","pò favò"],
     ["buenos días","bwenos diyas"],["buenos dias","bwenos diyas"],["rendez-vous","randevou"],
@@ -535,6 +548,13 @@
   function kreyolPostFix(text, map) {
   let out = String(text || "");
   for (const [id, spoken] of (map || [])) out = out.replace(new RegExp(id, "gi"), spoken);
+  // 2.0.3 vent- liaison: display fused, tts_text hyphenated so Fatiman
+  // sounds the /t/ (vantde, vanteyen) instead of dropping it.
+  out = out.replace(/\bventeyen\b/gi,"vanteyen").replace(/\bventde\b/gi,"vantde")
+    .replace(/\bventtwa\b/gi,"vanttwa").replace(/\bventkat\b/gi,"vantkat")
+    .replace(/\bventsenk\b/gi,"vantsenk").replace(/\bventsis\b/gi,"vantsis")
+    .replace(/\bventset\b/gi,"vantset").replace(/\bventuit\b/gi,"vantuit")
+    .replace(/\bventnef\b/gi,"vantnef");
   return out;
 }
 

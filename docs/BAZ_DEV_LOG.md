@@ -11,3 +11,4 @@
 
 ## 2.0.2 (2026-12-29)
 - + new chat always visible; Bagay sliding ticker (tap/X/auto-disappear, quiz move-on); Paramèt grouped collapsible + search; wake soft chime + 5.5s quiet no-answer close, no fallback loop; news spoken briefing faithful to RSS + deterministic RSS fallback.
+- 2.0.3/203: home news carousel thumbnails, Pale block removed, Juno7/konpa/brand pronunciation + vent- liaison (bug21), Open-Meteo weather, ESPN sports scores prefs, frosted unified menus.
