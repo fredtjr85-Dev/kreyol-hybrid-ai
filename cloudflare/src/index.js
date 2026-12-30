@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.2"; // Antigravity bumps to 2.0.3 after APK upload
-const CURRENT_APP_VERSION_CODE = 202;
+const CURRENT_APP_VERSION = "2.0.3";
+const CURRENT_APP_VERSION_CODE = 203;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2760,7 +2760,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1atUFEP6OMDdGEN9Ko72I41lgbnU16PnV/view";
+      "https://drive.google.com/file/d/1uVTIQ2zyaYWl_dRj0j9PDUJ_pF6dWgQe/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2792,8 +2792,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.2: Always-visible + new chat button in top bar, sliding Bagay ticker with quiz auto-move-on, collapsible searchable Paramèt sections, subtle wake chime with quiet 5.5s no-answer close, faithful spoken news briefing from verified Haitian RSS/GDELT/Mastodon/HN/OpenAlex sources.",
-        notes_ht: "BAZ v2.0.2: Bouton + nouvo konvèsasyon toujou vizib anlè, ba defilan Bagay ak quiz ki pase otomatikman, seksyon Paramèt ki pliye ak rechèch, son reveye pi dous ki fèmen an silans apre 5.5s, bilten nouvèl fidèl li awotvwa.",
+        notes: "BAZ v2.0.3: Home news carousel with article thumbnails, redundant Pale block removed, Juno7/konpa pronunciation & vent- liaison respelling (219/219 vectors), free Open-Meteo weather (/api/weather), free ESPN sports scores (/api/sports) with league/team prefs, unified frosted menus with line SVG icons.",
+        notes_ht: "BAZ v2.0.3: Kawousèl nouvèl ak foto sou akèy la, retire blòk Pale redondan an, pwononsyasyon Juno7/konpa ak lyezon vent- (219/219 tès), meteyo gratis Open-Meteo, eskò espò ESPN ak preferans lig/ekip, meni vè glase ak ikòn liy senp.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
