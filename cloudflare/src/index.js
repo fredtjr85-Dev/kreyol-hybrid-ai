@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.5.0";
-const CURRENT_APP_VERSION_CODE = 250;
+const CURRENT_APP_VERSION = "2.0.6";
+const CURRENT_APP_VERSION_CODE = 206;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2791,7 +2791,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/164vRtCNHf3w9mGYvov58AYn3RfJslSVG/view";
+      "https://drive.google.com/file/d/1FgpKKZB3b6lNrEVCdEUNyGBt6P4Svf97/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2823,8 +2823,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.5.0: Variant 2 brand redesign, Bon Bagay signature, truncation Kontinye, localized errors, single-row actions.",
-        notes_ht: "BAZ v2.5.0: Nouvo mak Variant 2, siyati Bon Bagay, Kontinye lè repons long, erè nan lang ou chwazi a, aksyon sou yon sèl liy.",
+        notes: "BAZ v2.0.6 (known good rollback from 2.5.0): Number contexts (hex, Bible refs, ordinals; 226/452/226 vectors), English names, frosted glass UI, transcript preview, speed p50/p95 instrumentation, gazettes, learn & setup updates.",
+        notes_ht: "BAZ v2.0.6 (retou sou vèsyon ki mache byen an): Kontèks nimewo, non anglè, meni vè glase, apèsi transkripsyon anvan voye, mezi vitès p50/p95, jounal ofisyèl, aprantisaj ak konfigirasyon.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -3008,7 +3008,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.5.0",
+        version: "2.0.6",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
