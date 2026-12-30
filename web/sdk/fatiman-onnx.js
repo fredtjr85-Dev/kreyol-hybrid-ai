@@ -429,6 +429,8 @@
     return `${base} ${intFn(mv)}${period}`;
   };
   let out = String(text || "");
+  out = out.replace(/\(\s*#[0-9A-Fa-f]{3,8}\s*\)/g, "");
+  out = out.replace(/#([0-9A-Fa-f]{3,8})\b/g, (_,h)=>protect("hash "+h.split("").map(c=>({"0":"zero","1":"one","2":"two","3":"three","4":"four","5":"five","6":"six","7":"seven","8":"eight","9":"nine"}[c]||c.toUpperCase())).join(" ")));
   // --- 1.8.0 (bug18 money/large, bug19 loanwords, bug20 markup-skip) ---
   // Shared parity block: worker = JS offline = python = native preFix.
   out = out.replace(/[\u00A0\u202F\u2009]/g, " ");
@@ -482,7 +484,7 @@
   // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
   // 2.0.3 bug21 nuance audit: brands/genre/places spoken Haitian-style.
   // Juno7 digit must be heard (jino sèt); konpa never compas/konpas.
-  const _BRAND = [["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
+  const _BRAND = [["Deep Earth Charcoal","dip èrt tcharkol"],["Subterra Navy","sabtera nevi"],["Radiant Light Amber","redyant layt anmbè"],["Electric Conduit Gold","elektrik kondwit gold"],["Safety Industrial White","seyfti endistriyèl wayt"],["Mockup","mokap"],["ON","on"],["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
     ["AlterPresse","altè près"],["Le Nouvelliste","nouvèlis"],["Haitian Times","ayichyen taymz"],
     ["Radio Métropole","radyo metwopòl"],["Faces of Haiti","feyses òf ayiti"],["VOA","ve o a"],
     ["compas","konnpa"],["kompa","konnpa"],["konpa","konnpa"],["raboday","rabòday"],
@@ -509,9 +511,15 @@
   for (const [w, s] of _LOAN)
     out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ])", "gi"), s);
   out = out.replace(/\+509(\d{2})(\d{2})(\d{2})(\d{2})\b/g, "+509 $1 $2 $3 $4"); // bug 9 no-space +509
+
+  // 2.0.6 master: hex skipped in parentheses, bare hex English chars; ordinal heading; Bible chapit/vesè
+  out = out.replace(/\(\s*#[0-9A-Fa-f]{3,8}\s*\)/g, "");
+  out = out.replace(/#([0-9A-Fa-f]{3,8})\b/g, (_,h)=>protect("hash "+h.split("").map(c=>({"0":"zero","1":"one","2":"two","3":"three","4":"four","5":"five","6":"six","7":"seven","8":"eight","9":"nine"}[c]||c.toUpperCase())).join(" ")));
+  out = out.replace(/(^|\n)\s*(\d{1,2})\.\s+(?=[A-ZÀ-Þ])/g, (_,p,n)=>p+protect(ordFn(n))+", ");
+  out = out.replace(/\b(?:Dezyèm|Dezyem|2yèm|2|De)\s+Wa\s+(\d{1,3}):(\d{1,3})\b/gi, (_,c,v)=>protect(`dezyèm wa chapit ${intFn(Number(c))}, vèsè ${intFn(Number(v))}`));
   // Bible refs first: Jan 3:16 is chapter:verse, never clock time (bug 11/12)
   out = out.replace(/\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b/gi,
-    (_, b, c, v) => protect(`${b.toLowerCase()} ${intFn(Number(c))} ${intFn(Number(v))}`));
+    (_, b, c, v) => protect(`${b.toLowerCase()} chapit ${intFn(Number(c))}, vèsè ${intFn(Number(v))}`));
   // Versions / ZIP / codes protected digit-by-digit (bug 12)
   out = out.replace(/\b(\d+)\.(\d+)\.(\d+)\b/g, (_, a, b, c) => protect(`${digits(a)} pwen ${digits(b)} pwen ${digits(c)}`));
   out = out.replace(/\b(ZIP|kòd postal)\s*(\d{5})\b/gi, (_, z, n) => protect(`${z.toLowerCase()} ${digits(n)}`));
@@ -573,7 +581,7 @@
       .replace(/[\u200B-\u200D\uFEFF]/g, "")
       .replace(/[\u00A0\u202F]/g, " ")
       .replace(/[‘’ʼ]/g, "'")
-      .replace(/[«»„“”"`~^*_\\|#@$•·▪▸►✓✔✗✘★☆§¶†‡()[\]{}<>]/g, (ch) => (ch === "$" ? "$" : " "))
+      .replace(/[«»„“”"`~^*_\\|@$•·▪▸►✓✔✗✘★☆§¶†‡[\]{}<>]/g, (ch) => (ch === "$" ? "$" : " "))
       .replace(/œ/g, "oe").replace(/Œ/g, "oe")
       .replace(/æ/g, "ae").replace(/Æ/g, "ae")
       .replace(/ß/g, "ss");

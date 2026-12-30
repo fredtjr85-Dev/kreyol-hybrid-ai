@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.5";
-const CURRENT_APP_VERSION_CODE = 205;
+const CURRENT_APP_VERSION = "2.0.4"; // Antigravity bumps to 2.0.5 after APK upload
+const CURRENT_APP_VERSION_CODE = 204;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -316,6 +316,8 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
     return `${base} ${intFn(mv)}${period}`;
   };
   let out = String(text || "");
+  out = out.replace(/\(\s*#[0-9A-Fa-f]{3,8}\s*\)/g, "");
+  out = out.replace(/#([0-9A-Fa-f]{3,8})\b/g, (_,h)=>protect("hash "+h.split("").map(c=>({"0":"zero","1":"one","2":"two","3":"three","4":"four","5":"five","6":"six","7":"seven","8":"eight","9":"nine"}[c]||c.toUpperCase())).join(" ")));
   // --- 1.8.0 (bug18 money/large, bug19 loanwords, bug20 markup-skip) ---
   // Shared parity block: worker = JS offline = python = native preFix.
   out = out.replace(/[\u00A0\u202F\u2009]/g, " ");
@@ -369,7 +371,7 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
   // 2.0.3 bug21 nuance audit: brands/genre/places spoken Haitian-style.
   // Juno7 digit must be heard (jino sèt); konpa never compas/konpas.
-  const _BRAND = [["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
+  const _BRAND = [["Deep Earth Charcoal","dip èrt tcharkol"],["Subterra Navy","sabtera nevi"],["Radiant Light Amber","redyant layt anmbè"],["Electric Conduit Gold","elektrik kondwit gold"],["Safety Industrial White","seyfti endistriyèl wayt"],["Mockup","mokap"],["ON","on"],["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
     ["AlterPresse","altè près"],["Le Nouvelliste","nouvèlis"],["Haitian Times","ayichyen taymz"],
     ["Radio Métropole","radyo metwopòl"],["Faces of Haiti","feyses òf ayiti"],["VOA","ve o a"],
     ["compas","konnpa"],["kompa","konnpa"],["konpa","konnpa"],["raboday","rabòday"],
@@ -396,9 +398,15 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   for (const [w, s] of _LOAN)
     out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ])", "gi"), s);
   out = out.replace(/\+509(\d{2})(\d{2})(\d{2})(\d{2})\b/g, "+509 $1 $2 $3 $4"); // bug 9 no-space +509
+
+  // 2.0.6 master: hex skipped in parentheses, bare hex English chars; ordinal heading; Bible chapit/vesè
+  out = out.replace(/\(\s*#[0-9A-Fa-f]{3,8}\s*\)/g, "");
+  out = out.replace(/#([0-9A-Fa-f]{3,8})\b/g, (_,h)=>protect("hash "+h.split("").map(c=>({"0":"zero","1":"one","2":"two","3":"three","4":"four","5":"five","6":"six","7":"seven","8":"eight","9":"nine"}[c]||c.toUpperCase())).join(" ")));
+  out = out.replace(/(^|\n)\s*(\d{1,2})\.\s+(?=[A-ZÀ-Þ])/g, (_,p,n)=>p+protect(ordFn(n))+", ");
+  out = out.replace(/\b(?:Dezyèm|Dezyem|2yèm|2|De)\s+Wa\s+(\d{1,3}):(\d{1,3})\b/gi, (_,c,v)=>protect(`dezyèm wa chapit ${intFn(Number(c))}, vèsè ${intFn(Number(v))}`));
   // Bible refs first: Jan 3:16 is chapter:verse, never clock time (bug 11/12)
   out = out.replace(/\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b/gi,
-    (_, b, c, v) => protect(`${b.toLowerCase()} ${intFn(Number(c))} ${intFn(Number(v))}`));
+    (_, b, c, v) => protect(`${b.toLowerCase()} chapit ${intFn(Number(c))}, vèsè ${intFn(Number(v))}`));
   // Versions / ZIP / codes protected digit-by-digit (bug 12)
   out = out.replace(/\b(\d+)\.(\d+)\.(\d+)\b/g, (_, a, b, c) => protect(`${digits(a)} pwen ${digits(b)} pwen ${digits(c)}`));
   out = out.replace(/\b(ZIP|kòd postal)\s*(\d{5})\b/gi, (_, z, n) => protect(`${z.toLowerCase()} ${digits(n)}`));
@@ -2779,7 +2787,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1XLutwwZsqPhrqSfMpClK5FopB83SUUXv/view";
+      "https://drive.google.com/file/d/1rryGCOQykdaToQS14tMuE211JkQChQYH/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2811,8 +2819,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.5: Own lean Kreyòl STT engine (web/sdk/kreyol-stt.js, no bundled model bloat) with adaptive pitch-voiced VAD, decrypt/clitic repair (map pale -> m ap pale, Bible refs preserved), gibberish gate, stride chunking, and on-device Correct & Save phrase UI in Paramèt.",
-        notes_ht: "BAZ v2.0.5: Pwòp motè STT Kreyòl lejè (san gwo modèl lou) ak VAD adaptatif, koreksyon fraz (map pale -> m ap pale, referans Bib konsève), filt charabia, ak bouton Korije & Sove nan Paramèt.",
+        notes: "BAZ v2.0.4: Barge-in pause/resume on the same sentence with Kontinye chip, sustained wake/VAD thresholds, opt-in on-device consent speaker profile in Paramèt > Vwa mwen, relevance/echo gate to prevent self-triggering.",
+        notes_ht: "BAZ v2.0.4: Koupe/rekòmanse nan menm fraz la ak bouton Kontinye, pi bon limit wake/VAD kont bri, pwofil vwa itilizatè (sou aparèy la sèlman) nan Paramèt > Vwa mwen, ak filt eko/pètinans.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -2996,7 +3004,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.0.5",
+        version: "2.0.6",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
@@ -3011,6 +3019,7 @@ export default {
           { id:"stt", name:"Vwa -> Tèks", kind:"device+api", status:"live", sources:["Android ht-HT cloud/on-device","Groq whisper-large-v3-turbo ht"] },
           { id:"tts", name:"Tèks -> Vwa Fatiman", kind:"on-device", status:"live", note:"Offline natif; pa janm fr-HT an silans." },
           { id:"device", name:"Asistan aparèy", kind:"android-intents", status:"consent", note:"Louvri aplikasyon, flach, volim, alam, kat, rele/mesaj konpoze sèlman. Android pa pèmèt BAZ voye SMS/rele otomatikman san pèmisyon espesyal." },
+          { id:"gazettes", name:"Sous ofisyèl / Gazèt", kind:"link+api", status:"live", sources:["Le Moniteur Ayiti","US Federal Register API","France Legifrance/Journal officiel","Canada Gazette","BRH/IHSI/MSPP/MENFP/PNH","UN/WHO/CARICOM/OAS"], note:"Tier1 ofisyèl, Tier2 nouvèl, Tier3 opinyon/sosyal make OPINYON." },
           { id:"feedback", name:"Aprantisaj / Feedback", kind:"local-first", status:"live", endpoint:"/api/feedback", note:"Sou aparèy la an premye; voye sèlman si itilizatè aktive." }
         ]
       });

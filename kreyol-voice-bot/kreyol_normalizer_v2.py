@@ -253,7 +253,7 @@ def _kreyol_pre_fix(text):
                  lambda m: _int_to_kreyol(int(m.group(1) + m.group(2).replace(" ", ""))), out)
     out = re.sub(r"\b(\d+),(\d{1,2})(?!\d)",
                  lambda m: f"{_int_to_kreyol(int(m.group(1)))} vigil {digits(m.group(2))}", out)
-    _BRAND = [("Juno7","jino sèt"),("Juno 7","jino sèt"),("HaitiLibre","ayiti lib"),
+    _BRAND = [("Deep Earth Charcoal","dip èrt tcharkol"),("Subterra Navy","sabtera nevi"),("Radiant Light Amber","redyant layt anmbè"),("Electric Conduit Gold","elektrik kondwit gold"),("Safety Industrial White","seyfti endistriyèl wayt"),("Mockup","mokap"),("ON","on"),("Juno7","jino sèt"),("Juno 7","jino sèt"),("HaitiLibre","ayiti lib"),
         ("AlterPresse","altè près"),("Le Nouvelliste","nouvèlis"),("Haitian Times","ayichyen taymz"),
         ("Radio Métropole","radyo metwopòl"),("Faces of Haiti","feyses òf ayiti"),("VOA","ve o a"),
         ("compas","konnpa"),("kompa","konnpa"),("konpa","konnpa"),("raboday","rabòday"),
@@ -281,8 +281,12 @@ def _kreyol_pre_fix(text):
     for _w, _s in _LOAN:
         out = re.sub(r"(?<![A-Za-zÀ-ÿ])" + re.escape(_w) + r"(?![A-Za-zÀ-ÿ])", _s, out, flags=re.I)
     out = re.sub(r"\+509(\d{2})(\d{2})(\d{2})(\d{2})\b", r"+509 \1 \2 \3 \4", out)  # bug 9
+    out = re.sub(r"\(\s*#[0-9A-Fa-f]{3,8}\s*\)", "", out)
+    out = re.sub(r"#([0-9A-Fa-f]{3,8})\b", lambda m: protect("hash "+" ".join({"0":"zero","1":"one","2":"two","3":"three","4":"four","5":"five","6":"six","7":"seven","8":"eight","9":"nine"}.get(c,c.upper()) for c in m.group(1))), out)
+    out = re.sub(r"(^|\n)\s*(\d{1,2})\.\s+(?=[A-ZÀ-Þ])", lambda m: m.group(1)+protect(_format_ordinal(m.group(2)))+", ", out)
+    out = re.sub(r"\b(?:Dezyèm|Dezyem|2yèm|2|De)\s+Wa\s+(\d{1,3}):(\d{1,3})\b", lambda m: protect(f"dezyèm wa chapit {_int_to_kreyol(int(m.group(1)))}, vèsè {_int_to_kreyol(int(m.group(2)))}"), out, flags=re.I)
     out = re.sub(r'\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\s+(\d{1,3}):(\d{1,3})\b',
-                 lambda m: protect(f"{m.group(1).lower()} {_int_to_kreyol(int(m.group(2)))} {_int_to_kreyol(int(m.group(3)))}"), out, flags=re.I)
+                 lambda m: protect(f"{m.group(1).lower()} chapit {_int_to_kreyol(int(m.group(2)))}, vèsè {_int_to_kreyol(int(m.group(3)))}"), out, flags=re.I)
     out = re.sub(r'\b(\d+)\.(\d+)\.(\d+)\b', lambda m: protect(f"{digits(m.group(1))} pwen {digits(m.group(2))} pwen {digits(m.group(3))}"), out)
     out = re.sub(r'\b(ZIP|kòd postal)\s*(\d{5})\b', lambda m: protect(f"{m.group(1).lower()} {digits(m.group(2))}"), out, flags=re.I)
     _dim = {"janvye":31,"fevriye":29,"mas":31,"avril":30,"me":31,"jen":30,"jiyè":31,"out":31,"septanm":30,"sektanm":30,"oktòb":31,"novanm":30,"desanm":31}

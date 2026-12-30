@@ -140,7 +140,7 @@
     {
       "bug": 12,
       "input": "Jan 3:16",
-      "expected": "jan twa sèz"
+      "expected": "jan chapit twa, vèsè sèz"
     },
     {
       "bug": 12,
@@ -1096,6 +1096,41 @@
       "bug": 21,
       "input": "WhatsApp ak MonCash sou telefòn nan",
       "expected": "watsap ak monn kach sou telefòn nan"
+    },
+    {
+      "bug": 22,
+      "input": "Dezyèm Wa 6:16",
+      "expected": "dezyèm wa chapit sis, vèsè sèz"
+    },
+    {
+      "bug": 22,
+      "input": "De Wa 6:16",
+      "expected": "dezyèm wa chapit sis, vèsè sèz"
+    },
+    {
+      "bug": 22,
+      "input": "Deep Earth Charcoal (#1C2026)",
+      "expected": "dip èrt tcharkol"
+    },
+    {
+      "bug": 22,
+      "input": "#F59E0B",
+      "expected": "hash F five nine E zero B"
+    },
+    {
+      "bug": 22,
+      "input": "3. Aplikasyon an pare",
+      "expected": "twazyèm, aplikasyon an pare"
+    },
+    {
+      "bug": 22,
+      "input": "Mockup la ON",
+      "expected": "mokap la on"
+    },
+    {
+      "bug": 22,
+      "input": "29 moun ak $3 000",
+      "expected": "vantnef moun ak twa mil dola"
     }
   ]
 }

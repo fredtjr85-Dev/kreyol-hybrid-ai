@@ -162,7 +162,7 @@ public final class FatimanNormalize {
             intWords(Long.parseLong(m.group(1) + m.group(2).replace(" ", ""))));
         out = sub(out, "\\b(\\d+),(\\d{1,2})(?!\\d)", m ->
             intWords(Long.parseLong(m.group(1))) + " vigil " + digitsWord(m.group(2)));
-        String[][] BRAND = {{"Juno7","jino sèt"},{"Juno 7","jino sèt"},{"HaitiLibre","ayiti lib"},
+        String[][] BRAND = {{"Deep Earth Charcoal","dip èrt tcharkol"},{"Subterra Navy","sabtera nevi"},{"Radiant Light Amber","redyant layt anmbè"},{"Electric Conduit Gold","elektrik kondwit gold"},{"Safety Industrial White","seyfti endistriyèl wayt"},{"Mockup","mokap"},{"ON","on"},{"Juno7","jino sèt"},{"Juno 7","jino sèt"},{"HaitiLibre","ayiti lib"},
             {"AlterPresse","altè près"},{"Le Nouvelliste","nouvèlis"},{"Haitian Times","ayichyen taymz"},
             {"Radio Métropole","radyo metwopòl"},{"Faces of Haiti","feyses òf ayiti"},{"VOA","ve o a"},
             {"compas","konnpa"},{"kompa","konnpa"},{"konpa","konnpa"},{"raboday","rabòday"},
@@ -191,8 +191,12 @@ public final class FatimanNormalize {
             out = out.replaceAll("(?i)(?<![A-Za-zÀ-ÿ])" + Pattern.quote(pair[0]) + "(?![A-Za-zÀ-ÿ])",
                                  Matcher.quoteReplacement(pair[1]));
         out = out.replaceAll("\\+509(\\d{2})(\\d{2})(\\d{2})(\\d{2})\\b", "+509 $1 $2 $3 $4");
+                out = out.replaceAll("\\(\\s*#[0-9A-Fa-f]{3,8}\\s*\\)", "");
+        out = sub(out, "#([0-9A-Fa-f]{3,8})\\b", m -> { StringBuilder b=new StringBuilder("hash"); for(char c: m.group(1).toCharArray()) b.append(" ").append("0123456789".indexOf(c)>=0?new String[]{"zero","one","two","three","four","five","six","seven","eight","nine"}[c-'0']:String.valueOf(Character.toUpperCase(c))); return protect.apply(b.toString()); });
+        out = sub(out, "(?m)^(\\d{1,2})\\.\\s+(?=[A-ZÀ-Þ])", m -> protect.apply(ordinalWord(Integer.parseInt(m.group(1)))) + ", ");
+        out = sub(out, "\\b(?:Dezyèm|Dezyem|2yèm|2|De)\\s+Wa\\s+(\\d{1,3}):(\\d{1,3})\\b", m -> protect.apply("dezyèm wa chapit " + intWords(Integer.parseInt(m.group(1))) + ", vèsè " + intWords(Integer.parseInt(m.group(2)))));
         out = sub(out, "\\b(Jan|Matye|Mak|Lik|Travay|Wom|Galat|Efez|Filip|Kolos|Ebre|Jak|Pyè|Jid|Revelasyon|Jenèz|Egzòd|Levitik|Nonb|Detewonòm|Jozwe|Jij|Rit|Samwèl|Wa|Kwonik|Ezra|Neemi|Estè|Jòb|Sòm|Pwovèb|Eklezias|Ezayi|Jeremi|Ezekyèl|Danyèl|Oze|Jowèl|Amòs|Jonas|Miche|Abakik|Sofoni|Zakari|Malachi)\\s+(\\d{1,3}):(\\d{1,3})\\b",
-            m -> protect.apply(m.group(1).toLowerCase(Locale.ROOT) + " " + intWords(Integer.parseInt(m.group(2))) + " " + intWords(Integer.parseInt(m.group(3)))));
+            m -> protect.apply(m.group(1).toLowerCase(Locale.ROOT) + " chapit " + intWords(Integer.parseInt(m.group(2))) + ", vèsè " + intWords(Integer.parseInt(m.group(3)))));
         out = sub(out, "\\b(\\d+)\\.(\\d+)\\.(\\d+)\\b",
             m -> protect.apply(digitsWord(m.group(1)) + " pwen " + digitsWord(m.group(2)) + " pwen " + digitsWord(m.group(3))));
         out = sub(out, "\\b(ZIP|kòd postal)\\s*(\\d{5})\\b",

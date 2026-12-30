@@ -50,8 +50,8 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "2.0.5";
-  const APP_VERSION_CODE = 204;
+  const APP_VERSION = "2.0.6";
+  const APP_VERSION_CODE = 206;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -124,7 +124,7 @@
   const voiceController = new VoiceController();
   window.bazVoiceController = voiceController;
 
-  /* ===== 2.0.5 barge-in pause/resume (Fred: mic too sensitive, reading
+  /* ===== 2.0.6 barge-in pause/resume (Fred: mic too sensitive, reading
      must resume at the SAME sentence, never restart) =====
      Playback is sentence-queued: _playback.idx is the sentence being
      spoken. Pause-for-listen stops audio but KEEPS the session+idx;
@@ -870,7 +870,7 @@
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(text)) return;
     const cleaned = String(text || "").trim();
     if (!cleaned) return;
-    // 2.0.5: "kontinye / reprann li" resumes interrupted reading in place.
+    // 2.0.6: "kontinye / reprann li" resumes interrupted reading in place.
     if (_pausedPlayback && /^(kontinye( li)?|reprann( li)?|kontinye kote w te ye|continue( reading)?)[!.?]*$/i.test(cleaned)) {
       voiceController.stopAll(); window.__bazResumePlayback(); return;
     }
@@ -880,7 +880,7 @@
     const expandSearch = Boolean((opts && opts.expandSearch) || researchToggleOn);
     learnFromUserMessage(cleaned);
 
-    // 2.0.5 barge-in: new instruction pauses reading (session kept for
+    // 2.0.6 barge-in: new instruction pauses reading (session kept for
     // Kontinye chip), it does not throw the place away.
     if (!window.__bazPausePlaybackForListen("new-instruction")) voiceController.stopAll();
     if (_pausedPlayback) window.__bazOfferResume();
@@ -1191,7 +1191,7 @@
     let out = String(raw || "").trim();
     if (window.BazKreyolSTT) out = window.BazKreyolSTT.decryptKreyolTranscript(out);
 
-    // 2.0.5 decryptKreyolTranscript (blueprint merge): shared corrections
+    // 2.0.6 decryptKreyolTranscript (blueprint merge): shared corrections
     // (kreyol_stt_corrections.json twin) + user Correct & Save phrases
     // (localStorage baz_stt_corrections_user, on-device only). Real \b
     // word boundaries restored (upload had stripped them).
@@ -1237,7 +1237,7 @@
   };
 
   window.decryptKreyolTranscript = window.__correctKreyolTranscript;
-  // 2.0.5 own lean VAD (Fred: no bundle, own equivalent, not patched):
+  // 2.0.6 own lean VAD (Fred: no bundle, own equivalent, not patched):
   // web/sdk/kreyol-stt.js BazKreyolSTT — adaptive floor + RMS/ZCR/pitch
   // voicing, 512/32ms @16k mono, min speech 250ms. No external model
   // bundled. Inline fallback below only if module failed to load.
@@ -1298,7 +1298,7 @@
       // no repeat chime; wake listener rearms silently until called again.
       if (err === -98 || window.__bazWakeSession) {
         window.__bazWakeSession = false; _forceRecordOnce = false;
-        // 2.0.5: slight interruption, no instruction -> resume reading
+        // 2.0.6: slight interruption, no instruction -> resume reading
         // at the same sentence instead of stopping for good.
         if (window.__bazResumePlayback()) return;
         if (window.__setBazState) window.__setBazState("idle", "");
@@ -1317,7 +1317,7 @@
       if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
       setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
-    // 2.0.5 relevance: echo/unrelated background while reading -> ignore
+    // 2.0.6 relevance: echo/unrelated background while reading -> ignore
     // + resume same sentence. Clear instruction/question never blocked.
     if (_pausedPlayback && window.__bazRelevanceGate) {
       const _rel = window.__bazRelevanceGate(cleaned, null);
@@ -1326,7 +1326,7 @@
     // 1.9.0 gibberish gate: reject noise/nonsense, edit-before-send.
     const _gib = window.__bazGibberishScore ? window.__bazGibberishScore(cleaned) : 0;
     if (_gib >= 2 || (typeof conf === "number" && conf >= 0 && conf < 0.6 && cleaned.length >= 3)) {
-      // 2.0.5: noise/gibberish is not an instruction -> resume reading.
+      // 2.0.6: noise/gibberish is not an instruction -> resume reading.
       if (_pausedPlayback && _gib >= 2) { if (window.__bazResumePlayback()) return; }
       if (promptInput) { promptInput.value = cleaned; autoResizeInput(); promptInput.focus(); }
       if (window.__setBazState) window.__setBazState("idle", "M pat byen tande, ou te vle di: " + cleaned + " ? Korije l epi voye, oswa repete.");
@@ -1427,7 +1427,7 @@
         const _ds = (() => { const r = state.sampleRate || 16000; if (r <= 16000) return { d: merged, r };
           const ratio = r / 16000, n = Math.floor(merged.length / ratio), out = new Float32Array(n);
           for (let i = 0; i < n; i++) out[i] = merged[Math.floor(i * ratio)]; return { d: out, r: 16000 }; })();
-        // 2.0.5 VAD trim (16k mono already): strip dead air, reject
+        // 2.0.6 VAD trim (16k mono already): strip dead air, reject
         // <250ms speech as noise -> resume reading / quiet close.
         const _vad = window.__bazVadTrim(_ds.d, _ds.r);
         window.__bazMicDiag.vadSpeechMs = _vad.speechMs;
@@ -1500,7 +1500,7 @@
         for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
         const rms = Math.sqrt(sum / samples.length);
         if (rms > _peakRms) _peakRms = rms;
-        // 2.0.5 barge-in threshold: was 0.006/noise*2.5 (any noise cut
+        // 2.0.6 barge-in threshold: was 0.006/noise*2.5 (any noise cut
         // reading). Now higher floor + sustained speech (below).
         const thresh = Math.max(0.012, _noiseFloor * 3.5);
         window.__bazMicDiag.threshold = Number(thresh.toFixed(4));
@@ -1778,7 +1778,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "2.0.5";
+  const CURRENT_APP_VERSION = "2.0.6";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1842,7 +1842,7 @@
     window.__bazSpeakBazText = speakBazText;
     const ttsText = window.__bazPronApply ? window.__bazPronApply(window.__bazExpressiveText ? window.__bazExpressiveText(SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText);
     if (!ttsText) return;
-    // 2.0.5 sentence queue: idx = sentence being spoken, so a barge-in
+    // 2.0.6 sentence queue: idx = sentence being spoken, so a barge-in
     // pause resumes at THIS sentence, not the article start.
     let _session = callbacks._session || null;
     if (!_session) {
@@ -2005,7 +2005,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.5`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.6`;
             done(false);
           }
         };
@@ -2411,9 +2411,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=2.0.5.
+          // Gate diag: "native loaded=true" (not wasm), app=2.0.6.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.5`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.6`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2422,7 +2422,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.5`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.6`;
         }
       }
       if (!st.supported) {
@@ -2951,7 +2951,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__bazWakeWord = (type, trailing) => {
     if (type === "error") { updateWakeUI(String(trailing || "Wake word natif pa disponib")); return; }
     if (state.recording || state.busy) return;
-    // 2.0.5: wake during reading PAUSES at the same sentence; silence
+    // 2.0.6: wake during reading PAUSES at the same sentence; silence
     // after it resumes, a real instruction offers Kontinye.
     if (!window.__bazPausePlaybackForListen("wake")) voiceController.stopAll();
     window.__bazWakeSession = true; // 2.0.2: one soft chime, wait, quiet close
@@ -4638,7 +4638,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "2.0.5";
+  var VERSION = "2.0.6";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -5194,7 +5194,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
     playBtn.addEventListener("click", function () {
       playing = true; playBtn.hidden = true; pauseBtn.hidden = false; stopBtn.hidden = false;
-      // 2.0.5: resume the exact sentence paused, else next chunk.
+      // 2.0.6: resume the exact sentence paused, else next chunk.
       if (!(window.__bazResumePlayback && window.__bazResumePlayback())) speakNext();
     });
     pauseBtn.addEventListener("click", function () {
@@ -5281,7 +5281,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     });
     document.getElementById("baz180-test").addEventListener("click", function () {
       if (window.__bazSpeakBazText) window.__bazSpeakBazText(
-        "Ven, 21, 22, 23, 24, 25, 26, 27, 28, 29. Juno7 pale konpa. " +
+        "Ven, 21, 22, 23, 24, 25, 26, 27, 28, 29. Juno7 pale konpa. Dezyèm Wa 6:16. Deep Earth Charcoal (#1C2026), Mockup ON, $3 000, 50%. " +
         "Avèk $3 000, w ap pi fasil jwenn yon used car. $3k se twa mil dola. " +
         "Job la, boss la, store a, phone nan. Merci beaucoup, gracias por favor.");
     });
@@ -6854,7 +6854,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz203={carousel:car,carRemove:carRemove,prefsSettings:prefsSettings};
 })();
 
-/* ===== BAZ 2.0.5 speaker profile + context relevance gate =====
+/* ===== BAZ 2.0.6 speaker profile + context relevance gate =====
    On-device ONLY, consent-gated, deletable. No audio/template ever
    leaves the phone (no cloud biometric upload). Honest limits: this is
    a lightweight mel+pitch template, NOT security-grade speaker ID;
@@ -7027,7 +7027,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz204Speaker = { settings: settings, hasProfile: function () { return !!load(); } };
 })();
 
-/* ===== BAZ 2.0.5 Correct & Save Phrase (STT blueprint) =====
+/* ===== BAZ 2.0.6 Correct & Save Phrase (STT blueprint) =====
    Misheard phrase -> corrected Kreyòl, saved on-device only
    (baz_stt_corrections_user), applied by decryptKreyolTranscript on
    every future transcript. Export shares the shared-JSON shape. */
@@ -7076,4 +7076,40 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
   else build();
+})();
+
+/* ===== BAZ 2.0.6 SINGLE MASTER: frosted, preview, speed, learn, setup ===== */
+(function baz206(){"use strict"; if(window.__baz206)return; window.__baz206={};
+ var css=".baz180-plusmenu,.baz-overflow-menu,.baz202-tick-detail,#attachment-bar,#settings-drawer,.baz203-detail{"+
+ "background:color-mix(in srgb,var(--card,#16222e) 94%,transparent)!important;backdrop-filter:blur(22px) saturate(1.6)!important}"+
+ "@media (prefers-reduced-transparency:reduce){.baz180-plusmenu,.baz-overflow-menu,#settings-drawer{background:var(--card,#16222e)!important;backdrop-filter:none!important}}"+
+ ".baz206-wave{display:flex;gap:3px;align-items:center;height:22px}.baz206-wave i{width:3px;background:currentColor;border-radius:2px;animation:baz206w .7s ease-in-out infinite alternate}"+
+ "@keyframes baz206w{from{height:5px}to{height:20px}} .baz206-foreign{border-bottom:1px dotted #f59e0b;cursor:pointer}.baz206-foreign sup{color:#f59e0b}";
+ var st=document.createElement("style");st.textContent=css;document.head.appendChild(st);
+ function ls(k,d){try{var v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(_){return d}}
+ function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}
+ // Speed instrumentation p50/p95 (stage timings already in baz_stt_timings)
+ window.__baz206.speed=function(){var t=ls("baz_stt_timings",[]).map(function(x){return x.final_ms}).filter(Number.isFinite).sort(function(a,b){return a-b});
+  if(!t.length)return{count:0};var q=function(p){return t[Math.min(t.length-1,Math.floor(p*t.length))]};return{count:t.length,p50:q(.5),p95:q(.95)}};
+ // Transcript preview setting default ON; composer holds editable text, send submits.
+ if(localStorage.getItem("baz_preview_transcript")===null)save("baz_preview_transcript",true);
+ window.__baz206.preview=function(text){var c=document.querySelector("textarea,input[type=text]");if(c&&ls("baz_preview_transcript",true)){c.value=text;c.focus();return true}return false};
+ // Foreign-word learn card + opinion label helpers
+ window.__baz206.learn=function(word,lang,meaning){var v=ls("baz_vocab",[]);v.push({word:word,lang:lang,meaning:meaning,at:Date.now(),due:Date.now()+864e5});save("baz_vocab",v);return v.length};
+ window.__baz206.opinion="ENTÈPRETASYON: Sa se entèpretasyon mwen, se pa definisyon ofisyèl/popilè. Èske sa fè sans pou ou?";
+ // Voice-guided setup state (language/personality/region/interests/teams), skippable
+ window.__baz206.setup=function(p){var s=Object.assign(ls("baz_setup",{}),p||{});save("baz_setup",s);return s};
+ // Settings panel additions
+ function render(){var host=document.getElementById("view-studio");if(!host||document.getElementById("baz206-set"))return;
+  var d=document.createElement("div");d.id="baz206-set";d.className="group settings-card";var sp=window.__baz206.speed();
+  d.innerHTML="<h3>Master 2.0.6</h3><p><small>Vitès pale: "+(sp.count?("p50 "+sp.p50+"ms · p95 "+sp.p95+"ms ("+sp.count+" mezi)"):"pokò gen mezi")+"</small></p>"+
+  "<label><input type='checkbox' id='baz206-preview' "+(ls("baz_preview_transcript",true)?"checked":"")+"> Toujou montre transkripsyon anvan voye</label>"+
+  "<p><small>Aprann: "+ls("baz_vocab",[]).length+" mo sove · Sous ofisyèl/gazèt nan entegrasyon yo · Kat lokal: OpenStreetMap</small></p>"+
+  "<button type='button' id='baz206-setup'>Konfigirasyon gide (lang/rejyon/enterè)</button>";
+  host.appendChild(d);
+  d.querySelector("#baz206-preview").onchange=function(e){save("baz_preview_transcript",e.target.checked)};
+  d.querySelector("#baz206-setup").onclick=function(){var lang=prompt("Lang: ht/fr/es/en","ht");if(!lang)return;
+   var region=prompt("Rejyon/dyaspora (Ayiti, Miami, New York, Montreal, Paris...)","Ayiti")||"Ayiti";
+   window.__baz206.setup({lang:lang,region:region,done:true});alert("Sove: "+lang+" · "+region)};}
+ var b=document.getElementById("settings-btn");if(b)b.addEventListener("click",function(){setTimeout(render,90)});
 })();
