@@ -20,6 +20,7 @@ Base: 624ca98 (Antigravity 2.0.6 app-version bump preserved; worker /app-version
 
 ## Antigravity handoff (only after Muse push)
 1. Pull this head exactly, verify SHA matches Muse report. Do not redesign/retheme/relogo.
+1b. PNG binaries cannot be pushed through Muse's GitHub connector (UTF-8 only, verified rejection). Run `python3 tools/render_brand_pngs.py` (Pillow) from repo root to regenerate all Variant 2 PNGs + launcher, commit them, THEN build. SVG/adaptive-vector assets are already pushed.
 2. Build permanent-signed 2.5.0/250, install in-place over 2.0.6, verify signature continuity + diag app=2.5.0 native loaded=true.
 3. Upload APK, bump Worker /app-version to 2.5.0/250, report version/code, head SHA, size, sha256, download link, ABI/.so count.
 4. Build fails: exact error + log back to Muse, no silent code/branding changes.
