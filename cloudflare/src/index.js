@@ -5,7 +5,7 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.4";
+const CURRENT_APP_VERSION = "2.0.4"; // Antigravity bumps to 2.0.5 after APK upload
 const CURRENT_APP_VERSION_CODE = 204;
 
 const LANG_LABELS = {
@@ -36,6 +36,7 @@ const HT_WHISPER_PROMPT =
   "Konvèsasyon an Kreyòl Ayisyen natirèl ak BAZ. Mo souvan: BAZ, Kreyòl Ayisyen, Fanm, Gason, " +
   "kanpe, ase, mèsi, orevwa, kijan ou ye, bonjou, bonswa, sak pase, m anfòm, tanpri, wi, non, " +
   "de zan, dezan, katran, eka, edmi, kòb, dola, goud, Ayiti, Pòtoprens, Okay, Kap Ayisyen, " +
+  "Sak pase, n ap boule! Mwen pral lakay kounye a, pa gen pwoblèm ditou. Se konsa sa ye, tande? Kòman ou ye jodi a, monchè? m ap, n ap, w ap, y ap, l ap, k ap, kisa, kounya, paske, menm, konsa, wi papa, machè, ayibobo, mèsi anpil, dakò, bagay la, moun yo, timoun yo, De Wa chapit 6 vèsè 16, konpa, Juno7, " +
   "Gonayiv, Jakmèl, Florida, Miami, Port Saint Lucie, konbyen, ki kote, poukisa, kisa, ede m.";
 
 function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "") {
@@ -1058,6 +1059,24 @@ const KREYOL_CORRECTIONS = [
 function correctKreyolTranscript(raw) {
   let out = String(raw || "").trim();
   for (const [re, rep] of KREYOL_CORRECTIONS) out = out.replace(re, rep);
+
+  // 2.0.5 decryptKreyolTranscript twin (shared kreyol_stt_corrections.json,
+  // real \b boundaries; Groq has no hotwords param -> hotwords ride in
+  // initial_prompt above; faster-whisper/Voxtral server may use hotwords).
+  out = out.replace(/’/g, "'");
+  const _verbsW = "vini|ale|pale|fè|di|wè|manje|bwè|travay|dòmi|tande|prale|rete|chita|kanpe|li|ekri|gade|koute|mache|jwe|priye|chante|renmen|vle|konnen|panse|santi|viv|tounen|pase|soti|antre|monte|desann|ouvri|fèmen|pran|bay|mete|kite|sove|ede|aprann|anseye|kwè|espere|sonje|bliye|chèche|jwenn|pèdi|genyen|achte|vann|peye|resevwa|voye|rele|reponn|mande|eksplike|rakonte";
+  out = out
+    .replace(/\b(mwen|ou|li|nou|yo|sa|ki|m|w|l|n|y)\s+c'est\b/gi, "$1 se")
+    .replace(/\bc'est\b(?=\s+(?:mwen|ou|li|nou|yo|sa|ki|bon|vre|konsa|la)\b)/gi, "se")
+    .replace(/\bmais\b/gi, "men").replace(/\boui\b/gi, "wi")
+    .replace(/\bcomment\b(?=\s+(?:ou|w|li|nou|yo)\b)/gi, "kòman")
+    .replace(/\bpourquoi\b/gi, "poukisa").replace(/\bmaintenant\b/gi, "kounye a")
+    .replace(/\bbeaucoup\b/gi, "anpil")
+    .replace(new RegExp("\\b(m|n|w|l|y|k)ap(?=\\s+(?:" + _verbsW + ")\\b)", "gi"),
+      (_, p1) => p1.toLowerCase() + " ap")
+    .replace(/\bsa\s*k\s*pas[eé]\b/gi, "sak pase")
+    .replace(/\bde\s+wa\b(?=\s+chapit\b)/gi, "De Wa")
+    .replace(/\bv[eè]s[eè]\b/gi, "vèsè");
   // 1.8.0 STT reverse (shared lexicon): heard loanword -> original spelling,
   // spoken money -> display $3 000. ventnef stays ventnef (display form).
   out = out.replace(/\byouzd\s+ka\b/gi, "used car").replace(/\byouzd\b/gi, "used")

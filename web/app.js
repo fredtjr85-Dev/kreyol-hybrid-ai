@@ -50,7 +50,7 @@
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "2.0.4";
+  const APP_VERSION = "2.0.5";
   const APP_VERSION_CODE = 204;
 
   /**
@@ -124,7 +124,7 @@
   const voiceController = new VoiceController();
   window.bazVoiceController = voiceController;
 
-  /* ===== 2.0.4 barge-in pause/resume (Fred: mic too sensitive, reading
+  /* ===== 2.0.5 barge-in pause/resume (Fred: mic too sensitive, reading
      must resume at the SAME sentence, never restart) =====
      Playback is sentence-queued: _playback.idx is the sentence being
      spoken. Pause-for-listen stops audio but KEEPS the session+idx;
@@ -870,7 +870,7 @@
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(text)) return;
     const cleaned = String(text || "").trim();
     if (!cleaned) return;
-    // 2.0.4: "kontinye / reprann li" resumes interrupted reading in place.
+    // 2.0.5: "kontinye / reprann li" resumes interrupted reading in place.
     if (_pausedPlayback && /^(kontinye( li)?|reprann( li)?|kontinye kote w te ye|continue( reading)?)[!.?]*$/i.test(cleaned)) {
       voiceController.stopAll(); window.__bazResumePlayback(); return;
     }
@@ -880,7 +880,7 @@
     const expandSearch = Boolean((opts && opts.expandSearch) || researchToggleOn);
     learnFromUserMessage(cleaned);
 
-    // 2.0.4 barge-in: new instruction pauses reading (session kept for
+    // 2.0.5 barge-in: new instruction pauses reading (session kept for
     // Kontinye chip), it does not throw the place away.
     if (!window.__bazPausePlaybackForListen("new-instruction")) voiceController.stopAll();
     if (_pausedPlayback) window.__bazOfferResume();
@@ -1189,6 +1189,35 @@
   // Deterministic Kreyòl correction (lexicon v1.0.0) for native/wake transcripts
   window.__correctKreyolTranscript = function correctKreyolTranscript(raw) {
     let out = String(raw || "").trim();
+    if (window.BazKreyolSTT) out = window.BazKreyolSTT.decryptKreyolTranscript(out);
+
+    // 2.0.5 decryptKreyolTranscript (blueprint merge): shared corrections
+    // (kreyol_stt_corrections.json twin) + user Correct & Save phrases
+    // (localStorage baz_stt_corrections_user, on-device only). Real \b
+    // word boundaries restored (upload had stripped them).
+    out = out.replace(/’/g, "'");
+    try {
+      const _shared = {"sa k pase":"sak pase","sak pasé":"sak pase","n ap boulé":"n ap boule","pa gen problèm":"pa gen pwoblèm","m pa koné":"m pa konnen"};
+      const _user = JSON.parse(localStorage.getItem("baz_stt_corrections_user") || "{}");
+      const _map = Object.assign({}, _shared, _user);
+      for (const [wrong, right] of Object.entries(_map).sort((a,b)=>b[0].length-a[0].length)) {
+        const esc = wrong.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        out = out.replace(new RegExp("\\b" + esc + "\\b", "gi"), right);
+      }
+    } catch (_) {}
+    const _verbs = "vini|ale|pale|fè|di|wè|manje|bwè|travay|dòmi|tande|prale|rete|chita|kanpe|li|ekri|gade|koute|mache|jwe|priye|chante|renmen|vle|konnen|panse|santi|viv|tounen|pase|soti|antre|monte|desann|ouvri|fèmen|pran|bay|mete|kite|sove|ede|aprann|anseye|kwè|espere|sonje|bliye|chèche|jwenn|pèdi|genyen|achte|vann|peye|resevwa|voye|rele|reponn|mande|eksplike|rakonte";
+    out = out
+      .replace(/\b(mwen|ou|li|nou|yo|sa|ki|m|w|l|n|y)\s+c'est\b/gi, "$1 se")
+      .replace(/\bc'est\b(?=\s+(?:mwen|ou|li|nou|yo|sa|ki|bon|vre|konsa|la)\b)/gi, "se")
+      .replace(/\bmais\b/gi, "men").replace(/\boui\b/gi, "wi")
+      .replace(/\bcomment\b(?=\s+(?:ou|w|li|nou|yo)\b)/gi, "kòman")
+      .replace(/\bpourquoi\b/gi, "poukisa")
+      .replace(/\bmaintenant\b/gi, "kounye a")
+      .replace(/\bbeaucoup\b/gi, "anpil")
+      .replace(new RegExp("\\b(m|n|w|l|y|k)ap(?=\\s+(?:" + _verbs + ")\\b)", "gi"),
+        (_, p1) => p1.toLowerCase() + " ap")
+      .replace(/\bde\s+wa\b(?=\s+chapit\b)/gi, "De Wa")
+      .replace(/\bv[eè]s[eè]\b/gi, "vèsè");
     const rules = [[/\bhey\s+(bas|boss)\b/gi,"Hey Baz"],[/\bmwe\b/gi,"mwen"],
       [/\bkombyen\b|\bcombien\b/gi,"konbyen"],[/\bbonjour\b/gi,"bonjou"],
       [/\bbonsoir\b/gi,"bonswa"],[/\bmerci\b/gi,"mèsi"],[/\bcomment\b/gi,"kijan"],
@@ -1205,6 +1234,27 @@
     out = out.replace(/\s+/g, " ").trim();
     if (out !== String(raw || "").trim()) console.log(`BAZ_STT raw->corrected: ${JSON.stringify(raw)} -> ${JSON.stringify(out)}`);
     return out;
+  };
+
+  window.decryptKreyolTranscript = window.__correctKreyolTranscript;
+  // 2.0.5 own lean VAD (Fred: no bundle, own equivalent, not patched):
+  // web/sdk/kreyol-stt.js BazKreyolSTT — adaptive floor + RMS/ZCR/pitch
+  // voicing, 512/32ms @16k mono, min speech 250ms. No external model
+  // bundled. Inline fallback below only if module failed to load.
+  window.__bazVadConfig = { sampleRate: 16000, channels: 1, windowSamples: 512,
+    threshold: 0.5, minSpeechMs: 250, minSilenceMs: 500, maxSpeechS: 15,
+    strideWindowS: 15, strideOverlapS: 2.5, engine: "baz-own-vad" };
+  window.__bazVadTrim = function (pcm, rate) {
+    if (window.BazKreyolSTT) return window.BazKreyolSTT.vadTrim(pcm, rate);
+    const win = 512, thr = 0.012; let first = -1, last = -1;
+    for (let i = 0; i + win <= pcm.length; i += win) {
+      let s = 0; for (let j = i; j < i + win; j++) s += pcm[j] * pcm[j];
+      if (Math.sqrt(s / win) > thr) { if (first < 0) first = i; last = i + win; }
+    }
+    if (first < 0) return { pcm: new Float32Array(0), speechMs: 0 };
+    const pad = Math.round(rate * 0.25);
+    const a = Math.max(0, first - pad), b = Math.min(pcm.length, last + pad);
+    return { pcm: pcm.slice(a, b), speechMs: Math.round((last - first) / rate * 1000) };
   };
   // ===== 1.7.0 STT speed: on-device-first hybrid + streaming partials =====
   // Native draft (partials <500ms target) shown live in composer; final
@@ -1248,7 +1298,7 @@
       // no repeat chime; wake listener rearms silently until called again.
       if (err === -98 || window.__bazWakeSession) {
         window.__bazWakeSession = false; _forceRecordOnce = false;
-        // 2.0.4: slight interruption, no instruction -> resume reading
+        // 2.0.5: slight interruption, no instruction -> resume reading
         // at the same sentence instead of stopping for good.
         if (window.__bazResumePlayback()) return;
         if (window.__setBazState) window.__setBazState("idle", "");
@@ -1267,7 +1317,7 @@
       if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
       setTimeout(() => { if (!state.busy && window.__setBazState) window.__setBazState("idle", ""); }, 2200); return; }
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(cleaned)) return;
-    // 2.0.4 relevance: echo/unrelated background while reading -> ignore
+    // 2.0.5 relevance: echo/unrelated background while reading -> ignore
     // + resume same sentence. Clear instruction/question never blocked.
     if (_pausedPlayback && window.__bazRelevanceGate) {
       const _rel = window.__bazRelevanceGate(cleaned, null);
@@ -1276,7 +1326,7 @@
     // 1.9.0 gibberish gate: reject noise/nonsense, edit-before-send.
     const _gib = window.__bazGibberishScore ? window.__bazGibberishScore(cleaned) : 0;
     if (_gib >= 2 || (typeof conf === "number" && conf >= 0 && conf < 0.6 && cleaned.length >= 3)) {
-      // 2.0.4: noise/gibberish is not an instruction -> resume reading.
+      // 2.0.5: noise/gibberish is not an instruction -> resume reading.
       if (_pausedPlayback && _gib >= 2) { if (window.__bazResumePlayback()) return; }
       if (promptInput) { promptInput.value = cleaned; autoResizeInput(); promptInput.focus(); }
       if (window.__setBazState) window.__setBazState("idle", "M pat byen tande, ou te vle di: " + cleaned + " ? Korije l epi voye, oswa repete.");
@@ -1377,6 +1427,16 @@
         const _ds = (() => { const r = state.sampleRate || 16000; if (r <= 16000) return { d: merged, r };
           const ratio = r / 16000, n = Math.floor(merged.length / ratio), out = new Float32Array(n);
           for (let i = 0; i < n; i++) out[i] = merged[Math.floor(i * ratio)]; return { d: out, r: 16000 }; })();
+        // 2.0.5 VAD trim (16k mono already): strip dead air, reject
+        // <250ms speech as noise -> resume reading / quiet close.
+        const _vad = window.__bazVadTrim(_ds.d, _ds.r);
+        window.__bazMicDiag.vadSpeechMs = _vad.speechMs;
+        window.__bazMicDiag.vadEngine = window.__bazVadConfig.engine;
+        if (_vad.speechMs < 250) { state.pcmChunks = [];
+          if (window.__bazResumePlayback && window.__bazResumePlayback()) return;
+          if (window.__setBazState) window.__setBazState("idle", "M pa tande w, repete sa.");
+          return; }
+        _ds.d = _vad.pcm;
         // 1.9.0 safe gain: peak-normalize quiet/distant speech (cap 8x, soft clip)
         let _pk = 0; for (let i = 0; i < _ds.d.length; i++) _pk = Math.max(_pk, Math.abs(_ds.d[i]));
         let _rms = 0; for (let i = 0; i < _ds.d.length; i++) _rms += _ds.d[i] * _ds.d[i];
@@ -1440,7 +1500,7 @@
         for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
         const rms = Math.sqrt(sum / samples.length);
         if (rms > _peakRms) _peakRms = rms;
-        // 2.0.4 barge-in threshold: was 0.006/noise*2.5 (any noise cut
+        // 2.0.5 barge-in threshold: was 0.006/noise*2.5 (any noise cut
         // reading). Now higher floor + sustained speech (below).
         const thresh = Math.max(0.012, _noiseFloor * 3.5);
         window.__bazMicDiag.threshold = Number(thresh.toFixed(4));
@@ -1718,7 +1778,7 @@
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "2.0.4";
+  const CURRENT_APP_VERSION = "2.0.5";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -1782,7 +1842,7 @@
     window.__bazSpeakBazText = speakBazText;
     const ttsText = window.__bazPronApply ? window.__bazPronApply(window.__bazExpressiveText ? window.__bazExpressiveText(SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText);
     if (!ttsText) return;
-    // 2.0.4 sentence queue: idx = sentence being spoken, so a barge-in
+    // 2.0.5 sentence queue: idx = sentence being spoken, so a barge-in
     // pause resumes at THIS sentence, not the article start.
     let _session = callbacks._session || null;
     if (!_session) {
@@ -1945,7 +2005,7 @@
             fallbackReason = `Fatiman natif erè: ${String(ev.error || "enkoni").slice(0, 120)}`;
             if (voiceStatus && !isStale()) voiceStatus.textContent = fallbackReason;
             const diagEl = $("onnx-diag");
-            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.4`;
+            if (diagEl && nativeBridge.getNativeDiag) diagEl.textContent = `APK=offline-embedded | ${nativeBridge.getNativeDiag()} | app=2.0.5`;
             done(false);
           }
         };
@@ -2351,9 +2411,9 @@
           ? window.NativeBridge
           : (window.AndroidTTS && typeof window.AndroidTTS.getNativeDiag === "function" ? window.AndroidTTS : null);
         if (nb) {
-          // Gate diag: "native loaded=true" (not wasm), app=2.0.4.
+          // Gate diag: "native loaded=true" (not wasm), app=2.0.5.
           const nd = String(nb.getNativeDiag() || "");
-          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.4`;
+          diagEl.textContent = `APK=${isEmb ? "offline-embedded" : "bridge-no-model"} | cached=${st.cachedCount}/${st.totalCore} | ${nd} | app=2.0.5`;
           // Preload is async: keep refreshing until loaded=true (or error)
           // so the gate diag never sticks on a stale loaded=false.
           const polls = Number(diagEl.dataset.nativePolls || 0);
@@ -2362,7 +2422,7 @@
             setTimeout(refreshOnnxStatus, 3000);
           }
         } else {
-          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.4`;
+          diagEl.textContent = `APK=${hasBridge ? (isEmb ? "offline-embedded" : "bridge-no-model") : "thin/web"} | cached=${st.cachedCount}/${st.totalCore} | loaded=${Boolean(st.loaded)} | wasm=${Boolean(st.supported)} | native loaded=false | app=2.0.5`;
         }
       }
       if (!st.supported) {
@@ -2891,7 +2951,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__bazWakeWord = (type, trailing) => {
     if (type === "error") { updateWakeUI(String(trailing || "Wake word natif pa disponib")); return; }
     if (state.recording || state.busy) return;
-    // 2.0.4: wake during reading PAUSES at the same sentence; silence
+    // 2.0.5: wake during reading PAUSES at the same sentence; silence
     // after it resumes, a real instruction offers Kontinye.
     if (!window.__bazPausePlaybackForListen("wake")) voiceController.stopAll();
     window.__bazWakeSession = true; // 2.0.2: one soft chime, wait, quiet close
@@ -4578,7 +4638,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "2.0.4";
+  var VERSION = "2.0.5";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {
@@ -5134,7 +5194,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
     playBtn.addEventListener("click", function () {
       playing = true; playBtn.hidden = true; pauseBtn.hidden = false; stopBtn.hidden = false;
-      // 2.0.4: resume the exact sentence paused, else next chunk.
+      // 2.0.5: resume the exact sentence paused, else next chunk.
       if (!(window.__bazResumePlayback && window.__bazResumePlayback())) speakNext();
     });
     pauseBtn.addEventListener("click", function () {
@@ -6794,7 +6854,7 @@ console.log(data.backend, data.response, data.audio_url);`;
   window.__baz203={carousel:car,carRemove:carRemove,prefsSettings:prefsSettings};
 })();
 
-/* ===== BAZ 2.0.4 speaker profile + context relevance gate =====
+/* ===== BAZ 2.0.5 speaker profile + context relevance gate =====
    On-device ONLY, consent-gated, deletable. No audio/template ever
    leaves the phone (no cloud biometric upload). Honest limits: this is
    a lightweight mel+pitch template, NOT security-grade speaker ID;
@@ -6965,4 +7025,55 @@ console.log(data.backend, data.response, data.audio_url);`;
   if (btn) btn.addEventListener("click", function () { setTimeout(settings, 120); });
   setTimeout(settings, 1500);
   window.__baz204Speaker = { settings: settings, hasProfile: function () { return !!load(); } };
+})();
+
+/* ===== BAZ 2.0.5 Correct & Save Phrase (STT blueprint) =====
+   Misheard phrase -> corrected Kreyòl, saved on-device only
+   (baz_stt_corrections_user), applied by decryptKreyolTranscript on
+   every future transcript. Export shares the shared-JSON shape. */
+(function () {
+  function build() {
+    var host = document.querySelector("#settings-panel, .settings-panel, #paramet-panel") || document.body;
+    if (!host || document.getElementById("baz205-correct-save")) return;
+    var d = document.createElement("div");
+    d.id = "baz205-correct-save"; d.className = "group settings-card";
+    d.innerHTML = "<h3>Korije &amp; Sove Fraz — aprann vwa w</h3>" +
+      "<p>Si BAZ mal tande yon fraz, ekri sa l te tande a ak sa w te vle di a. L ap sonje l sou aparèy la sèlman.</p>" +
+      "<input id='baz205-wrong' placeholder='Sa BAZ te tande (ex: map pale)' style='width:100%;margin:4px 0'>" +
+      "<input id='baz205-right' placeholder='Sa w te vle di (ex: m ap pale)' style='width:100%;margin:4px 0'>" +
+      "<button type='button' id='baz205-save'>Korije &amp; Sove</button> " +
+      "<button type='button' id='baz205-export'>Ekspòte JSON</button>" +
+      "<div id='baz205-list'></div>";
+    host.appendChild(d);
+    function render() {
+      var map = {}; try { map = JSON.parse(localStorage.getItem("baz_stt_corrections_user") || "{}"); } catch (_) {}
+      var el = document.getElementById("baz205-list");
+      el.innerHTML = Object.keys(map).map(function (k) {
+        return "<div>" + k.replace(/</g, "&lt;") + " → " + String(map[k]).replace(/</g, "&lt;") +
+          " <button type='button' data-del='" + k.replace(/'/g, "") + "'>Efase</button></div>";
+      }).join("") || "<p>Pa gen fraz sove ankò.</p>";
+      el.querySelectorAll("[data-del]").forEach(function (b) { b.onclick = function () {
+        var m = {}; try { m = JSON.parse(localStorage.getItem("baz_stt_corrections_user") || "{}"); } catch (_) {}
+        delete m[b.getAttribute("data-del")];
+        localStorage.setItem("baz_stt_corrections_user", JSON.stringify(m)); render(); }; });
+    }
+    document.getElementById("baz205-save").onclick = function () {
+      var w = document.getElementById("baz205-wrong").value.trim().toLowerCase();
+      var r = document.getElementById("baz205-right").value.trim();
+      if (!w || !r) return;
+      var m = {}; try { m = JSON.parse(localStorage.getItem("baz_stt_corrections_user") || "{}"); } catch (_) {}
+      m[w] = r; localStorage.setItem("baz_stt_corrections_user", JSON.stringify(m));
+      document.getElementById("baz205-wrong").value = ""; document.getElementById("baz205-right").value = "";
+      render();
+    };
+    document.getElementById("baz205-export").onclick = function () {
+      var m = {}; try { m = JSON.parse(localStorage.getItem("baz_stt_corrections_user") || "{}"); } catch (_) {}
+      var blob = new Blob([JSON.stringify({ version: "1.0.0", corrections: m }, null, 2)], { type: "application/json" });
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "kreyol_stt_corrections.json"; a.click();
+    };
+    render();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);
+  else build();
 })();

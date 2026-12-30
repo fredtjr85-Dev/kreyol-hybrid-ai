@@ -1,4 +1,5 @@
 # BAZ dev / bug log
+- 2.0.5/205 (2026-12-30): own lean Kreyòl STT engine (web/sdk/kreyol-stt.js) — own VAD/decrypt/gibberish/stride, no bundled whisper-small-ht/Voxtral/Silero; Correct & Save phrases; blueprint prompt/hotwords. Limits: acoustic still Android ht + Groq ht.
 - 2.0.4/204 (2026-12-29): barge-in pause/resume same sentence, sustained wake/VAD thresholds, on-device consent speaker profile + relevance/echo gate, Kontinye chip. Limits: mel+pitch not security ID, native STT no PCM, sentence granularity.
 - 2.0.1/201 (2026-12-29): verified free news/search/social stack; direct Haitian RSS, GDELT domain, UN Americas, Mastodon/HN, Crossref/OpenAlex; Reddit/Bluesky keyless removed (auth/blocked); source_limits registry.
 - 2.0.0/200 (2026-12-29): device assistant bridge + consent, integrations registry, structured STT sense gate, thumbs learning, on-device dev log. Known limits: dial/SMS compose-only (Android), assistant role needs system grant, translate link-only (no paid key).
