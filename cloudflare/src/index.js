@@ -2396,7 +2396,12 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
         + "bay sijesyon rechèch ak SEO si sa aplikab, pa envante lyen; si sous yo fèb di 'm pa jwenn sous serye'):\n"
         + sources.map((s, i) => `[${i + 1}] (${s.type}${s.source ? ", " + s.source : ""}${s.published_at ? ", " + s.published_at : ""}) ${s.title}: ${s.snippet} (${s.url})`).join("\n");
       if (deepMode) searchContext += "\nEKRI yon atik konplè 800+ mo: tit, rezime, seksyon, konklizyon, sitasyon [1][2], plis sijesyon pou rechèch pi lwen.";
-      if (connectedMode === "news") searchContext += "\nBay tit nouvèl lokal/rejyonal ak tandans sosyal yo ak dat/è, sous, rezime kout an Kreyòl natirèl, epi pwopoze swivi.";
+      if (connectedMode === "news") searchContext += "\n2.0.2 LI NOUVÈL LA (pa sèlman lyen): ekri yon bilten BAZ ap li awotvwa an Kreyòl natirèl. "
+        + "Kòmanse: 'Men tit nouvèl yo.' Apre, 4-6 tit nimewote. Pou chak tit: (1) non sous la + dat la anvan tit la, (2) tit la fidèlman jan sous la di l (tradui an Kreyòl si l an franse/angle, san chanje sans), "
+        + "(3) 1-2 fraz kontèks SÈLMAN apati rezime sous la bay la, (4) yon fraz 'Sa sa vle di:' ki separe analiz/kontèks ak fè yo. "
+        + "Si plizyè sous pale menm istwa a, konpare yo: sa yo dakò, sa ki diferan, san w pa chwazi yon vèsyon san prèv. Etikete rimè sosyal kòm rimè. "
+        + "Pa envante okenn fè, chif, non oswa dat ki pa nan sous yo; si rezime a kout, di 'sous la pa bay plis detay'. Pa mete URL nan pati pale a; lyen yo ale nan lis Sous anba a sèlman. "
+        + "Fini ak yon kesyon swivi kout, egzanp ki tit yo vle w fouye pi fon.";
       if (connectedMode === "social") searchContext += "\nEtikete platfòm/dat, distenge pòs/kòmantè/rimè, verifye ak 2 sous anvan w afime.";
     } else {
       searchContext = "REMAK: rechèch konekte pa jwenn sous serye. Di 'm pa jwenn sous serye' an Kreyòl, pa envante nouvèl ni lyen.";
@@ -2458,6 +2463,25 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
         routeReason = `fallback_${res.model}`;
       } catch (duckErr) {
         console.log(JSON.stringify({ event: "all_llm_failed", error: String(duckErr) }));
+        if (sources.length && (connectedMode === "news" || connectedMode === "social")) {
+          // 2.0.2 faithful fallback: read RSS headlines+snippets as-is with
+          // attribution, no invented context, even if every LLM is down.
+          const items = sources.slice(0, 6);
+          const lines = items.map((s, i) =>
+            `${i + 1}. ${s.source || "Sous"}${s.published_at ? " (" + s.published_at + ")" : ""}: ${s.title}.` +
+            (s.snippet ? ` ${String(s.snippet).slice(0, 280)}` : " Sous la pa bay plis detay nan rezime a."));
+          const brief = "Men tit nouvèl yo, jan sous yo pibliye yo:\n\n" + lines.join("\n\n") +
+            "\n\nLyen chak sous anba a. Ki tit ou vle m fouye pi fon?";
+          return {
+            user_text: cleaned, response: brief,
+            tts_text: stripMarkdownForTTS(brief),
+            backend: "cloud", badge: "☁️ Cloud", route_reason: "news_rss_fallback",
+            fallback_triggered: true, is_report: false,
+            sources: sources.map((s) => ({ title:s.title, url:s.url, source:s.source||"", type:s.type||"web", published_at:s.published_at||"", image:s.image||"", snippet:s.snippet||"" })),
+            suggestions: ["Li premye tit la an detay", "Ki nouvèl sou Ayiti jodi a?"],
+            audio_url: null, audio_base64: null, latency_ms: Date.now() - started,
+          };
+        }
         return {
           user_text: cleaned,
           response:
@@ -2504,7 +2528,17 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     ? displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]|\n---\n|\n##\s*(?:Sous|Sources|Referans)/i)[0].slice(0, 500)
     : displayText;
   let ttsClean = stripMarkdownForTTS(ttsCandidate);
-  if ((deepMode || connectedMode === "news") && displayText.length > 600)
+  if (connectedMode === "news") {
+    // 2.0.2: BAZ reads the headline briefing aloud in full: strip URLs,
+    // cap at a sentence boundary ~1800 chars so Fatiman can speak it.
+    ttsClean = stripMarkdownForTTS(displayText.split(/\n##\s*(?:Sous|Sources|Referans)/i)[0])
+      .replace(/https?:\/\/\S+/g, "").replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+    if (ttsClean.length > 1800) {
+      const cut = ttsClean.slice(0, 1800);
+      ttsClean = cut.slice(0, Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? ")) + 1) +
+        " Gen plis tit nan lis la. Ki youn ou vle m fouye pi fon?";
+    }
+  } else if (deepMode && displayText.length > 600)
     ttsClean = ttsClean.slice(0, 420) + " Ou vle m li tout atik la?";
   return {
     user_text: cleaned,

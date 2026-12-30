@@ -8,3 +8,6 @@
 - 1.8.0/180: money numbers, STT generation fix, long article.
 - 1.7.0/170: vent- numbers. 1.6.9: lexicon/timings. 1.6.8: STT speed native-first.
 - Gates permanent: full Java compile, aapt2, vectors (docs/PRE_PUSH_CHECKLIST.md). In-app log: Paramèt > Log devlopman / bug.
+
+## 2.0.2 (2026-12-29)
+- + new chat always visible; Bagay sliding ticker (tap/X/auto-disappear, quiz move-on); Paramèt grouped collapsible + search; wake soft chime + 5.5s quiet no-answer close, no fallback loop; news spoken briefing faithful to RSS + deterministic RSS fallback.
