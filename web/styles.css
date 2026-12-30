@@ -3122,3 +3122,213 @@ body.baz-lowperf .baz253-rail{
   background:var(--m-card-solid)!important;
 }
 
+/* ===== Floating Top-Right Play/Pause (appears ONLY when talking/paused) ===== */
+.baz-float-pp{
+  position:fixed;
+  top:calc(max(10px, env(safe-area-inset-top,0px)) + 58px);
+  right:14px;
+  z-index:85;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:8px 14px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.35);
+  background:rgba(5,28,24,.90);
+  backdrop-filter:blur(20px) saturate(150%);
+  -webkit-backdrop-filter:blur(20px) saturate(150%);
+  color:#f2fffb;
+  font:700 12.5px/1 "Plus Jakarta Sans",system-ui,sans-serif;
+  box-shadow:0 10px 28px rgba(0,0,0,.46), 0 0 0 2px rgba(10,186,122,.16);
+  cursor:pointer;
+  opacity:0;
+  transform:translateY(-8px) scale(.94);
+  pointer-events:none;
+  transition:opacity .22s ease, transform .22s cubic-bezier(.22,1,.36,1), background .2s ease;
+}
+.baz-float-pp.visible{
+  opacity:1;
+  transform:none;
+  pointer-events:auto;
+}
+.baz-float-pp.paused{
+  border-color:rgba(255,194,75,.55);
+  box-shadow:0 10px 28px rgba(0,0,0,.46), 0 0 0 2px rgba(255,194,75,.22);
+}
+.baz-float-pp svg{width:15px;height:15px;fill:currentColor;flex:0 0 auto}
+.baz-float-pp .pp-dot{
+  width:7px;height:7px;border-radius:50%;background:#0ABA7A;
+  box-shadow:0 0 8px #0ABA7A;
+  animation:bazPpPulse 1.1s ease-in-out infinite alternate;
+}
+.baz-float-pp.paused .pp-dot{background:#FFC24B;box-shadow:0 0 8px #FFC24B;animation:none}
+@keyframes bazPpPulse{from{opacity:.45;transform:scale(.85)}to{opacity:1;transform:scale(1.15)}}
+
+/* ===== Dynamic Auto-Flowing Carouseling Cards (Trending / News / Topics) ===== */
+.baz-dyn-wrap{
+  position:relative;
+  overflow:hidden;
+  margin:10px -4px 14px;
+  padding:4px 4px 10px;
+  mask-image:linear-gradient(90deg,transparent 0%,#000 3%,#000 97%,transparent 100%);
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 3%,#000 97%,transparent 100%);
+}
+.baz-dyn-track{
+  display:flex;
+  gap:12px;
+  width:max-content;
+  animation:bazMarquee 42s linear infinite;
+}
+.baz-dyn-wrap:hover .baz-dyn-track,
+.baz-dyn-wrap:focus-within .baz-dyn-track,
+.baz-dyn-wrap.is-paused .baz-dyn-track{
+  animation-play-state:paused;
+}
+@keyframes bazMarquee{
+  from{transform:translateX(0)}
+  to{transform:translateX(-50%)}
+}
+.baz-dyn-card{
+  position:relative;
+  width:248px;
+  flex:0 0 auto;
+  border-radius:20px;
+  overflow:hidden;
+  border:1px solid var(--m-line-strong);
+  background:var(--m-card);
+  color:var(--m-txt);
+  text-align:left;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  box-shadow:0 10px 26px rgba(0,0,0,.32);
+  transition:transform .22s ease,border-color .22s ease;
+  padding:0;
+}
+.baz-dyn-card:hover{transform:translateY(-2px);border-color:rgba(10,186,122,.5)}
+.baz-dyn-media{
+  position:relative;
+  height:112px;
+  background:linear-gradient(135deg,#0ABA7A 0%,#186BFF 58%,#FF5A2A 100%);
+  overflow:hidden;
+}
+.baz-dyn-media img{
+  width:100%;height:100%;object-fit:cover;display:block;
+}
+.baz-dyn-media::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(4,25,21,.08) 0%,rgba(4,25,21,.72) 100%);
+}
+.baz-dyn-badge{
+  position:absolute;left:10px;bottom:8px;z-index:2;
+  padding:3px 9px;border-radius:999px;
+  background:rgba(4,25,21,.72);backdrop-filter:blur(8px);
+  border:1px solid rgba(130,255,222,.28);
+  color:#7ee8c7;font:700 10px/1 "Plus Jakarta Sans",system-ui,sans-serif;
+  letter-spacing:.04em;text-transform:uppercase;
+}
+.baz-dyn-body{padding:10px 12px 12px}
+.baz-dyn-body b{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  font:700 13.5px/1.3 "Plus Jakarta Sans",system-ui,sans-serif;
+  margin-bottom:4px;
+}
+.baz-dyn-body small{color:var(--m-mut);font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ===== Graphical Weather Report Card (Google Weather / Weather Channel style) ===== */
+.baz-wx-card{
+  border-radius:26px;
+  padding:20px;
+  background:
+    radial-gradient(280px 180px at 88% 12%, rgba(255,194,75,.28), transparent 62%),
+    linear-gradient(145deg, rgba(14,72,118,.78), rgba(7,38,52,.88) 58%, rgba(4,25,21,.92));
+  border:1px solid rgba(130,210,255,.26);
+  box-shadow:0 18px 44px rgba(0,0,0,.38);
+  color:#f2fbff;
+  margin:12px 0;
+}
+.baz-wx-top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.baz-wx-place{font:700 13px/1.2 "Plus Jakarta Sans",system-ui,sans-serif;color:#a8dcff;letter-spacing:.02em}
+.baz-wx-temp{font:800 46px/1 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:-.04em;margin:6px 0 4px;display:flex;align-items:flex-start;gap:4px}
+.baz-wx-unit-btn{
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.10);color:#fff;
+  border-radius:999px;padding:4px 9px;font:700 11px system-ui;cursor:pointer;margin-top:6px;
+}
+.baz-wx-cond{font:600 14.5px "Plus Jakarta Sans",system-ui,sans-serif;color:rgba(242,251,255,.92);text-transform:capitalize}
+.baz-wx-hl{font-size:12.5px;color:#b8dcf2;margin-top:3px}
+.baz-wx-icon{width:76px;height:76px;flex:0 0 auto;filter:drop-shadow(0 8px 18px rgba(0,0,0,.32))}
+.baz-wx-stats{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  margin:16px 0 14px;
+}
+.baz-wx-stat{
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);
+  border-radius:14px;padding:9px 10px;text-align:center;
+}
+.baz-wx-stat small{display:block;color:#a8cee6;font-size:10.5px;margin-bottom:2px}
+.baz-wx-stat b{font-size:13.5px;color:#fff}
+.baz-wx-days{display:grid;gap:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:12px}
+.baz-wx-day{
+  display:grid;grid-template-columns:64px 28px 36px 32px 1fr 32px;
+  align-items:center;gap:8px;font-size:12.5px;
+}
+.baz-wx-day svg{width:24px;height:24px}
+.baz-wx-rain{color:#7dd3fc;font-weight:700;font-size:11px;text-align:center}
+.baz-wx-bar{
+  height:6px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden;position:relative;
+}
+.baz-wx-bar i{
+  position:absolute;top:0;bottom:0;border-radius:999px;
+  background:linear-gradient(90deg,#38bdf8,#facc15,#fb923c);
+}
+
+/* ===== Graphical Sports Scoreboard Card (ESPN live) ===== */
+.baz-sp-card{
+  border-radius:20px;
+  padding:12px 14px;
+  background:var(--m-card);
+  border:1px solid var(--m-line-strong);
+  margin:8px 0;
+  box-shadow:0 8px 24px rgba(0,0,0,.24);
+}
+.baz-sp-meta{
+  display:flex;align-items:center;justify-content:space-between;
+  font:700 10.5px "Plus Jakarta Sans",system-ui,sans-serif;
+  text-transform:uppercase;letter-spacing:.06em;color:#7ee8c7;margin-bottom:8px;
+}
+.baz-sp-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;
+}
+.baz-sp-team{display:flex;align-items:center;gap:9px;min-width:0}
+.baz-sp-logo{
+  width:24px;height:24px;border-radius:50%;object-fit:contain;
+  background:rgba(255,255,255,.10);display:grid;place-items:center;
+  font:800 10px system-ui;color:#fff;flex:0 0 auto;
+}
+.baz-sp-team b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.baz-sp-score{font:800 16px "Plus Jakarta Sans",system-ui,sans-serif;color:#fff;min-width:26px;text-align:right}
+
+/* ===== Clean Gemini/ChatGPT Editorial Prose in Main Chat ===== */
+.msg-assistant .msg-bubble,.msg-assistant .message-content{
+  line-height:1.68;
+  font-size:15px;
+  letter-spacing:.005em;
+}
+.msg-assistant p{margin:0 0 10px}
+.msg-assistant p:last-child{margin-bottom:0}
+.msg-assistant h1,.msg-assistant h2,.msg-assistant h3{
+  margin:14px 0 6px;line-height:1.25;letter-spacing:-.01em;
+}
+.msg-assistant ul,.msg-assistant ol{margin:6px 0 12px;padding-left:20px}
+.msg-assistant li{margin:4px 0}
+.msg-assistant blockquote{
+  margin:10px 0;padding:10px 14px;border-left:3px solid #0ABA7A;
+  background:rgba(10,186,122,.08);border-radius:0 12px 12px 0;
+}
+@media(prefers-reduced-motion:reduce){
+  .baz-dyn-track{animation:none!important}
+  .baz-dyn-wrap{overflow-x:auto!important;mask-image:none;-webkit-mask-image:none}
+  .baz-float-pp .pp-dot{animation:none!important}
+}
+
+

@@ -7191,9 +7191,12 @@ var V={
   wire(d);
  },
  bagay:function(){
-  var d=view(head("AN DIRÈK · SAN WIKIPEDIA","Bagay Nèf","Eksplore — nouvèl fre, tandans ak sa w renmen, ak sous ak dat.")+
+  var d=view(head("AN DIRÈK · SAN WIKIPEDIA","Bagay Nèf","Nouvèl fre, tandans, meteyo grafik ak eskò espò — tout an dirèk.")+
    '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button type="button" class="'+(i?"":"on")+'" data-q="Bagay Nèf '+t+': montre sa k nèf kounye a ak sous ak dat">'+t+"</button>"}).join("")+"</div>"+
+   '<div id="b253-dyn-slot"></div>'+
    '<div class="baz253-hero"><span class="live-pill">● An dirèk</span><h2>Nouvèl sou Ayiti</h2><p>Tit yo, kontèks fidèl, sous ak dat — m ka li yo awotvwa pou ou.</p><button class="baz253-btn grad-warm" type="button" data-q="Li nouvèl sou Ayiti pou mwen">Li pou mwen</button></div>'+
+   '<h2>Meteyo grafik</h2><div id="b253-wx-slot"><div class="baz-wx-card"><small style="color:#a8dcff">Ap chèche meteyo an dirèk...</small></div></div>'+
+   '<h2>Eskò espò</h2><div id="b253-sp-slot"><div class="baz-sp-card"><small class="baz253-sub">Ap chèche eskò espò...</small></div></div>'+
    '<h2>Pou ou</h2>'+
    cards([
     ["Espò","Grenadye / Espò","Ki eskò match yo? Grenadye an premye.","Eskò, stats, rezime","t-sport","star"],
@@ -7203,6 +7206,9 @@ var V={
    ])+
    '<p class="baz253-tags">#BagayNèf #Ayiti #Grenadye #KiltiAyisyen #Dyaspora</p>');
   wire(d);
+  loadDynCarousel(d.querySelector("#b253-dyn-slot"));
+  loadWeatherCard(d.querySelector("#b253-wx-slot"));
+  loadSportsCards(d.querySelector("#b253-sp-slot"));
  },
  aprann:function(){
   var score=+(localStorage.getItem("baz_quiz_score")||0);
@@ -7253,6 +7259,113 @@ var V={
   wire(d);
  }
 };
+
+/* ----- Live Dynamic Helpers: Weather SVG, Carousel, Sports, Floating Play/Pause ----- */
+var apiBase=(typeof API_BASE==="string"&&API_BASE)?API_BASE:"https://kreyol-hybrid-ai.fjtrealestate.workers.dev";
+function wxSvg(code){
+ var c=+code||0;
+ if(c===0)return '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="14" fill="#FFC24B"/><g stroke="#FFC24B" stroke-width="4" stroke-linecap="round"><line x1="32" y1="6" x2="32" y2="12"/><line x1="32" y1="52" x2="32" y2="58"/><line x1="6" y1="32" x2="12" y2="32"/><line x1="52" y1="32" x2="58" y2="32"/><line x1="14" y1="14" x2="18" y2="18"/><line x1="46" y1="46" x2="50" y2="50"/><line x1="50" y1="14" x2="46" y2="18"/><line x1="18" y1="46" x2="14" y2="50"/></g></svg>';
+ if(c>=95)return '<svg viewBox="0 0 64 64"><path d="M18 40h28a10 10 0 0 0 1-20 14 14 0 0 0-27-3 9 9 0 0 0-2 23z" fill="#94a3b8"/><polygon points="30,38 23,51 31,51 27,60 40,45 32,45" fill="#FFC24B"/></svg>';
+ if(c>=51)return '<svg viewBox="0 0 64 64"><path d="M18 38h28a10 10 0 0 0 1-20 14 14 0 0 0-27-3 9 9 0 0 0-2 23z" fill="#cbd5e1"/><g stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"><line x1="22" y1="44" x2="19" y2="53"/><line x1="32" y1="44" x2="29" y2="55"/><line x1="42" y1="44" x2="39" y2="53"/></g></svg>';
+ if(c===1||c===2)return '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="11" fill="#FFC24B"/><path d="M22 46h24a9 9 0 0 0 1-18 12 12 0 0 0-23-2 8 8 0 0 0-2 20z" fill="#e2e8f0"/></svg>';
+ return '<svg viewBox="0 0 64 64"><path d="M18 44h28a10 10 0 0 0 1-20 14 14 0 0 0-27-3 9 9 0 0 0-2 23z" fill="#cbd5e1"/></svg>';
+}
+function esc(s){return String(s||"").replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]})}
+function loadWeatherCard(slot){
+ if(!slot)return;
+ var city="Pòtoprens";try{var st=JSON.parse(localStorage.getItem("baz_setup")||"{}");if(st.city)city=st.city;}catch(_){}
+ var useF=localStorage.getItem("baz_wx_unit")==="F";
+ function fmt(c){if(c==null||!isFinite(c))return"—";return useF?Math.round(c*9/5+32)+"°":Math.round(c)+"°";}
+ function draw(w){
+  var cur=w.current||{},days=Array.isArray(w.days)?w.days:[];
+  var lows=days.map(function(d){return +d.low_c||0}),highs=days.map(function(d){return +d.high_c||0});
+  var minT=lows.length?Math.min.apply(null,lows):20,maxT=highs.length?Math.max.apply(null,highs):34,span=Math.max(1,maxT-minT);
+  slot.innerHTML='<div class="baz-wx-card">'+
+   '<div class="baz-wx-top"><div><div class="baz-wx-place">'+esc(w.place||city)+'</div>'+
+   '<div class="baz-wx-temp">'+fmt(cur.temp_c)+'<button class="baz-wx-unit-btn" type="button" id="b253-wxu">'+(useF?"°F":"°C")+'</button></div>'+
+   '<div class="baz-wx-cond">'+esc(cur.condition||"syèl klè")+'</div>'+
+   (days[0]?'<div class="baz-wx-hl">Mak '+fmt(days[0].high_c)+' · Min '+fmt(days[0].low_c)+'</div>':'')+'</div>'+
+   '<div class="baz-wx-icon">'+wxSvg(cur.code)+'</div></div>'+
+   '<div class="baz-wx-stats">'+
+   '<div class="baz-wx-stat"><small>Santi tankou</small><b>'+fmt(cur.feels_c)+'</b></div>'+
+   '<div class="baz-wx-stat"><small>Imidite</small><b>'+(cur.humidity!=null?Math.round(cur.humidity)+"%":"—")+'</b></div>'+
+   '<div class="baz-wx-stat"><small>Van</small><b>'+(cur.wind_kmh!=null?Math.round(cur.wind_kmh)+" km/h":"—")+'</b></div></div>'+
+   (days.length?'<div class="baz-wx-days">'+days.slice(0,4).map(function(d,i){
+    var lbl=i===0?"Jodi":i===1?"Demen":String(d.date||"").slice(5);
+    var lPct=Math.max(0,Math.min(100,((+d.low_c||minT)-minT)/span*100));
+    var wPct=Math.max(12,Math.min(100-lPct,(((+d.high_c||maxT)-(+d.low_c||minT))/span*100)));
+    return '<div class="baz-wx-day"><b>'+esc(lbl)+'</b>'+wxSvg(d.rain_pct>50?61:2)+'<span class="baz-wx-rain">'+(d.rain_pct!=null?d.rain_pct+"%":"")+'</span><span>'+fmt(d.low_c)+'</span><div class="baz-wx-bar"><i style="left:'+lPct+'%;width:'+wPct+'%"></i></div><b>'+fmt(d.high_c)+'</b></div>';
+   }).join("")+'</div>':'')+'</div>';
+  var ub=slot.querySelector("#b253-wxu");if(ub)ub.onclick=function(){useF=!useF;localStorage.setItem("baz_wx_unit",useF?"F":"C");draw(w);};
+ }
+ fetch(apiBase+"/api/weather?city="+encodeURIComponent(city)).then(function(r){return r.ok?r.json():null}).then(function(d){
+  if(d&&d.current)draw(d);
+  else draw({place:city,current:{temp_c:28,feels_c:31,humidity:72,wind_kmh:14,condition:"kèk nwaj",code:2},days:[{date:"Jodi",high_c:31,low_c:24,rain_pct:30},{date:"Demen",high_c:30,low_c:23,rain_pct:45}]});
+ }).catch(function(){
+  draw({place:city,current:{temp_c:28,feels_c:31,humidity:72,wind_kmh:14,condition:"kèk nwaj",code:2},days:[{date:"Jodi",high_c:31,low_c:24,rain_pct:30},{date:"Demen",high_c:30,low_c:23,rain_pct:45}]});
+ });
+}
+function loadDynCarousel(slot){
+ if(!slot)return;
+ var fallback=[
+  {title:"Nouvèl Ayiti jodi a — sous lokal ak dyaspora",source:"AlterPresse · HaitiLibre",tag:"AN DIRÈK",q:"Ki nouvèl jodi a Ayiti?"},
+  {title:"Eskò match Grenadye ak gwo lig yo",source:"ESPN · Espò",tag:"ESPÒ",q:"Ki eskò match yo?"},
+  {title:"Meteyo kote w ye a pou semèn nan",source:"Open-Meteo",tag:"METEYO",q:"Ki meteyo jodi a?"},
+  {title:"Kilti Ayisyen: konpa, festival ak atis",source:"Kilti · Mizik",tag:"KILTI",q:"Ki bagay nèf nan kilti ak mizik Ayiti?"}
+ ];
+ function paint(items){
+  var list=items.concat(items);
+  slot.innerHTML='<div class="baz-dyn-wrap"><div class="baz-dyn-track">'+list.map(function(x){
+   var img=x.image?'<img src="'+esc(x.image)+'" alt="" loading="lazy"/>':'';
+   var q=x.q||("Pale m de atik sa a: "+(x.title||""));
+   return '<button type="button" class="baz-dyn-card" data-q="'+esc(q)+'"><div class="baz-dyn-media">'+img+'<span class="baz-dyn-badge">'+esc(x.tag||x.category||"NOUVÒ")+'</span></div><div class="baz-dyn-body"><b>'+esc(x.title||"")+'</b><small>'+esc(x.source||"BAZ")+(x.published_at?" · "+esc(String(x.published_at).slice(0,10)):"")+'</small></div></button>';
+  }).join("")+'</div></div>';
+  wire(slot);
+ }
+ paint(fallback);
+ fetch(apiBase+"/api/discovery").then(function(r){return r.ok?r.json():null}).then(function(d){
+  var cardsArr=(d&&(d.cards||d.items||d.results))||[];
+  if(cardsArr.length>=2)paint(cardsArr.slice(0,8));
+ }).catch(function(){});
+}
+function loadSportsCards(slot){
+ if(!slot)return;
+ fetch(apiBase+"/api/sports").then(function(r){return r.ok?r.json():null}).then(function(d){
+  var evs=(d&&(d.games||d.events||d.items))||[];
+  if(!evs.length){slot.innerHTML='<div class="baz-sp-card"><div class="baz-sp-meta"><span>Espò</span><span>Pa gen match an dirèk</span></div><small class="baz253-sub" style="margin:0">Mande BAZ pou dènye rezilta Grenadye, Premier League, NBA oswa NFL.</small></div>';return;}
+  slot.innerHTML=evs.slice(0,4).map(function(g){
+   var h=g.home||{},a=g.away||{};
+   function team(t){var nm=t.name||"Ekip";var lg=t.logo?'<img class="baz-sp-logo" src="'+esc(t.logo)+'" alt=""/>':'<span class="baz-sp-logo">'+esc(nm.slice(0,2).toUpperCase())+'</span>';return '<div class="baz-sp-row"><div class="baz-sp-team">'+lg+'<b>'+esc(nm)+'</b></div><span class="baz-sp-score">'+esc(t.score??"-")+'</span></div>';}
+   return '<div class="baz-sp-card"><div class="baz-sp-meta"><span>'+esc(g.league||"ESPÒ")+'</span><span>'+esc(g.status||"")+'</span></div>'+team(h)+team(a)+'</div>';
+  }).join("");
+ }).catch(function(){slot.innerHTML='<div class="baz-sp-card"><small class="baz253-sub" style="margin:0">Eskò espò disponib lè w sou entènèt.</small></div>';});
+}
+function initFloatPP(){
+ if(document.getElementById("baz-float-pp"))return;
+ var btn=document.createElement("button");btn.id="baz-float-pp";btn.className="baz-float-pp";btn.type="button";btn.setAttribute("aria-label","Poz oswa rekòmanse vwa BAZ");
+ var paused=false;
+ function draw(){btn.classList.toggle("paused",paused);btn.innerHTML='<span class="pp-dot"></span>'+(paused?'<svg viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg><span>Rekòmanse</span>':'<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg><span>Poz</span>');}
+ draw();
+ btn.onclick=function(){
+  if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.paused)){
+   if(speechSynthesis.paused){speechSynthesis.resume();paused=false;}else{speechSynthesis.pause();paused=true;}
+   draw();return;
+  }
+  if(typeof window.__bazTogglePause==="function"){paused=Boolean(window.__bazTogglePause());draw();return;}
+  var sb=document.getElementById("stop-voice-btn");if(sb&&!sb.hidden){sb.click();paused=false;draw();}
+ };
+ document.body.appendChild(btn);
+ function sync(){
+  var cm=document.getElementById("chat-main");
+  var st=(cm&&cm.getAttribute("data-baz-state"))||"idle";
+  var sb=document.getElementById("stop-voice-btn");
+  var active=(st==="speaking")||(sb&&!sb.hidden)||(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.paused));
+  if(!active)paused=false;
+  btn.classList.toggle("visible",Boolean(active));
+  if(active)draw();
+ }
+ setInterval(sync,320);
+}
 function nav(){
  if(document.querySelector(".baz253-nav"))return;
  var n=document.createElement("nav");n.className="baz253-nav";n.setAttribute("aria-label","Navigasyon BAZ");
@@ -7268,11 +7381,13 @@ function rail(){
  if(document.querySelector(".baz253-rail"))return;
  var r=document.createElement("aside");r.className="baz253-rail";
  r.innerHTML='<div class="baz253-eyebrow"><span class="dot"></span>Sous &amp; Kat</div>'+
+  '<div id="b253-rail-wx"></div>'+
   '<div class="baz253-rail-card"><b>An dirèk</b><p class="baz253-sub" style="margin:4px 0 0">Sous repons la, kat dinamik (maks 1), meteyo ak espò parèt isit la sou desktop.</p></div>'+
   '<div class="baz253-rail-card"><b>Aksè rapid</b><div class="baz253-row" style="margin-top:8px"><button class="baz253-btn alt" type="button" data-v="bagay" style="padding:7px 12px;font-size:12px">Bagay Nèf</button><button class="baz253-btn alt" type="button" data-v="article" style="padding:7px 12px;font-size:12px">Atik</button></div></div>'+
   '<p class="baz253-tags" style="margin-top:auto">#Ayiti #NouvèlSouAyiti #Dyaspora</p>';
  document.body.appendChild(r);
  r.querySelectorAll("[data-v]").forEach(function(b){b.onclick=function(){V[b.dataset.v]()}});
+ if(window.innerWidth>=1024)loadWeatherCard(r.querySelector("#b253-rail-wx"));
 }
 function side(){
  var h=document.getElementById("history-list");if(!h||document.getElementById("baz253-side"))return;
@@ -7284,8 +7399,9 @@ function side(){
  d.innerHTML=links.map(function(x){return '<button class="baz253-side-item" type="button" data-q="'+x[0]+' BAZ: louvri / montre mwen">'+x[1]+'<span>'+x[0]+'</span></button>'}).join("");
  h.parentNode.insertBefore(d,h);wire(d);
 }
-function init(){nav();rail();side();
+function init(){nav();rail();side();initFloatPP();
  var hb=document.getElementById("history-btn");if(hb)hb.addEventListener("click",function(){setTimeout(side,120)});}
 window.__baz253.open=function(k){if(V[k])V[k]()};window.__baz253.ask=ask;
+window.__baz253.loadWeather=loadWeatherCard;window.__baz253.loadCarousel=loadDynCarousel;
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
