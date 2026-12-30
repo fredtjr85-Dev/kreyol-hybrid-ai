@@ -57,8 +57,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   const autoplayToggle = $("autoplay-toggle");
   const demoFallbackToggle = $("demo-fallback-toggle");
 
-  const APP_VERSION = "2.5.1";
-  const APP_VERSION_CODE = 251;
+  const APP_VERSION = "2.5.2";
+  const APP_VERSION_CODE = 252;
 
   /**
    * Global VoiceController — hard-stops EVERY active audio path simultaneously
@@ -361,6 +361,10 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     if (j) j.textContent = JSON.stringify(result, null, 2);
   }
 
+  let __bazWakeLock=null;
+  async function bazWakeLock(on){try{if(on&&navigator.wakeLock&&!__bazWakeLock){__bazWakeLock=await navigator.wakeLock.request("screen");__bazWakeLock.addEventListener("release",()=>__bazWakeLock=null);}else if(!on&&__bazWakeLock){await __bazWakeLock.release();__bazWakeLock=null;}}catch(e){}}
+  window.__bazWakeLock=bazWakeLock;
+  document.addEventListener("click",e=>{const b=e.target.closest("[data-cap]");if(b&&typeof submitText==="function")submitText(b.dataset.cap);});
   // Render Chat Messages
   function renderChat() {
     if (state.messages.length === 0) {
@@ -374,6 +378,15 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
             <p>Pale, ekri, oswa voye yon foto an Kreyòl Ayisyen.</p>
           </div>
 
+          <div class="baz-cap-carousel" role="region" aria-label="Sa BAZ ka fè" tabindex="0">
+            <button type="button" data-cap="Ki nouvèl sou Ayiti jodi a?">Nouvèl sou Ayiti</button>
+            <button type="button" data-cap="Ki meteyo jodi a?">Meteyo</button>
+            <button type="button" data-cap="Ki eskò espò yo?">Espò</button>
+            <button type="button" data-cap="Fè rechèch pwofon sou istwa Ayiti">Rechèch pwofon</button>
+            <button type="button" data-cap="Ede m ak devwa m etap pa etap">Devwa</button>
+            <button type="button" data-cap="Ban m yon blag an Kreyòl">Blag</button>
+            <button type="button" data-cap="Kòmanse yon quiz sou Ayiti">Quiz</button>
+          </div>
           <div class="baz-bento" role="group" aria-label="Aksyon rapid">
             <button type="button" class="baz-bento-card baz-bento-primary" data-bento="talk">
               <span class="baz-bento-icon" aria-hidden="true">
@@ -382,8 +395,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
                 </svg>
               </span>
               <span>
-                <strong>Pale ak BAZ</strong>
-                <small>Poze kesyon rapid, tradui, oswa fè rechèch an Kreyòl.</small>
+                <strong>Eksplore</strong>
+                <small>Bagay Nèf, nouvèl, espò, meteyo ak rechèch an Kreyòl.</small>
               </span>
               <span class="baz-bento-cta">Kòmanse</span>
             </button>
@@ -1785,7 +1798,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   const SPEECH_PITCH_KEY = "baz_speech_pitch";
   const PERSONALITY_KEY = "baz_personality";
   const FONT_SIZE_KEY = "baz_font_size";
-  const CURRENT_APP_VERSION = "2.5.1";
+  const CURRENT_APP_VERSION = "2.5.2";
 
   const fatimanUrlInput = $("fatiman-url-input");
   const pingFatimanBtn = $("ping-fatiman-btn");
@@ -4645,7 +4658,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     rawSet: function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (_) {} }
   };
-  var VERSION = "2.5.1";
+  var VERSION = "2.5.2";
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function diag() {

@@ -2493,3 +2493,11 @@ body.baz-data-saver img{image-rendering:auto}
 [data-baz-state="listening"] .baz-bar-5,[data-baz-state="thinking"] .baz-bar-5,[data-baz-state="speaking"] .baz-bar-5{animation-delay:.4s}
 @keyframes bazBarPulse{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
 @media (prefers-reduced-motion:reduce){.baz-bar{animation:none!important}}
+
+/* 2.5.2 UI rework */
+.baz-cap-carousel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px;scrollbar-width:none}
+.baz-cap-carousel::-webkit-scrollbar{display:none}
+.baz-cap-carousel button{scroll-snap-align:start;flex:0 0 auto;border:1px solid var(--border,rgba(255,255,255,.18));border-radius:999px;padding:10px 16px;background:linear-gradient(135deg,rgba(10,186,122,.22),rgba(24,107,255,.20),rgba(255,90,42,.20));color:inherit;font:inherit;cursor:pointer;transition:transform .25s ease,background .25s ease}
+.baz-cap-carousel button:active{transform:scale(.97)}
+.baz-bento-card{transition:transform .25s ease,box-shadow .25s ease}
+@media (prefers-reduced-motion:reduce){.baz-cap-carousel{scroll-behavior:auto}.baz-cap-carousel button,.baz-bento-card{transition:none}}

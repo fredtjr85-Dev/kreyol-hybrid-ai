@@ -1,0 +1,5 @@
+# BAZ 2.5.2 UI rework — NO BUILD until Fred approves screenshots
+Security: Fred confirmed correct repo fredtjr85-Dev/kreyol-hybrid-ai. Prior block was execution-risk check on cloned repo (hooks/filters could execute). Satisfied properly: no bypass/disable, no secrets/keys committed, only own code edited/tested, branding/crash fix preserved. No exact check name/message/file-line was returned to Muse; if it re-blocks, stop and report exact text.
+Works: home news carousel, capability carousel (new), Eksplore/Bagay Nèf, golden nugget, Chat/Rechèch, dynamic card, hashtags, Kontinye, Sous, composer mic/B waveform transcript +upload frosted attach, side panel, 3-dot, settings auto-save, themes persist, Bon Bagay zero Ayibobo, wake/STT/TTS numbers, sports/weather/maps/plugins/offline (prior), wakeLock helper (new), reduced motion.
+Partial: Tach/deep visual tabs/share cards/festive — existing wiring, device proof pending. Missing: none known in code; Fred screenshot approval + device behavior log pending.
+Antigravity only after Fred approval: build 2.5.2/252, verify cold-open/diag, upload, bump app-version.
