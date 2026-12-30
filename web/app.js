@@ -7134,81 +7134,157 @@ console.log(data.backend, data.response, data.audio_url);`;
  var b=document.getElementById("settings-btn");if(b)b.addEventListener("click",function(){setTimeout(render,90)});
 })();
 
-/* ===== BAZ 2.5.3 MOCKUPS 01-12: views wired to real chat/search ===== */
+/* ===== BAZ MOCKUPS 01-12: high-fidelity views wired to real chat/search ===== */
 (function baz253(){"use strict";if(window.__baz253)return;window.__baz253={};
+var ICO={
+  home:'<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>',
+  search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  spark:'<svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>',
+  book:'<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5v16"/></svg>',
+  sliders:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
+  news:'<svg viewBox="0 0 24 24"><path d="M4 5h14v14H6a2 2 0 0 1-2-2z"/><path d="M18 8h2v9a2 2 0 0 1-2 2"/><path d="M8 9h6M8 13h6M8 16h4"/></svg>',
+  video:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M17 10l4-2.5v9L17 14z"/></svg>',
+  img:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
+  sound:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>',
+  task:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l2.8 2.8L16 9.5"/></svg>',
+  star:'<svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>',
+  folder:'<svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2.5h7.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>',
+  share:'<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.3 10.7l7.4-4.4M8.3 13.3l7.4 4.4"/></svg>',
+  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 1.8-2.5 2-2.5 3.5"/><circle cx="12" cy="17" r=".6"/></svg>',
+  sun:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  globe:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>'
+};
 function ask(q){close();var i=document.getElementById("prompt-input");if(!i)return;i.value=q;i.dispatchEvent(new Event("input",{bubbles:true}));
  var f=document.getElementById("chat-form");if(f)f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));}
 function close(){var v=document.querySelector(".baz253-view");if(v)v.remove();document.querySelectorAll(".baz253-nav button").forEach(function(b){b.classList.toggle("on",b.dataset.v==="home")});}
-function view(html){close();var d=document.createElement("section");d.className="baz253-view";d.innerHTML=html;document.body.appendChild(d);return d;}
-function cards(items){return '<div class="baz253-grid">'+items.map(function(x){return '<button class="baz253-card" data-q="'+x[2]+'"><div class="baz253-thumb">'+x[0]+'</div><b>'+x[1]+'</b><small>'+x[3]+'</small></button>'}).join("")+"</div>";}
+function view(html){close();var d=document.createElement("section");d.className="baz253-view";d.innerHTML='<div class="baz253-view-inner">'+html+"</div>";document.body.appendChild(d);
+ var cb=d.querySelector(".baz253-close");if(cb)cb.onclick=close;return d;}
+function head(eyebrow,title,sub){return '<div class="baz253-head"><div><div class="baz253-eyebrow"><span class="dot"></span>'+eyebrow+'</div><h1>'+title+'</h1></div><button class="baz253-close" type="button" aria-label="Fèmen">✕</button></div>'+(sub?'<p class="baz253-sub">'+sub+'</p>':'');}
+function cards(items){return '<div class="baz253-grid">'+items.map(function(x){
+ var cls=x[4]||"t-news", ic=ICO[x[5]||"news"]||ICO.news;
+ return '<button class="baz253-card" type="button" data-q="'+x[2]+'"><div class="baz253-thumb '+cls+'"><span>'+x[0]+'</span>'+ic+'</div><b>'+x[1]+'</b><small>'+x[3]+'</small></button>';
+}).join("")+"</div>";}
 function wire(d){d.querySelectorAll("[data-q]").forEach(function(b){b.onclick=function(){ask(b.dataset.q)}});}
 var V={
- recherche:function(){var d=view('<h1>Rechèch</h1><p class="baz253-sub">Chat · Rechèch · Tach — sous Ayiti, dyaspora ak ofisyèl an premye.</p>'+
- '<input class="baz253-input" id="b253q" placeholder="Chèche nouvèl, videyo, imaj, atik...">'+
- '<div class="baz253-chips">'+["Tout","Nouvèl","Videyo","Son","Imaj","Atik"].map(function(t,i){return '<button data-tab="'+t+'" class="'+(i?"":"on")+'">'+t+"</button>"}).join("")+"</div>"+
- cards([["Nouvèl","Nouvèl sou Ayiti","Ki nouvèl jodi a Ayiti? Bay tit, sous, dat ak kontèks.","Faces of Haiti · AlterPresse · HaitiLibre"],
- ["Videyo","Videyo Ayiti","Chèche videyo resan sou Ayiti, montre apèsi anndan aplikasyon an.","Apèsi / jwe anndan"],
- ["Imaj","Imaj Pòtoprens","Chèche imaj Pòtoprens ak sous yo.","Foto ak kredi sous"],
- ["Atik","Rechèch pwofon","Fè rechèch pwofon site sou Ayiti jodi a: tit, rezime, lyen, ofisyèl/popilè/opinyon.","Long, site, Sous anba"],
- ["Son","Son / Radyo","Chèche son ak radyo Kreyòl resan.","Koute anndan"],
- ["Tach","Tach mwen","Montre tach mwen yo epi ede m òganize jounen an.","Lis + rapèl"]])+
- '<p class="baz253-tags">#Ayiti #Dyaspora #NouvèlSouAyiti #Kilti</p>');
-  var tab="Tout";d.querySelectorAll("[data-tab]").forEach(function(b){b.onclick=function(){tab=b.dataset.tab;d.querySelectorAll("[data-tab]").forEach(function(x){x.classList.toggle("on",x===b)})}});
-  d.querySelector("#b253q").onkeydown=function(e){if(e.key==="Enter")ask("Rechèch "+tab+": "+e.target.value+" — rezilta vizyèl, sous, dat, apèsi anndan")};wire(d);},
- bagay:function(){var d=view('<h1>Bagay Nèf</h1><p class="baz253-sub">Eksplore — an dirèk, tandans, sa w renmen. San Wikipedia nan fil la.</p>'+
- '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button class="'+(i?"":"on")+'" data-q="Bagay Nèf '+t+': montre sa k nèf kounye a ak sous ak dat">'+t+"</button>"}).join("")+"</div>"+
- '<div class="baz253-hero"><b>An dirèk</b><h2>Nouvèl sou Ayiti</h2><p>Tit yo, kontèks fidèl, sous ak dat — m ka li yo awotvwa pou ou.</p><button class="baz253-btn" data-q="Li nouvèl sou Ayiti pou mwen">Li pou mwen</button></div><h2>Pou ou</h2>'+
- cards([["Espò","Grenadye / Espò","Ki eskò match yo? Grenadye an premye.","Eskò, stats, rezime"],
- ["Meteyo","Meteyo","Ki meteyo jodi a kote m ye a?","Tanperati, lapli, semèn"],
- ["Kilti","Kilti / Mizik","Ki bagay nèf nan kilti ak mizik Ayiti?","Konpa, festival, atis"],
- ["Dyaspora","Dyaspora","Ki nouvèl dyaspora Ayisyen jodi a?","Miami · New York · Monreyal · Pari"]])+
- '<p class="baz253-tags">#BagayNèf #Ayiti #Grenadye #KiltiAyisyen</p>');wire(d);},
- aprann:function(){var score=+(localStorage.getItem("baz_quiz_score")||0);
-  var d=view('<h1>Aprann jodi a</h1><p class="baz253-sub">Quiz pale, devwa etap pa etap, mo etranje, blag. Eskò: <b id="b253score">'+score+'</b></p>'+
-  '<div class="baz253-card baz253-quiz"><b>Kijan ou di “thank you” an Kreyòl?</b>'+
-  ["A. Mèsi","B. Bonjou","C. Orevwa","D. Padon"].map(function(x,i){return '<button data-a="'+i+'">'+x+"</button>"}).join("")+
-  '<p id="b253fb"></p></div><h2>Kontinye aprann</h2>'+
-  cards([["Devwa","Devwa etap pa etap","Ede m ak devwa m etap pa etap, pa ban m repons la touswit.","Matematik · syans · lang"],
-  ["Mo","Mo etranje ★","Aprann mwen yon mo etranje: pwononsyasyon, sans, egzanp, quiz.","Sove nan vokabilè"],
-  ["Blag","Blag Kreyòl","Di m yon blag Kreyòl pwòp.","Fanmi an sekirite"],
-  ["Quiz","Quiz Ayiti","Kòmanse yon quiz sou istwa Ayiti, yon kesyon alafwa, eskò, avanse otomatik.","Istwa · jeyografi"]]));
-  d.querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){var ok=b.dataset.a==="0";b.classList.add(ok?"good":"bad");
+ recherche:function(){
+  var d=view(head("BAZ · EKSPLORE","Rechèch","Chat · Rechèch · Tach — sous Ayiti, dyaspora ak ofisyèl an premye.")+
+   '<div class="baz253-seg"><button type="button" data-mode="Chat">Chat</button><button type="button" data-mode="Rechèch" class="on">Rechèch</button><button type="button" data-mode="Tach">Tach</button></div>'+
+   '<div class="baz253-search-wrap">'+ICO.search+'<input class="baz253-input" id="b253q" placeholder="Chèche nouvèl, videyo, imaj, atik..."></div>'+
+   '<div class="baz253-chips">'+["Tout","Nouvèl","Videyo","Son","Imaj","Atik"].map(function(t,i){return '<button type="button" data-tab="'+t+'" class="'+(i?"":"on")+'">'+t+"</button>"}).join("")+"</div>"+
+   cards([
+    ["Nouvèl","Nouvèl sou Ayiti","Ki nouvèl jodi a Ayiti? Bay tit, sous, dat ak kontèks.","Faces of Haiti · AlterPresse · HaitiLibre","t-news","news"],
+    ["Videyo","Videyo Ayiti","Chèche videyo resan sou Ayiti, montre apèsi anndan aplikasyon an.","Apèsi / jwe anndan","t-video","video"],
+    ["Imaj","Imaj Pòtoprens","Chèche imaj Pòtoprens ak sous yo.","Foto ak kredi sous","t-img","img"],
+    ["Atik","Rechèch pwofon","Fè rechèch pwofon site sou Ayiti jodi a: tit, rezime, lyen, ofisyèl/popilè/opinyon.","Long, site, Sous anba","t-art","book"],
+    ["Son","Son / Radyo","Chèche son ak radyo Kreyòl resan.","Koute anndan","t-sound","sound"],
+    ["Tach","Tach mwen","Montre tach mwen yo epi ede m òganize jounen an.","Lis + rapèl","t-task","task"]
+   ])+
+   '<p class="baz253-tags">#Ayiti #Dyaspora #NouvèlSouAyiti #Kilti #Grenadye</p>');
+  var tab="Tout";
+  d.querySelectorAll("[data-tab]").forEach(function(b){b.onclick=function(){tab=b.dataset.tab;d.querySelectorAll("[data-tab]").forEach(function(x){x.classList.toggle("on",x===b)})}});
+  d.querySelectorAll("[data-mode]").forEach(function(b){b.onclick=function(){
+   d.querySelectorAll("[data-mode]").forEach(function(x){x.classList.toggle("on",x===b)});
+   if(b.dataset.mode==="Chat"){close();var pi=document.getElementById("prompt-input");if(pi)pi.focus();}
+   else if(b.dataset.mode==="Tach"){ask("Montre tach mwen yo epi ede m òganize jounen an.");}
+  }});
+  d.querySelector("#b253q").onkeydown=function(e){if(e.key==="Enter"&&e.target.value.trim())ask("Rechèch "+tab+": "+e.target.value+" — rezilta vizyèl, sous, dat, apèsi anndan")};
+  wire(d);
+ },
+ bagay:function(){
+  var d=view(head("AN DIRÈK · SAN WIKIPEDIA","Bagay Nèf","Eksplore — nouvèl fre, tandans ak sa w renmen, ak sous ak dat.")+
+   '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button type="button" class="'+(i?"":"on")+'" data-q="Bagay Nèf '+t+': montre sa k nèf kounye a ak sous ak dat">'+t+"</button>"}).join("")+"</div>"+
+   '<div class="baz253-hero"><span class="live-pill">● An dirèk</span><h2>Nouvèl sou Ayiti</h2><p>Tit yo, kontèks fidèl, sous ak dat — m ka li yo awotvwa pou ou.</p><button class="baz253-btn grad-warm" type="button" data-q="Li nouvèl sou Ayiti pou mwen">Li pou mwen</button></div>'+
+   '<h2>Pou ou</h2>'+
+   cards([
+    ["Espò","Grenadye / Espò","Ki eskò match yo? Grenadye an premye.","Eskò, stats, rezime","t-sport","star"],
+    ["Meteyo","Meteyo","Ki meteyo jodi a kote m ye a?","Tanperati, lapli, semèn","t-weather","sun"],
+    ["Kilti","Kilti / Mizik","Ki bagay nèf nan kilti ak mizik Ayiti?","Konpa, festival, atis","t-culture","sound"],
+    ["Dyaspora","Dyaspora","Ki nouvèl dyaspora Ayisyen jodi a?","Miami · New York · Monreyal · Pari","t-diaspora","globe"]
+   ])+
+   '<p class="baz253-tags">#BagayNèf #Ayiti #Grenadye #KiltiAyisyen #Dyaspora</p>');
+  wire(d);
+ },
+ aprann:function(){
+  var score=+(localStorage.getItem("baz_quiz_score")||0);
+  var d=view(head("APRANN & DEVWA","Aprann jodi a","Quiz pale, devwa etap pa etap, mo etranje ak blag Kreyòl.")+
+   '<div class="baz253-row" style="margin-bottom:14px"><span class="baz253-score-pill">★ Eskò: <b id="b253score">'+score+'</b></span></div>'+
+   '<div class="baz253-card baz253-quiz"><b>Kijan ou di “thank you” an Kreyòl?</b>'+
+   ["A. Mèsi","B. Bonjou","C. Orevwa","D. Padon"].map(function(x,i){return '<button type="button" data-a="'+i+'"><span>'+x+'</span></button>'}).join("")+
+   '<p class="baz253-sub" id="b253fb" style="margin:8px 0 0"></p></div>'+
+   '<h2>Kontinye aprann</h2>'+
+   cards([
+    ["Devwa","Devwa etap pa etap","Ede m ak devwa m etap pa etap, pa ban m repons la touswit.","Matematik · syans · lang","t-task","book"],
+    ["Mo","Mo etranje ★","Aprann mwen yon mo etranje: pwononsyasyon, sans, egzanp, quiz.","Sove nan vokabilè","t-img","star"],
+    ["Blag","Blag Kreyòl","Di m yon blag Kreyòl pwòp.","Fanmi an sekirite","t-culture","spark"],
+    ["Quiz","Quiz Ayiti","Kòmanse yon quiz sou istwa Ayiti, yon kesyon alafwa, eskò, avanse otomatik.","Istwa · jeyografi","t-art","globe"]
+   ]));
+  d.querySelectorAll("[data-a]").forEach(function(b){b.onclick=function(){
+   var ok=b.dataset.a==="0";b.classList.add(ok?"good":"bad");
    if(ok){score+=10;localStorage.setItem("baz_quiz_score",score);d.querySelector("#b253score").textContent=score;}
    d.querySelector("#b253fb").textContent=ok?"Bon Bagay! Se sa. N ap avanse...":"Se pa sa — repons la se Mèsi. N ap avanse...";
-   setTimeout(function(){ask("Kesyon quiz Aprann kap vini an, yon sèl, ak eskò mwen "+score)},1600);}});wire(d);},
- setup:function(){var s={};try{s=JSON.parse(localStorage.getItem("baz_setup")||"{}")}catch(_){}
-  var d=view('<h1>Bon Bagay!</h1><p class="baz253-sub">Byenveni nan BAZ — Baz ou, toujou la. Konfigirasyon gide, ou ka sote.</p><h2>Chwazi lang ou</h2>'+
-  '<div class="baz253-chips">'+["Kreyòl","Français","English","Español","Português"].map(function(x){return '<button data-lang="'+x+'">'+x+"</button>"}).join("")+"</div>"+
-  '<h2>Pèsonalite / vil</h2><div class="baz253-chips">'+["Ayiti","Miami","New York","Monreyal","Pari"].map(function(x){return '<button data-city="'+x+'">'+x+"</button>"}).join("")+"</div>"+
-  '<h2>Ki sa ki enterese w?</h2><div class="baz253-chips">'+["Nouvèl","Espò","Mizik","Kilti","Biznis","Fanmi"].map(function(x){return '<button data-int="'+x+'">'+x+"</button>"}).join("")+"</div>"+
-  '<div class="baz253-row"><button class="baz253-btn" id="b253voice">Teste vwa BAZ</button><button class="baz253-btn alt" id="b253done">Kontinye</button></div><p class="baz253-sub" id="b253st"></p>');
-  function save(k,v){s[k]=v;localStorage.setItem("baz_setup",JSON.stringify(s));d.querySelector("#b253st").textContent="Sove: "+JSON.stringify(s);}
-  d.querySelectorAll("[data-lang]").forEach(function(b){b.onclick=function(){save("lang",b.dataset.lang)}});
-  d.querySelectorAll("[data-city]").forEach(function(b){b.onclick=function(){save("city",b.dataset.city)}});
-  d.querySelectorAll("[data-int]").forEach(function(b){b.onclick=function(){save("interest",b.dataset.int)}});
+   setTimeout(function(){ask("Kesyon quiz Aprann kap vini an, yon sèl, ak eskò mwen "+score)},1500);
+  }});
+  wire(d);
+ },
+ setup:function(){
+  var s={};try{s=JSON.parse(localStorage.getItem("baz_setup")||"{}")}catch(_){}
+  var d=view(head("KONFIGIRASYON","Bon Bagay!","Byenveni nan BAZ — Baz ou, toujou la. Chwazi preferans ou yo.")+
+   '<div class="baz253-setup-brand"><img src="/brand/logo/baz_variant2.svg" alt="BAZ"/><div><b style="font-size:17px">BAZ · Asistan Kreyòl</b><div class="baz253-sub" style="margin:2px 0 0">Tout paramèt sove lokalman sou aparèy la.</div></div></div>'+
+   '<div class="baz253-setup-card"><h2>Chwazi lang ou</h2><div class="baz253-chips">'+["Kreyòl","Français","English","Español","Português"].map(function(x){return '<button type="button" data-lang="'+x+'" class="'+(s.lang===x?"on":"")+'">'+x+"</button>"}).join("")+"</div></div>"+
+   '<div class="baz253-setup-card"><h2>Pèsonalite / vil</h2><div class="baz253-chips">'+["Ayiti","Miami","New York","Monreyal","Pari"].map(function(x){return '<button type="button" data-city="'+x+'" class="'+(s.city===x?"on":"")+'">'+x+"</button>"}).join("")+"</div></div>"+
+   '<div class="baz253-setup-card"><h2>Ki sa ki enterese w?</h2><div class="baz253-chips">'+["Nouvèl","Espò","Mizik","Kilti","Biznis","Fanmi"].map(function(x){return '<button type="button" data-int="'+x+'" class="'+(s.interest===x?"on":"")+'">'+x+"</button>"}).join("")+"</div></div>"+
+   '<div class="baz253-row"><button class="baz253-btn alt" type="button" id="b253voice">Teste vwa BAZ</button><button class="baz253-btn grad-warm" type="button" id="b253done">Kontinye →</button></div><p class="baz253-sub" id="b253st"></p>');
+  function save(k,v,btn,sel){s[k]=v;localStorage.setItem("baz_setup",JSON.stringify(s));d.querySelectorAll(sel).forEach(function(x){x.classList.toggle("on",x===btn)});d.querySelector("#b253st").textContent="Sove: "+(s.lang||"Kreyòl")+" · "+(s.city||"Ayiti")+(s.interest?" · "+s.interest:"");}
+  d.querySelectorAll("[data-lang]").forEach(function(b){b.onclick=function(){save("lang",b.dataset.lang,b,"[data-lang]")}});
+  d.querySelectorAll("[data-city]").forEach(function(b){b.onclick=function(){save("city",b.dataset.city,b,"[data-city]")}});
+  d.querySelectorAll("[data-int]").forEach(function(b){b.onclick=function(){save("interest",b.dataset.int,b,"[data-int]")}});
   d.querySelector("#b253voice").onclick=function(){ask("Bon Bagay! Teste vwa w epi di m yon ti blag")};
-  d.querySelector("#b253done").onclick=close;},
- article:function(){var last=document.querySelector("#chat-stream .msg-assistant:last-of-type, #chat-stream .message:last-of-type");
+  d.querySelector("#b253done").onclick=function(){localStorage.setItem("baz_setup_done","1");close();};
+ },
+ article:function(){
+  var last=document.querySelector("#chat-stream .msg-assistant:last-of-type, #chat-stream .message:last-of-type");
   var txt=last?last.innerText:"Pòtoprens: istwa yon vil ki pa janm sispann bat. Mande BAZ yon atik, apre louvri Atik pou li l an antye isit la.";
-  var d=view('<article class="baz253-article"><p class="baz253-sub">ISTWA &amp; KILTI · PÒTOPRENS</p><h1>Atik BAZ</h1><div class="baz253-thumb" style="height:180px">Baz ou, toujou la.</div><p>'+txt.replace(/</g,"&lt;").slice(0,6000)+'</p>'+
-  '<div class="baz253-row"><button class="baz253-btn" data-q="Li atik sa a awotvwa an antye, san koupe, jiskaske m di kanpe">Li awotvwa</button>'+
-  '<button class="baz253-btn alt" data-q="Pataje kat atik sa a: Baz ou, toujou la.">Pataje</button></div>'+
-  '<h2>Sous</h2><p class="baz253-sub">Sous yo parèt anba repons la ak nimewo anndan tèks la. BAZ pa li URL ni nimewo sous awotvwa.</p></article>');wire(d);}
+  var d=view('<article class="baz253-article">'+head("ISTWA & KILTI · PÒTOPRENS","Atik BAZ","Lektè atik ak lekti kontinyèl ak sous anba.")+
+   '<div class="baz253-thumb t-art" style="height:190px;border-radius:24px"><span>Baz ou, toujou la.</span>'+ICO.book+'</div>'+
+   '<div class="baz253-article-body">'+txt.replace(/</g,"&lt;").slice(0,6000)+'</div>'+
+   '<div class="baz253-row"><button class="baz253-btn grad-warm" type="button" data-q="Li atik sa a awotvwa an antye, san koupe, jiskaske m di kanpe">Li awotvwa</button>'+
+   '<button class="baz253-btn alt" type="button" data-q="Pataje kat atik sa a: Baz ou, toujou la.">Pataje</button></div>'+
+   '<h2>Sous</h2><div class="baz253-rail-card"><p class="baz253-sub" style="margin:0">Sous yo parèt anba repons la ak nimewo anndan tèks la. BAZ pa li URL ni nimewo sous awotvwa.</p></div></article>');
+  wire(d);
+ }
 };
-function nav(){if(document.querySelector(".baz253-nav"))return;var n=document.createElement("nav");n.className="baz253-nav";n.setAttribute("aria-label","Navigasyon BAZ");
- n.innerHTML=[["home","Akèy"],["recherche","Rechèch"],["bagay","Bagay Nèf"],["aprann","Aprann"],["setup","Konfigire"]].map(function(x,i){return '<button data-v="'+x[0]+'" class="'+(i?"":"on")+'">'+x[1]+"</button>"}).join("");
+function nav(){
+ if(document.querySelector(".baz253-nav"))return;
+ var n=document.createElement("nav");n.className="baz253-nav";n.setAttribute("aria-label","Navigasyon BAZ");
+ var items=[["home","Akèy",ICO.home],["recherche","Rechèch",ICO.search],["bagay","Bagay Nèf",ICO.spark],["aprann","Aprann",ICO.book],["setup","Konfigire",ICO.sliders]];
+ n.innerHTML=items.map(function(x,i){return '<button type="button" data-v="'+x[0]+'" class="'+(i?"":"on")+'">'+x[2]+'<span>'+x[1]+'</span></button>'}).join("");
  document.body.appendChild(n);
- n.querySelectorAll("button").forEach(function(b){b.onclick=function(){n.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)});
-  if(b.dataset.v==="home"){close();window.scrollTo({top:0,behavior:"smooth"})}else V[b.dataset.v]();}});}
-function rail(){if(document.querySelector(".baz253-rail"))return;var r=document.createElement("aside");r.className="baz253-rail";
- r.innerHTML="<b>Sous &amp; Kat</b><p><small>Sous repons la, kat dinamik (maks 1), meteyo ak espò parèt isit la sou desktop.</small></p><p class='baz253-tags'>#Ayiti #NouvèlSouAyiti</p>";
- document.body.appendChild(r);}
-function side(){var h=document.getElementById("history-list");if(!h||document.getElementById("baz253-side"))return;
- var d=document.createElement("div");d.id="baz253-side";
- d.innerHTML=["Pi Renmen","Koleksyon","Dosye","Kane rechèch","Eksplore Bagay Nèf","Èd","Pataje BAZ"].map(function(x){return '<button class="baz253-card" style="margin:6px 0" data-q="'+x+' BAZ: louvri / montre mwen">'+x+"</button>"}).join("");
- h.parentNode.insertBefore(d,h);wire(d);}
+ n.querySelectorAll("button").forEach(function(b){b.onclick=function(){
+  n.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)});
+  if(b.dataset.v==="home"){close();window.scrollTo({top:0,behavior:"smooth"})}else V[b.dataset.v]();
+ }});
+}
+function rail(){
+ if(document.querySelector(".baz253-rail"))return;
+ var r=document.createElement("aside");r.className="baz253-rail";
+ r.innerHTML='<div class="baz253-eyebrow"><span class="dot"></span>Sous &amp; Kat</div>'+
+  '<div class="baz253-rail-card"><b>An dirèk</b><p class="baz253-sub" style="margin:4px 0 0">Sous repons la, kat dinamik (maks 1), meteyo ak espò parèt isit la sou desktop.</p></div>'+
+  '<div class="baz253-rail-card"><b>Aksè rapid</b><div class="baz253-row" style="margin-top:8px"><button class="baz253-btn alt" type="button" data-v="bagay" style="padding:7px 12px;font-size:12px">Bagay Nèf</button><button class="baz253-btn alt" type="button" data-v="article" style="padding:7px 12px;font-size:12px">Atik</button></div></div>'+
+  '<p class="baz253-tags" style="margin-top:auto">#Ayiti #NouvèlSouAyiti #Dyaspora</p>';
+ document.body.appendChild(r);
+ r.querySelectorAll("[data-v]").forEach(function(b){b.onclick=function(){V[b.dataset.v]()}});
+}
+function side(){
+ var h=document.getElementById("history-list");if(!h||document.getElementById("baz253-side"))return;
+ var d=document.createElement("div");d.id="baz253-side";d.className="baz253-side-group";
+ var links=[
+  ["Pi Renmen",ICO.star],["Koleksyon",ICO.folder],["Dosye",ICO.folder],
+  ["Kane rechèch",ICO.book],["Eksplore Bagay Nèf",ICO.spark],["Èd",ICO.help],["Pataje BAZ",ICO.share]
+ ];
+ d.innerHTML=links.map(function(x){return '<button class="baz253-side-item" type="button" data-q="'+x[0]+' BAZ: louvri / montre mwen">'+x[1]+'<span>'+x[0]+'</span></button>'}).join("");
+ h.parentNode.insertBefore(d,h);wire(d);
+}
 function init(){nav();rail();side();
- if(!localStorage.getItem("baz_setup_done")){/* setup available via nav, never blocks home */}
  var hb=document.getElementById("history-btn");if(hb)hb.addEventListener("click",function(){setTimeout(side,120)});}
 window.__baz253.open=function(k){if(V[k])V[k]()};window.__baz253.ask=ask;
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
