@@ -1096,8 +1096,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
                 : SpeechRecognizer.createSpeechRecognizer(this);
             wakeRecognizer.setRecognitionListener(new RecognitionListener() {
-                public void onResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b); if (wakeEnabled && !wakeListening) restartWakeSoon(0); }
-                public void onPartialResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b); }
+                public void onResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b, true); if (wakeEnabled && !wakeListening) restartWakeSoon(0); }
+                public void onPartialResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b, false); }
                 public void onError(int error) {
                     if (wakeGen != micGeneration) return;
                     wakeListening = false;
@@ -1110,7 +1110,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 }
                 public void onReadyForSpeech(Bundle b) { Log.i("BAZ_WAKE", "silent WAKE_ARMED (no chime)"); }
                 public void onBeginningOfSpeech() {}
-                public void onRmsChanged(float rms) {}
+                public void onRmsChanged(float rms) { if (rms > wakeRmsPeak) wakeRmsPeak = rms; }
                 public void onBufferReceived(byte[] buf) {}
                 public void onEndOfSpeech() {}
                 public void onEvent(int t, Bundle b) {}
@@ -1190,7 +1190,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         return super.onKeyDown(keyCode, event);
     }
     private long lastWakeAt = 0;
-    private void handleWakeResults(Bundle b) {
+    // 2.0.4 sustained wake: partial "hey baz" alone (own TTS echo / TV /
+    // ambient) must NOT cut reading. Require the phrase in 2 partials
+    // spanning >=600ms, or a final result, before dispatching wake.
+    private long wakePhraseFirstSeenAt = 0; private int wakePhraseHits = 0;
+    private float wakeRmsPeak = -99f;
+    private void handleWakeResults(Bundle b, boolean isFinal) {
         if (b == null) return;
         ArrayList<String> texts = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (texts == null) return;
@@ -1202,6 +1207,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             long now = System.currentTimeMillis();
             if (now < wakeCooldownUntil) { Log.i("BAZ_WAKE", "ignored during TTS echo cooldown"); return; }
             if (now - lastWakeAt < 2200) return;
+            if (!isFinal) { // sustained-speech gate for partials
+                if (wakePhraseFirstSeenAt == 0 || now - wakePhraseFirstSeenAt > 2500) {
+                    wakePhraseFirstSeenAt = now; wakePhraseHits = 1;
+                    Log.i("BAZ_WAKE", "partial wake held for sustain confirm rmsPeak=" + wakeRmsPeak);
+                    return;
+                }
+                wakePhraseHits++;
+                if (wakePhraseHits < 2 || now - wakePhraseFirstSeenAt < 600) return;
+            }
+            wakePhraseFirstSeenAt = 0; wakePhraseHits = 0; wakeRmsPeak = -99f;
             micRetries = 0;
             lastWakeAt = now;
             String trailing = m.group(2) != null ? m.group(2).trim() : "";
