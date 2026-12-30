@@ -18,8 +18,8 @@ ORT_VERSION="1.20.0"
 ORT_CACHE="$DIR/.ort-cache"
 ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
 ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
-VERSION_CODE=206
-VERSION_NAME="2.0.6-offline"
+VERSION_CODE=250
+VERSION_NAME="2.5.0-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
@@ -37,7 +37,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v2.0.6-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v2.5.0-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -61,7 +61,9 @@ echo "==> 1b/8 Staging bundled offline web UI into assets/web (Phase 2.1 D)..."
 WEB_ASSETS=(
   "index.html" "embed.html" "app.js" "styles.css" "kreyol_calendar.json"
   "sdk/kreyol-stt.js" "sdk/fatiman-onnx.js" "sdk/kreyol-widget.js" "sdk/export-connectors.js"
-  "brand/brand-tokens.json"
+  "brand/brand-tokens.json" "brand/favicon.svg" "brand/splash.svg"
+  "brand/logo/baz_variant2.svg" "brand/logo/baz_mono_blan.svg" "brand/logo/baz_mono_nwa.svg" "brand/logo/baz_lockup.svg"
+  "brand/app-icon/baz_icon_48.png" "brand/app-icon/baz_icon_32.png"
   "brand/app-icon/baz_app_icon_navy.png" "brand/app-icon/baz_app_icon_light.png"
   "brand/logo/baz_black.png" "brand/logo/baz_icon.png"
   "brand/logo/baz_master.png" "brand/logo/baz_white.png"

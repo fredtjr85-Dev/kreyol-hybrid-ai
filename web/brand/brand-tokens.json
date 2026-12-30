@@ -2,13 +2,16 @@
   "brand": "BAZ",
   "trademark": "BAZ MWEN",
   "wakeWord": "Hey Baz",
-  "tagline": "Pale ak Baz ou.",
+  "tagline": "Baz ou, toujou la.",
+  "voiceLine": "Pale ak Baz ou, m'ap tandew!",
+  "signature": "Bon Bagay!",
+  "variant": 2,
   "colors": {
-    "deepOcean": "#0B4F6C",
-    "navy": "#071826",
-    "offWhite": "#FFF8EE",
-    "haitiRed": "#D21034",
-    "mango": "#F59E0B",
-    "palmGreen": "#1B7A43"
-  }
+    "nwaVet": "#041915",
+    "vetDio": "#0ABA7A",
+    "ble": "#186BFF",
+    "woujZranj": "#FF5A2A",
+    "lo": "#FFC24B"
+  },
+  "mark": "standalone bold B, gradient teal->ble->wouj-zoranj, diagonal slice upper-right, thick white frozen 5-bar waveform (low, medium, tallest, medium-short, short); animate only existing bars; no dot, no hat/roof, no speech bubble"
 }

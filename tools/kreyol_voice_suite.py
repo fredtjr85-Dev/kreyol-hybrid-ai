@@ -14,7 +14,7 @@ INCLUDES:
    - Calendar dates, fractions, ordinals, vowel-initial liaisons (an, è, èdtan)
    - Clock times, currency ($ / HTG), percentages, consonant elision
    - Contractions (m'ap -> map, n'a -> na, sa'k -> sak)
-   - Cultural interjections (tchuiips, ayayay, mezami, enben, wouch, ayibobo)
+   - Cultural interjections (tchuiips, ayayay, mezami, enben, wouch)
    - Proverbs (pwovèb), regional banter, lodyans storytelling cues, reduplication
    - Structured prosody tag injection ([story], [proverb], [bright], [emphasis], [pause:XXX])
    - Tag parser (`parse_chunk_tags`) returning clean Kreyòl text + DSP metadata
@@ -524,7 +524,7 @@ STT_PHONETIC_CORRECTIONS = [
     (r"\bmon\s*ch[eè]\b", "monchè"),
     (r"\bma\s*ch[eè]\b", "machè"),
     (r"\ben\s*ben\b", "enben"),
-    (r"\ba\s*yi\s*bo\s*bo\b", "ayibobo"),
+    
     (r"\btch?u*i+p+s*\b", "tchuiips"),
 
     # 2. Restore official Kreyòl grave accents (è, ò) dropped by generic ASR models

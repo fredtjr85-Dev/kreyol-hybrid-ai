@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="baz_navy">#071826</color>
-    <color name="baz_deep_ocean">#0B4F6C</color>
-    <color name="baz_off_white">#FFF8EE</color>
+    <color name="baz_nwa_vet">#041915</color>
+    <color name="baz_vet_dio">#0ABA7A</color>
+    <color name="baz_ble">#186BFF</color>
+    <color name="baz_wouj_zranj">#FF5A2A</color>
+    <color name="baz_lo">#FFC24B</color>
+    <color name="baz_navy">#041915</color>
+    <color name="baz_deep_ocean">#186BFF</color>
+    <color name="baz_off_white">#FFFFFF</color>
 </resources>

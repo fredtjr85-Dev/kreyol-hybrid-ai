@@ -2477,3 +2477,19 @@ body.baz-lowperf *,body.baz-data-saver *{backdrop-filter:none!important;-webkit-
 body.baz-lowperf .baz165-discovery,body.baz-data-saver .baz165-discovery{background:rgba(10,30,45,.92)}
 body.baz-data-saver img{image-rendering:auto}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ===== BAZ 2.5.0 Variant 2 brand (header wins) ===== */
+:root{--baz-nwa-vet:#041915;--baz-vet-dio:#0ABA7A;--baz-ble:#186BFF;--baz-wouj-zranj:#FF5A2A;--baz-lo:#FFC24B}
+.baz-header-mark{width:30px;height:30px;flex:0 0 auto}
+.brand{display:flex;align-items:center;gap:8px}
+.msg-actions{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-items:center;gap:6px}
+.msg-actions::-webkit-scrollbar{display:none}
+.msg-actions>*{flex:0 0 auto}
+.baz-bar{transform-origin:center;transform-box:fill-box}
+[data-baz-state="listening"] .baz-bar,[data-baz-state="thinking"] .baz-bar,[data-baz-state="speaking"] .baz-bar{animation:bazBarPulse .7s ease-in-out infinite alternate}
+[data-baz-state="listening"] .baz-bar-2,[data-baz-state="thinking"] .baz-bar-2,[data-baz-state="speaking"] .baz-bar-2{animation-delay:.1s}
+[data-baz-state="listening"] .baz-bar-3,[data-baz-state="thinking"] .baz-bar-3,[data-baz-state="speaking"] .baz-bar-3{animation-delay:.2s}
+[data-baz-state="listening"] .baz-bar-4,[data-baz-state="thinking"] .baz-bar-4,[data-baz-state="speaking"] .baz-bar-4{animation-delay:.3s}
+[data-baz-state="listening"] .baz-bar-5,[data-baz-state="thinking"] .baz-bar-5,[data-baz-state="speaking"] .baz-bar-5{animation-delay:.4s}
+@keyframes bazBarPulse{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
+@media (prefers-reduced-motion:reduce){.baz-bar{animation:none!important}}

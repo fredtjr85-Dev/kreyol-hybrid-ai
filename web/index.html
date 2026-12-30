@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>BAZ — Pale ak Baz ou.</title>
-  <meta name="description" content="BAZ — Pale ak Baz ou. Asistan vwa Kreyòl Ayisyen." />
-  <link rel="icon" type="image/png" href="/brand/app-icon/baz_app_icon_navy.png" />
+  <title>BAZ — Baz ou, toujou la.</title>
+  <meta name="description" content="BAZ — Baz ou, toujou la. Pale ak Baz ou, m'ap tandew! Asistan vwa Kreyòl Ayisyen." />
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/brand/app-icon/baz_icon_48.png" />
   <link rel="apple-touch-icon" href="/brand/app-icon/baz_app_icon_navy.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,7 +17,7 @@
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>
-  <link rel="stylesheet" href="/studio/assets/styles.css?v=2.0.6" />
+  <link rel="stylesheet" href="/studio/assets/styles.css?v=2.5.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -29,12 +30,13 @@
           <line x1="3" y1="18" x2="21" y2="18" />
         </svg>
       </button>
-      <button id="baz-home-btn" class="brand" type="button" title="Hey Baz — Pale ak Baz ou." aria-label="BAZ">
+      <button id="baz-home-btn" class="brand" type="button" title="Hey Baz — Baz ou, toujou la." aria-label="BAZ">
+        <img class="baz-header-mark" src="/brand/logo/baz_variant2.svg" alt="" width="30" height="30" />
         <span class="brand-text">
           <span class="brand-title">BAZ</span>
           <span id="conn-pill" class="status-pill" data-state="demo" title="Eta koneksyon">
             <span class="status-dot"></span><span id="baz-top-wave" class="baz-top-wave" aria-hidden="true" hidden><i></i><i></i><i></i></span>
-            <span id="conn-label">Pale ak Baz ou.</span>
+            <span id="conn-label">Baz ou, toujou la.</span>
           </span>
         </span>
       </button>
@@ -68,16 +70,10 @@
     <main id="chat-main" class="chat-main" data-baz-state="idle">
       <div id="baz-bg-watermark" class="baz-bg-watermark" data-baz-state="idle" aria-hidden="true">
         <div class="baz-bg-halo"></div>
-        <svg class="baz-bg-svg" viewBox="0 0 120 120" width="420" height="420" role="presentation">
-          <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
-          <path class="baz-shell" d="M20 34 C20 29 24 25 29 25 H33 V92 L20 105 Z" />
-          <rect class="baz-bg-bar baz-bar-1" x="40" y="30" width="7" height="22" rx="3.5" fill="#D21034" />
-          <rect class="baz-bg-bar baz-bar-2" x="51" y="25" width="7" height="28" rx="3.5" fill="#F59E0B" />
-          <rect class="baz-bg-bar baz-bar-3" x="62" y="28" width="7" height="22" rx="3.5" fill="#F59E0B" />
-        </svg>
+        <svg class="baz-bg-svg" viewBox="0 0 120 120" width="420" height="420" role="presentation"><defs><linearGradient id="bazGradBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0ABA7A"/><stop offset=".52" stop-color="#186BFF"/><stop offset="1" stop-color="#FF5A2A"/></linearGradient><mask id="bazSliceBg"><rect width="120" height="120" fill="#fff"/><polygon points="76,2 98,2 122,40 104,48 84,18" fill="#000"/></mask></defs><g mask="url(#bazSliceBg)"><path fill-rule="evenodd" fill="url(#bazGradBg)" d="M26 14h42c20 0 32 10 32 26 0 11-6 19-16 23 13 4 20 13 20 25 0 14-12 24-32 24H26z M46 32h20c8 0 13 4 13 10s-5 10-13 10H46z M46 68h24c9 0 14 5 14 12s-5 12-14 12H46z"/></g><rect x="40" y="53" width="5" height="14" rx="2.5" fill="#FFFFFF"/><rect x="48" y="49" width="5" height="22" rx="2.5" fill="#FFFFFF"/><rect x="56" y="45" width="5" height="30" rx="2.5" fill="#FFFFFF"/><rect x="64" y="51" width="5" height="18" rx="2.5" fill="#FFFFFF"/><rect x="72" y="55" width="5" height="10" rx="2.5" fill="#FFFFFF"/></svg>
       </div>
       <div id="update-banner" class="update-banner glass-panel" hidden role="status" aria-live="polite">
-        <span id="update-banner-text">Mizajou BAZ v2.0.6 disponib!</span>
+        <span id="update-banner-text">Mizajou BAZ v2.5.0 disponib!</span>
         <div class="update-banner-actions">
           <a id="update-banner-dl-btn" class="btn btn-primary btn-sm" href="/download/android">Telechaje &amp; Enstale</a>
           <button id="update-banner-dismiss-btn" class="icon-btn btn-sm" type="button" aria-label="Fèmen">✕</button>
@@ -118,18 +114,7 @@
               </button>
 
               <button id="mic-btn" class="icon-square mic-primary baz-mic-btn" type="button" title="Tape B: yon tou · Kenbe B 600ms: Hands-free" aria-label="Peze pou pale ak Baz">
-                <svg id="baz-header-logo" class="baz-svg baz-mic-svg" data-baz-state="idle" viewBox="0 0 120 120" width="22" height="22" role="img" aria-hidden="true">
-                  <path class="baz-shell" d="M26 24 C26 16 32 10 40 10 H68 C87 10 99 21 99 36 C99 47 92 55 83 58 C95 62 104 71 104 85 C104 102 90 112 69 112 H36 C30 112 26 108 26 102 L40 88 H68 C80 88 87 82 87 74 C87 66 80 61 68 61 H54 L66 49 H68 C78 49 83 44 83 37 C83 29 77 24 67 24 H26 Z" />
-                  <path class="baz-shell" d="M20 34 C20 29 24 25 29 25 H33 V92 L20 105 Z" />
-                  <rect class="baz-bar baz-bar-1" x="40" y="30" width="7" height="22" rx="3.5" fill="#D21034" />
-                  <rect class="baz-bar baz-bar-2" x="51" y="25" width="7" height="28" rx="3.5" fill="#F59E0B" />
-                  <rect class="baz-bar baz-bar-3" x="62" y="28" width="7" height="22" rx="3.5" fill="#F59E0B" />
-                  <rect class="baz-bar baz-bar-4" x="73" y="33" width="6.5" height="12" rx="3.25" fill="#1B7A43" />
-                  <rect class="baz-bar baz-bar-5" x="40" y="68" width="6.5" height="18" rx="3.25" fill="#1B7A43" />
-                  <rect class="baz-bar baz-bar-6" x="50" y="62" width="7.5" height="32" rx="3.75" fill="#D21034" />
-                  <rect class="baz-bar baz-bar-7" x="61.5" y="65" width="7" height="25" rx="3.5" fill="#F59E0B" />
-                  <rect class="baz-bar baz-bar-8" x="73" y="69" width="6.5" height="16" rx="3.25" fill="#1B7A43" />
-                </svg>
+                <svg id="baz-header-logo" class="baz-svg baz-mic-svg" data-baz-state="idle" viewBox="0 0 120 120" width="26" height="26" role="img" aria-hidden="true"><defs><linearGradient id="bazGradMic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0ABA7A"/><stop offset=".52" stop-color="#186BFF"/><stop offset="1" stop-color="#FF5A2A"/></linearGradient><mask id="bazSliceMic"><rect width="120" height="120" fill="#fff"/><polygon points="76,2 98,2 122,40 104,48 84,18" fill="#000"/></mask></defs><g mask="url(#bazSliceMic)"><path fill-rule="evenodd" fill="url(#bazGradMic)" d="M26 14h42c20 0 32 10 32 26 0 11-6 19-16 23 13 4 20 13 20 25 0 14-12 24-32 24H26z M46 32h20c8 0 13 4 13 10s-5 10-13 10H46z M46 68h24c9 0 14 5 14 12s-5 12-14 12H46z"/></g><rect class="baz-bar baz-bar-1" x="40" y="53" width="5" height="14" rx="2.5" fill="#FFFFFF"/><rect class="baz-bar baz-bar-2" x="48" y="49" width="5" height="22" rx="2.5" fill="#FFFFFF"/><rect class="baz-bar baz-bar-3" x="56" y="45" width="5" height="30" rx="2.5" fill="#FFFFFF"/><rect class="baz-bar baz-bar-4" x="64" y="51" width="5" height="18" rx="2.5" fill="#FFFFFF"/><rect class="baz-bar baz-bar-5" x="72" y="55" width="5" height="10" rx="2.5" fill="#FFFFFF"/></svg>
                 <span class="mic-badge" aria-hidden="true">
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="9" y="2" width="6" height="12" rx="3" />
@@ -378,7 +363,7 @@
         <div class="group">
           <h3 class="group-title">Mizajou &amp; Kòmantè</h3>
           <div class="update-row">
-            <span class="version-badge">BAZ v2.0.6</span>
+            <span class="version-badge">BAZ v2.5.0</span>
             <button id="check-update-btn" class="btn btn-primary" type="button">Verifye mizajou</button>
             <button id="reload-app-btn" class="btn" type="button" title="Rechaje san pèdi done">↻ Rechaje</button>
           </div>
@@ -530,7 +515,7 @@
           <h3 class="group-title">Konpòtman &amp; Fonksyon (tankou ChatGPT)</h3>
           <div class="field">
             <label for="emb-greeting">Mesaj Akèy</label>
-            <input id="emb-greeting" type="text" value="Sak pase! Kijan m ka ede w jodi a?" />
+            <input id="emb-greeting" type="text" value="Bon Bagay! Kijan m ka ede w jodi a?" />
           </div>
           <div class="field">
             <label for="emb-placeholder">Placeholder nan bwat tèks la</label>
@@ -591,9 +576,9 @@
   </aside>
 
   <script src="/sdk/kreyol-widget.js?v=1.5.0" defer></script>
-  <script src="/sdk/fatiman-onnx.js?v=2.0.6" defer></script>
+  <script src="/sdk/fatiman-onnx.js?v=2.5.0" defer></script>
   <script src="/sdk/export-connectors.js?v=1.5.7" defer></script>
-  <script src="/sdk/kreyol-stt.js?v=2.0.6" defer></script>
-  <script src="/studio/assets/app.js?v=2.0.6" defer></script>
+  <script src="/sdk/kreyol-stt.js?v=2.5.0" defer></script>
+  <script src="/studio/assets/app.js?v=2.5.0" defer></script>
 </body>
 </html>

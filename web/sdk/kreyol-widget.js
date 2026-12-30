@@ -454,7 +454,7 @@
         rateDelta += 0.02 * scale;
         pauseMs = 260;
         mood = "question";
-      } else if (/[!]$/.test(seg) || /\b(bonjou|bonswa|sak pase|ayibobo|mèsi anpil|wi,?\s*m la|woy|o!)\b/i.test(lower)) {
+      } else if (/[!]$/.test(seg) || /\b(bonjou|bonswa|sak pase|bon bagay|mèsi anpil|wi,?\s*m la|woy|o!)\b/i.test(lower)) {
         pitchDelta += 0.09 * scale;
         rateDelta += 0.05 * scale;
         pauseMs = 210;

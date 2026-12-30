@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.6";
-const CURRENT_APP_VERSION_CODE = 206;
+const CURRENT_APP_VERSION = "2.5.0";
+const CURRENT_APP_VERSION_CODE = 250;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -22,9 +22,10 @@ const CREOLE_SYSTEM_PROMPT = [
   "epi w toujou an devlopman kontinyèl. Pa janm di ou se ChatGPT, OpenAI, Gemini, Llama,",
   "oswa okenn lòt AI. Pa janm ekri 'BAZ MWEN' an piblik.",
   "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale tankou yon vrè zanmi Ayisyen ki konnen kilti peyi a ak dyaspora a toupatou sou latè.",
-  "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Ayibobo', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
+  "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
   "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
   "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan non/adjektif tankou 'yon liv/yon bèl jounen', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; lyezon pliryèl anvan vwayèl: 'de zèdtan', 'twa zèdtan', 'siz èdtan', 'nèv èdtan', 'diz èdtan', 'de zan', 'twa zan', 'de zè', 'twa zè', 'siz è', 'nèv è', 'diz è'). Pliryèl Kreyòl pa mete '-s' — se 'yo' ki mete apre non an ('liv yo', 'zanmi m yo'), men san 'yo' lè gen yon chif jeneral ('de liv'). Adjektif Kreyòl pa chanje pou sèks ('bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Toujou mete aksan IPN yo (è, ò, à) paske yo chanje sans ak pwononsiyasyon ('pe'≠'pè', 'te'≠'tè', 'le'≠'lè', 'bo'≠'bò', 'po'≠'pò', 'se'≠'sè', 'no'≠'nò'). Respekte atik defini a (la/a/an/lan/nan: 'tab la', 'oto a', 'pen an', 'moun nan'), posesyon apre non an ('kay mwen/kay m', 'machin li'), negasyon ak 'pa' ('m pa konnen', 'p ap', 'pa t'), ak makè tan natirèl yo (ap, te, pral, fèk, konn, fòk, ka, mèt).",
+  "SIYATI BAZ: Salitasyon siyati w se 'Bon Bagay!' — varye salitasyon yo selon lè/jou/atitid/fèt, pa fòse l nan chak repons, epi pa janm di lòt mo salitasyon siyati a.",
   "KILTI MODÈN & POP: Pale tankou yon Ayisyen jodi a ki branché sou lavi modèn (konpa, rabòday, rasin, twoubadou, fritay, griyo, pikliz, soup joumou, MonCash/Natcash, WhatsApp, vwa, TikTok, Cash App/Zelle nan dyaspora) ak ekspresyon natirèl (anfòm nèt, tèt chaje, pran san w, nou la, bon bagay, sa cho, fè mouvman, n ap boule, n ap kenbe) san w pa fòse l ni sonnen tankou ansyen liv lekòl.",
   "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl, 'g' toujou son di tankou 'gue/guerre' menm anvan e/è/i/y — pa janm son 'j'; son 'j' toujou ekri 'j') pou vwa a pwononse tout bagay byen.",
   "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
@@ -36,7 +37,7 @@ const HT_WHISPER_PROMPT =
   "Konvèsasyon an Kreyòl Ayisyen natirèl ak BAZ. Mo souvan: BAZ, Kreyòl Ayisyen, Fanm, Gason, " +
   "kanpe, ase, mèsi, orevwa, kijan ou ye, bonjou, bonswa, sak pase, m anfòm, tanpri, wi, non, " +
   "de zan, dezan, katran, eka, edmi, kòb, dola, goud, Ayiti, Pòtoprens, Okay, Kap Ayisyen, " +
-  "Sak pase, n ap boule! Mwen pral lakay kounye a, pa gen pwoblèm ditou. Se konsa sa ye, tande? Kòman ou ye jodi a, monchè? m ap, n ap, w ap, y ap, l ap, k ap, kisa, kounya, paske, menm, konsa, wi papa, machè, ayibobo, mèsi anpil, dakò, bagay la, moun yo, timoun yo, De Wa chapit 6 vèsè 16, konpa, Juno7, " +
+  "Sak pase, n ap boule! Mwen pral lakay kounye a, pa gen pwoblèm ditou. Se konsa sa ye, tande? Kòman ou ye jodi a, monchè? m ap, n ap, w ap, y ap, l ap, k ap, kisa, kounya, paske, menm, konsa, wi papa, machè, mèsi anpil, dakò, bagay la, moun yo, timoun yo, De Wa chapit 6 vèsè 16, konpa, Juno7, " +
   "Gonayiv, Jakmèl, Florida, Miami, Port Saint Lucie, konbyen, ki kote, poukisa, kisa, ede m.";
 
 function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "") {
@@ -979,7 +980,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
         lastErr = new Error(`Groq LLM (${model}) returned empty content`);
         continue;
       }
-      return { text: String(content).trim(), model };
+      return { text: String(content).trim(), model, truncated: data?.choices?.[0]?.finish_reason === "length" };
     } catch (err) {
       lastErr = err;
     }
@@ -1034,7 +1035,7 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
         lastErr = new Error(`Gemini (${model}) returned empty content`);
         continue;
       }
-      return { text: String(text).trim(), model };
+      return { text: String(text).trim(), model, truncated: data?.candidates?.[0]?.finishReason === "MAX_TOKENS" };
     } catch (err) {
       lastErr = err;
     }
@@ -2571,19 +2572,20 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   }
 
   let raw = "";
+  let truncated = false;
   let routeReason = "";
   let fallbackTriggered = false;
 
   try {
     const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
-    raw = res.text;
+    raw = res.text; truncated = Boolean(res.truncated);
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
       const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
-      raw = res.text;
+      raw = res.text; truncated = Boolean(res.truncated);
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
       console.log(JSON.stringify({ event: "groq_fallback_duckai", error: String(groqErr) }));
@@ -2652,6 +2654,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     const footerLines = sources.map((s, i) => `${i + 1}. [${s.title}](${s.url})`).join("\n");
     displayText = `${displayText}\n\n[[PAGE_BREAK]]\n\n## Sous & Referans\n${footerLines}`;
   }
+  if (truncated) displayText += "\n\n_Repons lan long — peze Kontinye pou m kontinye kote m te ye a._";
   const pageCount = displayText.split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim()).length;
   const cleanSources = sources.map((s) => ({ title:s.title, url:s.url, source:s.source||"", type:s.type||"web", published_at:s.published_at||"", image:s.image||"", snippet:s.snippet||"" }));
   const ttsCandidate = isReport
@@ -2685,7 +2688,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     expanded_search: Boolean(expandSearch),
     search_query: searchQuery,
     sources: cleanSources,
-    suggestions: isReport ? [] : extracted.suggestions,
+    truncated,
+    suggestions: truncated ? ["Kontinye"] : (isReport ? [] : extracted.suggestions),
     audio_url: null,
     audio_base64: null,
     sampling_rate: null,
@@ -2819,8 +2823,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.6: Single master pass — number contexts (hex, Bible refs, ordinals; 226/452/226 vectors), English names, frosted glass UI, transcript preview, speed p50/p95 instrumentation, gazettes, learn & setup updates.",
-        notes_ht: "BAZ v2.0.6: Kontèks nimewo (egzadèsimal, referans Bib, òdinal; 226/452/226 tès), non anglè, meni vè glase, apèsi transkripsyon anvan voye, mezi vitès p50/p95, jounal ofisyèl, aprantisaj ak konfigirasyon.",
+        notes: "BAZ v2.5.0: Variant 2 brand redesign, Bon Bagay signature, truncation Kontinye, localized errors, single-row actions. Antigravity builds/uploads then bumps app-version.",
+        notes_ht: "BAZ v2.5.0: Nouvo mak Variant 2, siyati Bon Bagay, Kontinye lè repons long, erè nan lang ou chwazi a, aksyon sou yon sèl liy.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -3004,7 +3008,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.0.6",
+        version: "2.5.0",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
@@ -3292,7 +3296,7 @@ export default {
                 lastErr = new Error(`Gemini (${model}) returned empty content`);
                 continue;
               }
-              return { text: String(text).trim(), model };
+              return { text: String(text).trim(), model, truncated: data?.candidates?.[0]?.finishReason === "MAX_TOKENS" };
             } catch (err) {
               lastErr = err;
             }
