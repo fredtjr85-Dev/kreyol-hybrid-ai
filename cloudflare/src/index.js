@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.5.3";
-const CURRENT_APP_VERSION_CODE = 253;
+const CURRENT_APP_VERSION = "2.5.4";
+const CURRENT_APP_VERSION_CODE = 254;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2791,7 +2791,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1JnEKpLUvFsOQio07efrKDdic89Y14Kir/view";
+      "https://drive.google.com/file/d/1YuUvzenKDSy9_DJXLZfJr_4SwPm9hB0p/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2823,8 +2823,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.5.3: Mockups 01-12 UI & animations (bottom nav, Rechèch tabs, Bagay Nèf Eksplore, Aprann quiz, Article reader, setup), splash crash fix, Variant 2 branding, Bon Bagay signature.",
-        notes_ht: "BAZ v2.5.3: Nouvo koòdone mockup 01-12 ak animasyon (nav anba, onglet Rechèch, Eksplore Bagay Nèf, quiz Aprann, lektè Atik, konfigirasyon), krach demaraj korije, mak Variant 2, siyati Bon Bagay.",
+        notes: "BAZ v2.5.4: Mockups 01-12 high-fidelity UI, integrated bottom dock, full Settings drawer, dynamic auto-flowing carousel, graphical weather & ESPN sports w/ league/team logos, personalized social/hashtags, real-time SSE streaming + whisper-large-v3-turbo, ZIP/global diaspora dialects, +37 borrowed words across all 4 normalizers.",
+        notes_ht: "BAZ v2.5.4: Koòdone mockup 01-12, ba navigasyon anba, meni Paramèt konplè, kawousèl dinamik, meteyo grafik ak eskò espò ak logo lig/ekip, hashtag pèsonalize & sosyal an dirèk, vwa an tan reyèl (SSE + turbo Whisper), dyalèk ZIP/dyaspora, +37 mo prete.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -3008,7 +3008,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.5.3",
+        version: "2.5.4",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
