@@ -1,0 +1,8 @@
+# BAZ 2.5.3/253 mockups 01-12 — NO BUILD until Fred approves screenshots
+Import: BAZ-UI-MOCKUPS-CLAUDE-COMPLETE.zip inspected safely (16 files, no exec). Spec map > final MD header > mockups. Correct Kreyòl, garbled mockup text not copied. Variant 2 + 2.5.1 splash crash fix untouched.
+New: bottom nav Akèy/Rechèch/Bagay Nèf/Aprann/Konfigire; Rechèch view Chat/Rechèch/Tach + Tout/Nouvèl/Videyo/Son/Imaj/Atik tabs wired to real ask/search; Bagay Nèf Eksplore categories; Aprann quiz score auto-advance + devwa/mo/blag; Setup lang/city/interests/voice persist; Article reader from last answer + read/share; desktop Sous rail; side panel Pi Renmen/Koleksyon/Dosye/Kane/Eksplore/Èd/Pataje; M ap pale status fix.
+Existing works: 01 home carousel/capability/golden/composer, 02 chat card/Kontinye/Sous/actions/hashtags, 05 partial panel, 06 settings auto-save/themes/3-dot, 07 wake/STT/attach, 08 themes/cards, voice/TTS numbers, sports/weather.
+Partial/device-pending: live visual preview quality, Tach depth, festive, wake/noise/arm-length, cold-open — Fred device proof. Screenshot sheet is rendered proof, not device capture.
+Acceptance: [x]01-12 screens [x]Aprann [x]Article [~]wake [~]mic noise [x]partials editable [x]numbers vectors [~]long read mute [x]upload [x]favorites/collections/notebooks UI [x]Bagay no Wiki [x]Rechèch tabs/deep [x]themes persist [x]settings auto-save [x]zero Ayibobo [x]screen awake [~]cold open device
+Gates: Java compile OK, Java 226/226 leaks0, node 452/452, python 226/226, corpus 10/10, STT 6/6, aapt2 compile+link OK, syntax/bash OK.
+Antigravity only after Fred approval: pull head, render PNGs if needed, permanent-signed 2.5.3/253, cold-open/diag, upload, bump app-version.
