@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.5.1";
-const CURRENT_APP_VERSION_CODE = 251;
+const CURRENT_APP_VERSION = "2.5.3";
+const CURRENT_APP_VERSION_CODE = 253;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2791,7 +2791,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/16GtWkMNKL8bYnwPM89ZGSHYYEYbOuL4e/view";
+      "https://drive.google.com/file/d/1JnEKpLUvFsOQio07efrKDdic89Y14Kir/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2823,8 +2823,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.5.1: Splash adaptive-icon bitmap crash fix (API 26+ cold-open fixed), approved Variant 2 brand redo (wider B, orange lower bowl, ~50° slice, 5-bar waveform + dot), Bon Bagay signature, zero Ayibobo.",
-        notes_ht: "BAZ v2.5.1: Korije krach ekran demaraj la (API 26+), nouvo mak Variant 2 apwouve a (B pi laj, baz zoranj, koupe ~50°, 5 ba + pwen), siyati Bon Bagay, zewo Ayibobo.",
+        notes: "BAZ v2.5.3: Mockups 01-12 UI & animations (bottom nav, Rechèch tabs, Bagay Nèf Eksplore, Aprann quiz, Article reader, setup), splash crash fix, Variant 2 branding, Bon Bagay signature.",
+        notes_ht: "BAZ v2.5.3: Nouvo koòdone mockup 01-12 ak animasyon (nav anba, onglet Rechèch, Eksplore Bagay Nèf, quiz Aprann, lektè Atik, konfigirasyon), krach demaraj korije, mak Variant 2, siyati Bon Bagay.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -3008,7 +3008,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.5.1",
+        version: "2.5.3",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
