@@ -2502,34 +2502,58 @@ body.baz-data-saver img{image-rendering:auto}
 .baz-bento-card{transition:transform .25s ease,box-shadow .25s ease}
 @media (prefers-reduced-motion:reduce){.baz-cap-carousel{scroll-behavior:auto}.baz-cap-carousel button,.baz-bento-card{transition:none}}
 
-/* ===== BAZ 2.5.3 MOCKUPS 01-12 exact layer (Variant2 untouched) ===== */
-:root{--m-bg:#041915;--m-card:rgba(10,42,38,.72);--m-line:rgba(120,255,220,.16);--m-txt:#f2fffb;--m-mut:#9fc7bd}
-body{background:radial-gradient(900px 500px at 85% -5%,rgba(24,107,255,.28),transparent 60%),radial-gradient(700px 420px at 0% 110%,rgba(255,90,42,.20),transparent 55%),var(--m-bg)}
-.topbar{backdrop-filter:blur(18px);background:rgba(4,25,21,.72);border-bottom:1px solid var(--m-line)}
-.composer-box{border-radius:26px!important;background:rgba(8,38,34,.88)!important;border:1px solid var(--m-line)!important;box-shadow:0 18px 50px rgba(0,0,0,.45)}
-.baz253-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 74px);z-index:60;display:flex;gap:4px;padding:6px;border-radius:999px;background:rgba(6,32,29,.86);backdrop-filter:blur(20px);border:1px solid var(--m-line);box-shadow:0 14px 40px rgba(0,0,0,.5)}
-.baz253-nav button{border:0;background:transparent;color:var(--m-mut);font:600 12px system-ui;padding:8px 12px;border-radius:999px;cursor:pointer}
-.baz253-nav button.on{background:linear-gradient(135deg,#0ABA7A,#186BFF);color:#fff}
-.baz253-view{position:fixed;inset:0;z-index:55;overflow:auto;padding:76px 16px 170px;background:radial-gradient(800px 420px at 90% 0,rgba(24,107,255,.25),transparent 60%),rgba(4,25,21,.97);color:var(--m-txt);animation:baz253in .32s ease}
-@keyframes baz253in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.baz253-view h1{font-size:30px;margin:4px 0}.baz253-view h2{font-size:17px;margin:20px 0 10px}
-.baz253-sub{color:var(--m-mut);margin:0 0 14px}
-.baz253-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none}
-.baz253-chips button{flex:0 0 auto;border:1px solid var(--m-line);background:var(--m-card);color:var(--m-txt);padding:9px 15px;border-radius:999px;cursor:pointer;font:600 13px system-ui}
-.baz253-chips button.on{background:linear-gradient(135deg,#FF5A2A,#FFC24B);color:#1a0d02;border-color:transparent}
-.baz253-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.baz253-card{background:var(--m-card);border:1px solid var(--m-line);border-radius:20px;padding:14px;cursor:pointer;transition:transform .25s;text-align:left;color:var(--m-txt);font:inherit;width:100%}
-.baz253-card:active{transform:scale(.98)}.baz253-card b{display:block;margin:8px 0 4px}.baz253-card small{color:var(--m-mut);line-height:1.45}
-.baz253-thumb{height:92px;border-radius:14px;background:linear-gradient(135deg,#0ABA7A,#186BFF 55%,#FF5A2A);display:flex;align-items:flex-end;padding:10px;font-weight:800}
-.baz253-hero{border-radius:24px;padding:20px;background:linear-gradient(120deg,rgba(10,186,122,.35),rgba(24,107,255,.30),rgba(255,90,42,.32));border:1px solid var(--m-line)}
-.baz253-row{display:flex;gap:10px;flex-wrap:wrap}.baz253-btn{border:0;border-radius:999px;padding:12px 18px;font:700 14px system-ui;cursor:pointer;background:linear-gradient(135deg,#0ABA7A,#186BFF);color:#fff}
-.baz253-btn.alt{background:rgba(255,255,255,.10);color:var(--m-txt);border:1px solid var(--m-line)}
-.baz253-input{width:100%;box-sizing:border-box;padding:14px 16px;border-radius:16px;border:1px solid var(--m-line);background:rgba(255,255,255,.07);color:var(--m-txt);font:15px system-ui}
-.baz253-quiz button{display:block;width:100%;text-align:left;margin:8px 0;padding:13px 15px;border-radius:14px;border:1px solid var(--m-line);background:rgba(255,255,255,.06);color:var(--m-txt);cursor:pointer;font:15px system-ui}
-.baz253-quiz button.good{background:rgba(10,186,122,.35)}.baz253-quiz button.bad{background:rgba(255,90,42,.35)}
-.baz253-tags{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#7ee8c7;font-size:13px}
-.baz253-article{max-width:760px;margin:auto;line-height:1.75;font-size:17px}
-.baz253-rail{display:none}
-@media(min-width:1024px){.baz253-rail{display:block;position:fixed;right:16px;top:76px;width:280px;z-index:40;background:var(--m-card);border:1px solid var(--m-line);border-radius:20px;padding:16px;color:var(--m-txt);backdrop-filter:blur(18px)}.chat-main{margin-right:310px}}
-@media(prefers-reduced-motion:reduce){.baz253-view{animation:none}.baz253-card{transition:none}}
-body.baz-lowperf .baz253-nav,body.baz-lowperf .topbar{backdrop-filter:none}
+/* ===== BAZ 2.5.4 maintenance: mockup skin over OLD working system =====
+   Stacking contract: composer 40 < bottom nav 45 < sheet 65 < modal 70.
+   No body/theme override (2.5.3 broke themes), no full-screen views. */
+:root{--baz254-nav-h:58px}
+.composer-wrap{bottom:var(--baz254-nav-h)!important;z-index:40!important}
+.chat-main,#chat-main{padding-bottom:8px}
+.baz254-nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--baz254-nav-h) + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);z-index:45;display:flex;align-items:stretch;justify-content:space-around;background:color-mix(in srgb,var(--surface,#0a2a26) 88%,transparent);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border-top:1px solid rgba(127,127,127,.28)}
+.baz254-nav button{flex:1;border:0;background:transparent;color:inherit;opacity:.72;font:600 11px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:6px 2px}
+.baz254-nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.baz254-nav button.on{opacity:1;color:#0ABA7A}
+.baz254-nav button.on svg{stroke:#0ABA7A}
+/* partial sheet: never covers topbar/composer/nav */
+.baz254-view{position:fixed;left:8px;right:8px;top:64px;bottom:calc(var(--baz254-nav-h) + 92px);z-index:65;overflow:auto;border-radius:24px;padding:18px 16px 24px;background:color-mix(in srgb,var(--surface,#0a2a26) 94%,transparent);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);border:1px solid rgba(127,127,127,.3);box-shadow:0 24px 60px rgba(0,0,0,.45);color:var(--fg,inherit);animation:baz254in .28s ease}
+@keyframes baz254in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.baz254-view h1{font-size:26px;margin:2px 0 4px}.baz254-view h2{font-size:16px;margin:18px 0 10px}
+.baz254-sub{opacity:.75;margin:0 0 14px;line-height:1.5}
+.baz254-x{position:sticky;top:0;float:right;width:34px;height:34px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;cursor:pointer;font-size:15px}
+.baz254-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none}
+.baz254-chips::-webkit-scrollbar{display:none}
+.baz254-chips button{flex:0 0 auto;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;padding:9px 15px;border-radius:999px;cursor:pointer;font:600 13px system-ui}
+.baz254-chips button.on{background:linear-gradient(135deg,#0ABA7A,#186BFF);color:#fff;border-color:transparent}
+.baz254-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.baz254-card{border:1px solid rgba(127,127,127,.3);border-radius:20px;padding:12px;cursor:pointer;text-align:left;color:inherit;font:inherit;width:100%;background:linear-gradient(150deg,rgba(10,186,122,.16),rgba(24,107,255,.13) 55%,rgba(255,90,42,.14))}
+.baz254-card:active{transform:scale(.98)}.baz254-card b{display:block;margin:8px 0 4px}.baz254-card small{opacity:.75;line-height:1.45}
+.baz254-thumb{height:86px;border-radius:14px;background:linear-gradient(135deg,#0ABA7A,#186BFF 55%,#FF5A2A);display:flex;align-items:flex-end;padding:10px;font-weight:800;color:#fff;position:relative;overflow:hidden}
+.baz254-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.baz254-hero{border-radius:24px;padding:20px;background:linear-gradient(120deg,rgba(10,186,122,.32),rgba(24,107,255,.28),rgba(255,90,42,.30));border:1px solid rgba(127,127,127,.3)}
+.baz254-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.baz254-btn{border:0;border-radius:999px;padding:12px 18px;font:700 14px system-ui;cursor:pointer;background:linear-gradient(135deg,#0ABA7A,#186BFF);color:#fff}
+.baz254-btn.alt{background:transparent;color:inherit;border:1px solid rgba(127,127,127,.4)}
+.baz254-input{width:100%;box-sizing:border-box;padding:14px 16px;border-radius:16px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font:15px system-ui}
+.baz254-quiz button{display:block;width:100%;text-align:left;margin:8px 0;padding:13px 15px;border-radius:14px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;cursor:pointer;font:15px system-ui}
+.baz254-quiz button.good{background:rgba(10,186,122,.35)}.baz254-quiz button.bad{background:rgba(255,90,42,.35)}
+.baz254-tags{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0ABA7A;font-size:13px}
+.baz254-article{max-width:760px;margin:auto;line-height:1.75;font-size:17px}
+.baz254-rail{display:none}
+@media(min-width:1024px){.baz254-rail{display:block;position:fixed;right:16px;top:76px;width:280px;z-index:44;border:1px solid rgba(127,127,127,.3);border-radius:20px;padding:16px;background:color-mix(in srgb,var(--surface,#0a2a26) 88%,transparent);backdrop-filter:blur(18px)}}
+/* modals above sheet/nav, one at a time (JS manager) */
+.drawer-backdrop,#history-backdrop{z-index:68!important}
+.drawer,#settings-drawer{z-index:70!important;width:min(430px,94vw)!important;max-width:94vw!important;border-radius:24px 0 0 24px}
+.history-sidebar{z-index:70!important;width:min(340px,86vw)!important;border-radius:0 24px 24px 0}
+.baz-overflow-menu{z-index:72!important}
+.baz180-plusmenu{z-index:66!important}
+/* golden nugget back on home (2.0.2 ticker hid it; ticker superseded) */
+#baz191-nugget{display:block!important;margin:14px auto;max-width:640px;text-align:left;border-radius:18px;padding:14px 16px}
+/* carousel: colorful, video play overlay, progress */
+.baz203-card{position:relative}
+.baz203-play{position:absolute;top:52px;left:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;pointer-events:none}
+.baz203-progress{height:3px;border-radius:99px;background:rgba(127,127,127,.3);overflow:hidden;margin:2px 6px 0}
+.baz203-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0ABA7A,#186BFF,#FF5A2A)}
+.baz203-progress.run i{animation:baz254prog 4s linear forwards}
+@keyframes baz254prog{from{width:0}to{width:100%}}
+.baz254-embed{width:100%;aspect-ratio:16/9;border:0;border-radius:16px;margin-top:10px;background:#000}
+@media(prefers-reduced-motion:reduce){.baz254-view{animation:none}.baz203-progress.run i{animation:none;width:100%}}
+body.baz-lowperf .baz254-nav,body.baz-lowperf .baz254-view{backdrop-filter:none}
