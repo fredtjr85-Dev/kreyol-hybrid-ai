@@ -15,11 +15,16 @@ DrawableInflater/BitmapDrawable.inflate via Resources.getDrawable / PhoneWindow 
 Fix: baz_splash layer item android:drawable="@drawable/ic_launcher_foreground"
 gravity=center width/height=144dp. No <bitmap> anywhere. roundIcon -> ic_launcher_round.
 
-## Branding redo (hand-traced, sheet wins)
-Geometry 120 space: B 16..104 x 10..112, counter 37..73 x 30..51,
-slice polygon 88,0 94,0 72,42 67,38, frozen bars x35/43/51/60/68 w5/5/6/5/5
-heights 10/17/28/18/13 + dot x76 w4 h6, center y=73.
-Gradient #0ABA7A -> #186BFF (0.38) -> #FF5A2A (0.85) diagonal.
+## Branding redo (hand-traced, sheet wins) — REDO closer after Fred rejected v1
+Measured sheet primary B: geometry 120 space B 14..106 x 12..108 (wider,
+flat bottom, small corner radii, waist pinch 89,60, lower bowl max 106,85),
+counter 34..73 x 32..54, slice polygon 92,6 98,6 70,46 64,42 (~50deg,
+ends at counter tip), frozen bars centers 37/46/55/64/72/80 w4.5
+heights 11/20/31/20/13 + dot 7, center y=76.
+Gradient diagonal stops #0ABA7A -> #0AB8A8 (.34) -> #2E7CC2 (.56) ->
+#E85A4A (.76) -> #FF5A2A (.88) -> #FF4A1F: teal holds top-left, muted blue
+band top-right/bottom-left, orange fills whole lower bowl (v1 blue dominated,
+orange washed pink, B too tall/round, slice too steep/thick).
 Applied: baz_variant2/mono_blan/mono_nwa/lockup/favicon/splash SVG, index.html
 watermark + mic B inline, Android ic_launcher_foreground vector (gradient,
 slice in bg color #041915), tools/render_brand_pngs.py + regenerated PNGs.

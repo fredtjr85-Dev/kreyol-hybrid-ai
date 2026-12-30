@@ -1,46 +1,55 @@
 #!/usr/bin/env python3
-"""BAZ Variant 2 brand PNG renderer (lean, own-built) — 2.5.1 hand-traced geometry.
-Traced from brand sheet: B bbox 16..104 x 10..112 (120 space), counter
-37..73 x 30..51, diagonal slice 88,0-94,0-72,42-67,38, frozen waveform
-5 bars heights 10/17/28/18/13 + trailing dot 6, center y=73.
-Gradient #0ABA7A -> #186BFF -> #FF5A2A diagonal (bilinear corners).
+"""BAZ Variant 2 brand PNG renderer (lean, own-built) — 2.5.1 redo closer to sheet.
+Measured from brand sheet primary B: bbox 14..106 x 12..108 (120 space, wider/
+flatter bottom, small corner radii), counter 34..73 x 32..54, slice
+92,6-98,6-70,46-64,42 (~50deg, ends at counter tip), frozen waveform
+5 bars heights 11/20/31/20/13 + trailing dot 7, width 4.5, center y=76.
+Gradient diagonal stops #0ABA7A -> #0AB8A8 -> #2E7CC2 -> #E85A4A ->
+#FF5A2A -> #FF4A1F so orange fills the whole lower bowl (sheet), blue is
+confined to top-right/bottom-left band, teal holds top-left.
 Antigravity: run `python3 tools/render_brand_pngs.py` BEFORE building 2.5.1,
 commit regenerated PNGs. Fred must approve branding screenshots before build.
 Requires Pillow."""
 import pathlib
 R = pathlib.Path(__file__).resolve().parent.parent
-BARS = [(35,5,10),(43,5,17),(51,6,28),(60,5,18),(68,5,13),(76,4,6)]
-CY = 73
+BARS = [(34.75,4.5,11),(43.75,4.5,20),(52.75,4.5,31),(61.75,4.5,20),(69.75,4.5,13),(77.75,4.5,7)]
+CY = 76
 from PIL import Image, ImageDraw
 def bez(p0,p1,p2,p3,n=32):
  return [tuple((1-t)**3*p0[i]+3*(1-t)**2*t*p1[i]+3*(1-t)*t*t*p2[i]+t**3*p3[i] for i in (0,1)) for t in [j/n for j in range(n+1)]]
 def outline():
- pts=[(30,10),(70,10)]
- pts+=bez((70,10),(88,10),(98,20),(98,36))
- pts+=bez((98,36),(98,50),(95,59),(90,64))
- pts+=bez((90,64),(98,68),(105,78),(104,90))
- pts+=bez((104,90),(103,104),(92,112),(76,112))
- pts+=[(30,112)]
- pts+=bez((30,112),(22,112),(16,106),(16,98))
- pts+=[(16,24)]
- pts+=bez((16,24),(16,16),(22,10),(30,10))
+ pts=[(28,12),(76,12)]
+ pts+=bez((76,12),(90,12),(99,21),(99,35))
+ pts+=bez((99,35),(99,47),(95,55),(89,60))
+ pts+=bez((89,60),(99,64),(106,73),(106,85))
+ pts+=bez((106,85),(106,98),(96,108),(80,108))
+ pts+=[(28,108)]
+ pts+=bez((28,108),(20,108),(14,102),(14,94))
+ pts+=[(14,26)]
+ pts+=bez((14,26),(14,18),(20,12),(28,12))
  return pts
 def counter():
- pts=[(37,30),(61,30)]
- pts+=bez((61,30),(68,30),(73,37),(73,43))
- pts+=bez((73,43),(73,48),(69,51),(63,51))
- pts+=[(37,51)]
+ pts=[(34,32),(62,32)]
+ pts+=bez((62,32),(69,32),(73,37),(72,44))
+ pts+=bez((72,44),(71,50),(66,54),(59,54))
+ pts+=[(34,54)]
  return pts
-SLICE=[(88,0),(94,0),(72,42),(67,38)]
+SLICE=[(92,6),(98,6),(70,46),(64,42)]
+STOPS=[(0.0,(10,186,122)),(0.34,(10,184,168)),(0.56,(46,124,194)),(0.76,(232,90,74)),(0.88,(255,90,42)),(1.0,(255,74,31))]
+def _stop(d):
+ for (d0,c0),(d1,c1) in zip(STOPS,STOPS[1:]):
+  if d<=d1:
+   f=0 if d1==d0 else (d-d0)/(d1-d0); f=f*f*(3-2*f)
+   return tuple(int(c0[i]+(c1[i]-c0[i])*f) for i in range(3))
+ return STOPS[-1][1]
 def gradient(N,ox,oy,s):
- # bilinear corners TL teal / TR blue / BL blue / BR orange, small then upscale
+ # diagonal (u+v)/2 stops matching SVG: teal TL, blue TR/BL band, orange BR bowl
  M=256; g=Image.new("RGB",(M,M)); px=g.load()
- TL=(10,186,122);TR=(24,107,255);BL=(24,107,255);BR=(255,90,42)
  for yy in range(M):
-  v=max(0,min(1,((yy/M*N-oy)/s-10)/102))**1.05
+  v=max(0,min(1,((yy/M*N-oy)/s-12)/96))
   for xx in range(M):
-   u=max(0,min(1,((xx/M*N-ox)/s-16)/88))
-   px[xx,yy]=tuple(int((TL[i]*(1-u)+TR[i]*u)*(1-v)+(BL[i]*(1-u)+BR[i]*u)*v) for i in range(3))
+   u=max(0,min(1,((xx/M*N-ox)/s-14)/92))
+   px[xx,yy]=_stop((u+v)/2)
  return g.resize((N,N),Image.BILINEAR).convert("RGBA")
 def render(size,bg=None,mono=None,pad=0.04):
  SS=4; N=size*SS; img=Image.new("RGBA",(N,N),(0,0,0,0)); d=ImageDraw.Draw(img)
@@ -67,4 +76,4 @@ if __name__=="__main__":
  save(render(192,bg=(4,25,21,255),pad=0.14),"android-app/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
  save(render(48,bg=(4,25,21,255),pad=0.14),"web/brand/app-icon/baz_icon_48.png")
  save(render(32,bg=(4,25,21,255),pad=0.14),"web/brand/app-icon/baz_icon_32.png")
- print("brand PNGs regenerated (2.5.1 traced)")
+ print("brand PNGs regenerated (2.5.1 redo closer to sheet)")

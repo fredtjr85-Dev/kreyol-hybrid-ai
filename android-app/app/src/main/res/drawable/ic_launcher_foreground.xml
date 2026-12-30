@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- BAZ Variant 2 hand-traced from brand sheet (2.5.1): B 16..104 x 10..112,
-     counter 37..73 x 30..51, slice 88,0-94,0-72,42-67,38,
-     frozen bars heights 10/17/28/18/13 + dot 6, center y=73.
+<!-- BAZ Variant 2 redo closer to sheet (2.5.1): B 14..106 x 12..108,
+     counter 34..73 x 32..54, slice 92,6-98,6-70,46-64,42 (~50deg),
+     frozen bars heights 11/20/31/20/13 + dot 7, center y=76.
      Slice drawn in adaptive/splash background color #041915. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="120" android:viewportHeight="120">
-  <path android:fillType="evenOdd" android:pathData="M30,10 H70 C88,10 98,20 98,36 C98,50 95,59 90,64 C98,68 105,78 104,90 C103,104 92,112 76,112 H30 C22,112 16,106 16,98 V24 C16,16 22,10 30,10 Z M37,30 H61 C68,30 73,37 73,43 C73,48 69,51 63,51 H37 Z">
+  <path android:fillType="evenOdd" android:pathData="M28,12 H76 C90,12 99,21 99,35 C99,47 95,55 89,60 C99,64 106,73 106,85 C106,98 96,108 80,108 H28 C20,108 14,102 14,94 V26 C14,18 20,12 28,12 Z M34,32 H62 C69,32 73,37 72,44 C71,50 66,54 59,54 H34 Z">
     <aapt:attr name="android:fillColor">
-      <gradient android:type="linear" android:startX="16" android:startY="10"
-          android:endX="104" android:endY="112"
-          android:startColor="#0ABA7A" android:centerColor="#186BFF" android:endColor="#FF5A2A"/>
+      <gradient android:type="linear" android:startX="14" android:startY="12"
+          android:endX="106" android:endY="108"
+          android:startColor="#0ABA7A" android:centerColor="#2E7CC2" android:endColor="#FF5A2A"/>
     </aapt:attr>
   </path>
-  <path android:fillColor="#041915" android:pathData="M88,0 L94,0 L72,42 L67,38 Z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M37.5,68 h0 a2.5,2.5 0 0 1 2.5,2.5 v5 a2.5,2.5 0 0 1 -2.5,2.5 h-0 a2.5,2.5 0 0 1 -2.5,-2.5 v-5 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M45.5,64.5 h0 a2.5,2.5 0 0 1 2.5,2.5 v12 a2.5,2.5 0 0 1 -2.5,2.5 h-0 a2.5,2.5 0 0 1 -2.5,-2.5 v-12 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M54,59 h0 a3,3 0 0 1 3,3 v22 a3,3 0 0 1 -3,3 h-0 a3,3 0 0 1 -3,-3 v-22 a3,3 0 0 1 3,-3 z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M62.5,64 h0 a2.5,2.5 0 0 1 2.5,2.5 v13 a2.5,2.5 0 0 1 -2.5,2.5 h-0 a2.5,2.5 0 0 1 -2.5,-2.5 v-13 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M70.5,66.5 h0 a2.5,2.5 0 0 1 2.5,2.5 v8 a2.5,2.5 0 0 1 -2.5,2.5 h-0 a2.5,2.5 0 0 1 -2.5,-2.5 v-8 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
-  <path android:fillColor="#FFFFFF" android:pathData="M78,70 h0 a2,2 0 0 1 2,2 v2 a2,2 0 0 1 -2,2 h-0 a2,2 0 0 1 -2,-2 v-2 a2,2 0 0 1 2,-2 z"/>
+  <path android:fillColor="#041915" android:pathData="M92,6 L98,6 L70,46 L64,42 Z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M37.0,70.5 h0 a2.25,2.25 0 0 1 2.25,2.25 v6.5 a2.25,2.25 0 0 1 -2.25,2.25 h-0 a2.25,2.25 0 0 1 -2.25,-2.25 v-6.5 a2.25,2.25 0 0 1 2.25,-2.25 z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M46.0,66 h0 a2.25,2.25 0 0 1 2.25,2.25 v15.5 a2.25,2.25 0 0 1 -2.25,2.25 h-0 a2.25,2.25 0 0 1 -2.25,-2.25 v-15.5 a2.25,2.25 0 0 1 2.25,-2.25 z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M55.0,60.5 h0 a2.25,2.25 0 0 1 2.25,2.25 v26.5 a2.25,2.25 0 0 1 -2.25,2.25 h-0 a2.25,2.25 0 0 1 -2.25,-2.25 v-26.5 a2.25,2.25 0 0 1 2.25,-2.25 z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M64.0,66 h0 a2.25,2.25 0 0 1 2.25,2.25 v15.5 a2.25,2.25 0 0 1 -2.25,2.25 h-0 a2.25,2.25 0 0 1 -2.25,-2.25 v-15.5 a2.25,2.25 0 0 1 2.25,-2.25 z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M72.0,69.5 h0 a2.25,2.25 0 0 1 2.25,2.25 v8.5 a2.25,2.25 0 0 1 -2.25,2.25 h-0 a2.25,2.25 0 0 1 -2.25,-2.25 v-8.5 a2.25,2.25 0 0 1 2.25,-2.25 z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M80.0,72.5 h0 a2.25,2.25 0 0 1 2.25,2.25 v2.5 a2.25,2.25 0 0 1 -2.25,2.25 h-0 a2.25,2.25 0 0 1 -2.25,-2.25 v-2.5 a2.25,2.25 0 0 1 2.25,-2.25 z"/>
 </vector>
