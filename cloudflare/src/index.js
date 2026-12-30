@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.0.4"; // Antigravity bumps to 2.0.5 after APK upload
-const CURRENT_APP_VERSION_CODE = 204;
+const CURRENT_APP_VERSION = "2.0.6";
+const CURRENT_APP_VERSION_CODE = 206;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2787,7 +2787,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1rryGCOQykdaToQS14tMuE211JkQChQYH/view";
+      "https://drive.google.com/file/d/1FgpKKZB3b6lNrEVCdEUNyGBt6P4Svf97/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2819,8 +2819,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.0.4: Barge-in pause/resume on the same sentence with Kontinye chip, sustained wake/VAD thresholds, opt-in on-device consent speaker profile in Paramèt > Vwa mwen, relevance/echo gate to prevent self-triggering.",
-        notes_ht: "BAZ v2.0.4: Koupe/rekòmanse nan menm fraz la ak bouton Kontinye, pi bon limit wake/VAD kont bri, pwofil vwa itilizatè (sou aparèy la sèlman) nan Paramèt > Vwa mwen, ak filt eko/pètinans.",
+        notes: "BAZ v2.0.6: Single master pass — number contexts (hex, Bible refs, ordinals; 226/452/226 vectors), English names, frosted glass UI, transcript preview, speed p50/p95 instrumentation, gazettes, learn & setup updates.",
+        notes_ht: "BAZ v2.0.6: Kontèks nimewo (egzadèsimal, referans Bib, òdinal; 226/452/226 tès), non anglè, meni vè glase, apèsi transkripsyon anvan voye, mezi vitès p50/p95, jounal ofisyèl, aprantisaj ak konfigirasyon.",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
