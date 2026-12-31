@@ -18,8 +18,8 @@ ORT_VERSION="1.20.0"
 ORT_CACHE="$DIR/.ort-cache"
 ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
 ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
-VERSION_CODE=256
-VERSION_NAME="2.5.6-offline"
+VERSION_CODE=257
+VERSION_NAME="2.5.7-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
@@ -37,7 +37,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v2.5.6-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v2.5.7-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -80,6 +80,11 @@ for f in "${WEB_ASSETS[@]}"; do
   cp "$REPO_ROOT/web/$f" "$ASSETS_TMP/web/$f"
 done
 echo "bundled web assets: ${#WEB_ASSETS[@]} files"
+if grep -rnE "2\.5\.3" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" >/dev/null 2>&1; then
+  echo "ERROR: stale hardcoded 2.5.3 found in staged web assets:"
+  grep -rnE "2\.5\.3" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css"
+  exit 1
+fi
 
 echo "==> 2/8 Compiling resources (aapt2 compile)..."
 "$BT/aapt2" compile --dir "$SRC/res" -o "$BUILD/res_zip/res.zip"
