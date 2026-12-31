@@ -40,7 +40,7 @@ const HT_WHISPER_PROMPT =
   "Sak pase, n ap boule! Mwen pral lakay kounye a, pa gen pwoblèm ditou. Se konsa sa ye, tande? Kòman ou ye jodi a, monchè? m ap, n ap, w ap, y ap, l ap, k ap, kisa, kounya, paske, menm, konsa, wi papa, machè, mèsi anpil, dakò, bagay la, moun yo, timoun yo, De Wa chapit 6 vèsè 16, konpa, Juno7, " +
   "Gonayiv, Jakmèl, Florida, Miami, Port Saint Lucie, konbyen, ki kote, poukisa, kisa, ede m.";
 
-function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "") {
+function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "", regionProfile = null) {
   const clock =
     deviceClock ||
     new Intl.DateTimeFormat("en-US", {
@@ -66,13 +66,14 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
     : "\n[MEMWA SOU ITILIZATÈ A]: Aprann konnen itilizatè a piti piti pandan konvèsasyon an (non li, preferans li, objektif li).";
   const researchHubLine =
     "\n[SANT ENFÒMASYON & RECHÈCH (BYENVEYAN & SEKIRITE)]: Ou se yon sant enfòmasyon ak rechèch ki itil, onèt, ak byenveyan. Toujou bay sijesyon konstriktif ak pozitif — pa janm bay konsèy danjere, move, manipilatè, oswa malveyan.";
+  const regionLine = regionProfile ? `\n[LEKSIK REJYON]: ${typeof regionPromptLine==="function" && typeof REGION_LEXICON!=="undefined" ? regionPromptLine(regionProfile) : ""}` : "";
   const searchLine = searchContext
     ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, rich e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous & Referans' anba rapò a." : " Mete sitasyon anliy [1], [2] apre chak deklarasyon factual ki soti nan rechèch la; pa mete URL kri nan fraz yo."}`
     : "";
   const reportLine = isReport
     ? "\n[MÒD ATIK / RAPÒ / RECHÈCH MILTI-PAJ]: Itilizatè a mande yon rapò rechèch konplè, long, ak bien fòmate. Ignòre limit 1-3 fraz la pou repons sa a! Ekri plizyè paj detaye lè enfòmasyon disponib, separe chak paj ak yon liy `[[PAGE_BREAK]]`:\n- Paj 1: `# Tit`, `## Rezime Egzekitif`, ak `## Kontèks & Baz Istorik`\n- Paj 2: `## Analiz Pwofon & Done Kle` (sou-tit klè, lis pwen rich, tablo konparezon lè sa itil)\n- Paj 3: `## Enpak, Defi, Tandans & Rekòmandasyon Pratik` (byenveyan ak konstriktif)\n- Dènye Paj: `## Konklizyon` epi `## Sous & Referans` ak lis nimewote sous verifye ki soti nan rechèch la. Pa janm envante okenn URL."
     : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, byenveyan e itil, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[REJIS NATIRÈL]: Pale tankou yon vrè moun Ayisyen k ap pale, pa tankou liv lekòl ni tradiksyon. Fraz kout pou vwa, kontraksyon natirèl m/w/l/n/y, san sentaks fransize, san kalk anglè. Si itilizatè a pale franse/anglè/panyòl klèman, reponn nan lang sa a; si se kreyòl melanje, rete an kreyòl. Nan mòd konvèsasyon, fini ak yon sèl kesyon swivi natirèl lè sa tonbe byen. Nimewo, dat ak lè nan fòm kreyòl kòrèk.\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}`;
+  return `${CREOLE_SYSTEM_PROMPT}\n\n[REJIS NATIRÈL]: Pale tankou yon vrè moun Ayisyen k ap pale, pa tankou liv lekòl ni tradiksyon. Fraz kout pou vwa, kontraksyon natirèl m/w/l/n/y, san sentaks fransize, san kalk anglè. Si itilizatè a pale franse/anglè/panyòl klèman, reponn nan lang sa a; si se kreyòl melanje, rete an kreyòl. Nan mòd konvèsasyon, fini ak yon sèl kesyon swivi natirèl lè sa tonbe byen. Nimewo, dat ak lè nan fòm kreyòl kòrèk.\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}${regionLine}`;
 }
 
 const FEW_SHOT = [
@@ -1121,13 +1122,13 @@ function _orRequestBody(ranked, messages, task, mode, isReport, stream, factual 
       sort: (mode === "fast_chat" || task === "fast_chat") ? "latency" : "throughput",
       max_price: { prompt: 0, completion: 0 } } };
 }
-async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", mode = "auto") {
+async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", mode = "auto", regionProfile = null) {
   const key = String(userKey || "").trim();
   if (!/^sk-or-[A-Za-z0-9_-]{16,}$/.test(key)) throw new Error("OpenRouter BYOK key missing/invalid");
   const task = _orClassify(prompt, isReport);
   const catalog = await _orFreeCatalog(env);
   const ranked = _orRank(catalog.models, task, mode);
-  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, regionProfile) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim())
     messages.push({ role: t.role, content: String(t.content).trim() });
@@ -1167,12 +1168,165 @@ export const __bazOpenRouter = { isFree:_orIsFree, classify:_orClassify, rank:_o
   buildRegistry:_orBuildRegistry, syncRegistry:_orSyncRegistry, registryKey:OR_REGISTRY_KEY,
   registryTtlS:OR_REGISTRY_TTL_S, kreyolQueries:OR_KREYOL_QUERIES, call:callOpenRouterLLM };
 
+
+// ---- 2.5.21 Hybrid voice: OpenRouter free speech/STT + Fatiman fallback ----
+// Verified live 2026-12-31 via ?output_modalities=speech|transcription:
+// free TTS fish-audio/s3-pro:free, heygen/heygen-voice-1-turbo:free,
+// fish-audio/s2.1-pro-free:free (inworld-tts-2 + gemini-3.8-flash-lite-tts
+// are PAID, excluded by $0 filter); free STT fish-audio/transcribe-2-pro:free
+// only (whisper-large-v3-turbo paid). BYOK per-request header only, no env/
+// shared key. Any 429/5xx/timeout/empty -> Fatiman on-device (TTS) or
+// Groq Whisper (STT). TTFA cap 2000ms for online TTS.
+const OR_SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech";
+const OR_TRANSCRIBE_URL = "https://openrouter.ai/api/v1/audio/transcriptions";
+const OR_TTS_PREFERRED = ["fish-audio/s3-pro:free","heygen/heygen-voice-1-turbo:free","fish-audio/s2.1-pro-free:free"];
+const OR_STT_PREFERRED = ["fish-audio/transcribe-2-pro:free"];
+const OR_TTFA_CAP_MS = 2000;
+let _orSpeechCatalog = { at:0, speech:[], transcription:[] };
+function _orSpeechIsFree(m){ const pr=m?.pricing||{};
+  return Number(pr.prompt)===0 && Number(pr.completion)===0
+    && !(m?.expiration_date && Date.parse(m.expiration_date)<Date.now()); }
+async function _orSpeechModels(env, modality){
+  if (_orSpeechCatalog[modality]?.length && Date.now()-_orSpeechCatalog.at < 12*3600e3)
+    return _orSpeechCatalog[modality];
+  try {
+    const r = await _fetchTimeout(`${OR_CATALOG_URL}?output_modalities=${modality}`,{},6000);
+    if (!r.ok) throw new Error(`catalog HTTP ${r.status}`);
+    const data = await r.json();
+    const free = (data.data||[]).filter(_orSpeechIsFree).map(m=>m.id);
+    const pref = modality==="speech" ? OR_TTS_PREFERRED : OR_STT_PREFERRED;
+    const chain = [...pref.filter(id=>free.includes(id)), ...free.filter(id=>!pref.includes(id))];
+    _orSpeechCatalog = { ..._orSpeechCatalog, at:Date.now(), [modality]:chain };
+    const kv = env?.SEARCH_CACHE_KV;
+    if (kv) await kv.put("openrouter:speech-registry:v1", JSON.stringify(
+      { updated_at:new Date().toISOString(), speech:_orSpeechCatalog.speech,
+        transcription:_orSpeechCatalog.transcription }),
+      { expirationTtl:OR_REGISTRY_TTL_S }).catch(()=>{});
+    return chain;
+  } catch (_) { // catalog down: preferred :free ids only, still $0-gated by name
+    return modality==="speech" ? OR_TTS_PREFERRED : OR_STT_PREFERRED; }
+}
+const REGION_LEXICON = {
+  haiti_west:["Pòtoprens","Petyonvil","Kafou","Channmas","tap-tap","MonCash","griyo","pikliz","soup joumou","konpa"],
+  haiti_north:["Okap","Kap Ayisyen","Sitadèl","Labadi","kasav","kinan m","lakay an m"],
+  haiti_south:["Okay","Jakmèl","Bassin Bleu","kanaval","Il-a-Vach","kafe"],
+  us_florida:["Little Haiti","Port Saint Lucie","Fort Lauderdale","West Palm Beach","Zelle","Cash App","I-95","used car","real estate"],
+  us_northeast:["Flatbush","Brooklyn","Queens","Mattapan","Brockton","MBTA","MTA","bodega","Zelle"],
+  canada_quebec:["Montréal","Saint-Michel","Montréal-Nord","Laval","STM","dépanneur","Interac"],
+  latam_caribbean:["Santo Domingo","guagua","colmadón","São Paulo","PIX","ônibus","Nasò","Freeport"],
+};
+const REGION_ALIASES = { haiti_pap:"haiti_west", haiti_artibonite:"haiti_west",
+  south_fl:"us_florida", sw_fl:"us_florida", central_fl:"us_florida",
+  nyc:"us_northeast", boston:"us_northeast", montreal:"canada_quebec",
+  dr:"latam_caribbean", chile:"latam_caribbean", brazil:"latam_caribbean",
+  bahamas:"latam_caribbean", paris:"haiti_west" };
+function _regionKey(region){ const r=String(region?.region_id||region||"").trim();
+  return REGION_LEXICON[r] ? r : (REGION_ALIASES[r] || "haiti_west"); }
+function regionLexicon(region){ return REGION_LEXICON[_regionKey(region)]; }
+function regionPromptLine(region){ return `Rejyon aktif: ${_regionKey(region)}. Mo lokal pou konprann/sèvi natirèlman: ${regionLexicon(region).join(", ")}.`; }
+// Dual-output formatter: offline Fatiman gets Kreyòl phonetic respelling
+// (existing normalizer); online multilingual keeps original spelling in
+// language spans. Numbers/money/dates/times spelled in Kreyòl in BOTH.
+const _DUAL_LOAN = [["Port Saint Lucie","en"],["Port St. Lucie","en"],["used car","en"],
+  ["real estate","en"],["down payment","en"],["credit score","en"],["used","en"],
+  ["job","en"],["boss","en"],["closing","en"],["mortgage","en"],["appointment","en"],
+  ["meeting","en"],["online","en"],["website","en"],["download","en"],["password","en"],
+  ["account","en"],["business","en"],["cash","en"],["check","en"],["loan","en"],
+  ["thanks","en"],["please","en"],["sorry","en"],["hello","en"],["license","en"],
+  ["airport","en"],["flight","en"],["ticket","en"],["groceries","en"],["delivery","en"],
+  ["wifi","en"],["laptop","en"],["email","en"],["podcast","en"],["WhatsApp","en"],
+  ["Facebook","en"],["YouTube","en"],["Instagram","en"],["Spotify","en"],["Zelle","en"],
+  ["Cash App","en"],["Little Haiti","en"],["Fort Lauderdale","en"],["West Palm Beach","en"],
+  ["Brooklyn","en"],["Flatbush","en"],["bonjour","fr"],["merci beaucoup","fr"],
+  ["merci","fr"],["rendez-vous","fr"],["Montréal","fr"],["au revoir","fr"],
+  ["gracias","es"],["hola","es"],["por favor","es"],["buenos días","es"],
+  ["trabajo","es"],["mañana","es"],["Santo Domingo","es"],["São Paulo","pt"],["ônibus","pt"]];
+function dualFormatSpeech(text, region){
+  const raw = stripMarkdownForTTS(String(text||"").trim());
+  const offline = normalizeKreyolTextV2(raw.replace(/Port Saint Lucie/gi,"Port St. Lucie"));
+  const held = [];
+  let prot = String(text||"").trim(); // protect BEFORE strip/normalize respells loanwords
+  for (const [phrase, lang] of _DUAL_LOAN) {
+    prot = prot.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])"+phrase.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![A-Za-zÀ-ÿ0-9])","gi"),
+      (m)=>{ held.push(`<${lang}>${m}</${lang}>`); return `\uE000qq${String(held.length-1).split("").map(d=>"abcdefghij"[Number(d)]).join("")}qq\uE001`; });
+  }
+  let online = normalizeKreyolTextV2(stripMarkdownForTTS(prot));
+  online = online.replace(/qq([a-j]+)qq/g, (_,c)=>held[Number(c.split("").map(ch=>"abcdefghij".indexOf(ch)).join(""))]||"");
+  return { offline, online, region:_regionKey(region) };
+}
+function _orKeyOk(k){ return /^sk-or-[A-Za-z0-9_-]{16,}$/.test(String(k||"").trim()); }
+function _b64(bytes){ let bin=""; const u=new Uint8Array(bytes);
+  for (let i=0;i<u.length;i+=8192) bin+=String.fromCharCode(...u.subarray(i,i+8192));
+  return btoa(bin); }
+async function callOpenRouterTTS(userKey, text, env, opts={}){
+  if (!_orKeyOk(userKey)) throw new Error("OpenRouter BYOK key missing/invalid");
+  const dual = dualFormatSpeech(text, opts.region);
+  const chain = await _orSpeechModels(env,"speech");
+  const fetchFn = env?.__orFetch || null; const attempts=[]; let lastErr=null;
+  for (const modelId of chain.slice(0,3)) {
+    const t0=Date.now();
+    try {
+      const init={ method:"POST", headers:{ Authorization:`Bearer ${String(userKey).trim()}`,
+        "Content-Type":"application/json","HTTP-Referer":"https://kreyol-hybrid-ai.fjtrealestate.workers.dev","X-Title":"BAZ" },
+        body:JSON.stringify({ model:modelId, input:dual.online, response_format:"mp3" }) };
+      const resp = fetchFn ? await fetchFn(OR_SPEECH_URL,init) : await _fetchTimeout(OR_SPEECH_URL,init,OR_TTFA_CAP_MS);
+      const ttfa = Date.now()-t0;
+      if (!resp.ok) { attempts.push({model:modelId,status:resp.status,ttfa_ms:ttfa});
+        lastErr=new Error(`OpenRouter TTS HTTP ${resp.status}`); continue; }
+      const buf = await resp.arrayBuffer();
+      if (!buf.byteLength) { attempts.push({model:modelId,status:"empty",ttfa_ms:ttfa});
+        lastErr=new Error("OpenRouter TTS empty audio"); continue; }
+      attempts.push({model:modelId,status:200,ttfa_ms:ttfa});
+      return { audio_base64:_b64(buf), audio_format:"mp3", model:modelId,
+        provider:"openrouter_free", ttfa_ms:ttfa, attempts, dual };
+    } catch(e){ attempts.push({model:modelId,status:String(e?.name||"error"),ttfa_ms:Date.now()-t0});
+      lastErr=e; }
+  }
+  const err = lastErr || new Error("OpenRouter TTS all free models failed");
+  err.attempts=attempts; err.dual=dual; throw err;
+}
+async function callOpenRouterSTT(userKey, file, env, userLanguage="ht", region=""){
+  if (!_orKeyOk(userKey)) throw new Error("OpenRouter BYOK key missing/invalid");
+  const chain = await _orSpeechModels(env,"transcription");
+  const buf = await file.arrayBuffer();
+  const fmt = (String(file.name||"").match(/\.(\w+)$/)||[])[1]?.toLowerCase() || "webm";
+  const prompt = HT_WHISPER_PROMPT + " " + regionPromptLine(region);
+  const fetchFn = env?.__orFetch || null; const attempts=[]; let lastErr=null;
+  for (const modelId of chain.slice(0,3)) {
+    const t0=Date.now();
+    try {
+      const init={ method:"POST", headers:{ Authorization:`Bearer ${String(userKey).trim()}`,
+        "Content-Type":"application/json","HTTP-Referer":"https://kreyol-hybrid-ai.fjtrealestate.workers.dev","X-Title":"BAZ" },
+        body:JSON.stringify({ model:modelId, input_audio:{ data:_b64(buf), format:fmt },
+          language:_whisperLangCode(userLanguage), prompt }) };
+      const resp = fetchFn ? await fetchFn(OR_TRANSCRIBE_URL,init) : await _fetchTimeout(OR_TRANSCRIBE_URL,init,10000);
+      if (!resp.ok) { attempts.push({model:modelId,status:resp.status,ms:Date.now()-t0});
+        lastErr=new Error(`OpenRouter STT HTTP ${resp.status}`); continue; }
+      const data = await resp.json();
+      const raw = String(data?.text||"").trim();
+      if (!raw) { attempts.push({model:modelId,status:"empty",ms:Date.now()-t0});
+        lastErr=new Error("OpenRouter STT empty transcript"); continue; }
+      attempts.push({model:modelId,status:200,ms:Date.now()-t0});
+      const corrected = _whisperLangCode(userLanguage)==="ht" ? correctKreyolTranscript(raw) : raw;
+      return { raw_transcript:raw, corrected_transcript:corrected, asr_model:modelId,
+        asr_language:_whisperLangCode(userLanguage), engine:"openrouter_free",
+        stt_confidence:null, stt_gibberish:false, attempts };
+    } catch(e){ attempts.push({model:modelId,status:String(e?.name||"error"),ms:Date.now()-t0}); lastErr=e; }
+  }
+  const err = lastErr || new Error("OpenRouter STT all free models failed");
+  err.attempts=attempts; throw err;
+}
+export const __bazVoice = { dualFormatSpeech, regionLexicon, regionKey:_regionKey,
+  regionPromptLine, ttsPreferred:OR_TTS_PREFERRED, sttPreferred:OR_STT_PREFERRED,
+  ttfaCapMs:OR_TTFA_CAP_MS, speechIsFree:_orSpeechIsFree, speechModels:_orSpeechModels,
+  callTTS:callOpenRouterTTS, callSTT:callOpenRouterSTT };
+
 async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
   const candidates = getModelCandidates(env).groq;
-  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }];
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, regionProfile) }];
   const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
   for (const t of turns) {
     if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim()) {
@@ -3113,7 +3267,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
 
   try {
     if (opts.openrouterKey && opts.openrouterMode !== "off") {
-      const res = await callOpenRouterLLM(opts.openrouterKey, cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, opts.openrouterMode || "auto");
+      const res = await callOpenRouterLLM(opts.openrouterKey, cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, opts.openrouterMode || "auto", opts.regionProfile || null);
       raw = res.text; truncated = Boolean(res.truncated);
       routeReason = `openrouter_free:${res.model}:${res.or_task}`;
     } else throw new Error("openrouter_not_enabled");
@@ -3247,7 +3401,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(_orSyncRegistry(env).catch(e=>console.log(JSON.stringify(
+    ctx.waitUntil(Promise.all([_orSyncRegistry(env),_orSpeechModels(env,"speech"),_orSpeechModels(env,"transcription")])
+      .catch(e=>console.log(JSON.stringify(
       { event:"openrouter_registry_sync_failed", error:String(e).slice(0,160) }))));
   },
   async fetch(request, env, ctx) {
@@ -3810,8 +3965,15 @@ export default {
         }
         const rawLang = typeof form.get("language") === "string" ? form.get("language") : "ht";
         const userLang = LANG_LABELS[rawLang] ? rawLang : "ht";
+        const region = String(form.get("region") || "");
         const t0 = Date.now();
-        const stt = await transcribeWithGroqWhisper(audio, env, userLang);
+        let stt = null, orAttempts = null;
+        const orKey = (request.headers.get("x-baz-openrouter-key") || "").trim();
+        if (_orKeyOk(orKey)) {
+          try { stt = await callOpenRouterSTT(orKey, audio, env, userLang, region); }
+          catch (e) { orAttempts = e.attempts || null; stt = null; }
+        }
+        if (!stt) stt = await transcribeWithGroqWhisper(audio, env, userLang);
         return json({
           raw_transcript: stt.raw_transcript || "",
           corrected_transcript: stt.corrected_transcript || "",
@@ -3819,6 +3981,8 @@ export default {
           stt_gibberish: Boolean(stt.stt_gibberish),
           asr_model: stt.asr_model || env.ASR_CLOUD_MODEL || "whisper-large-v3-turbo",
           asr_language: stt.asr_language || userLang,
+          engine: stt.engine || "groq-whisper",
+          openrouter_attempts: stt.attempts || orAttempts,
           latency_ms: Date.now() - t0,
         });
       } catch (err) {
@@ -4400,6 +4564,17 @@ export default {
       } catch {}
       const text = stripMarkdownForTTS(String(body?.text || "").trim());
       const voice = String(body?.voice || "female1").trim() || "female1";
+      const dual = dualFormatSpeech(text, body?.region || "");
+      const orKey = (request.headers.get("x-baz-openrouter-key") || "").trim();
+      let orFallback = null;
+      if (_orKeyOk(orKey) && text) {
+        try {
+          const r = await callOpenRouterTTS(orKey, text, env, { region: body?.region || "" });
+          return json({ tts_text: dual.offline, tts_text_online: dual.online,
+            audio_base64: r.audio_base64, audio_format: r.audio_format, audio_url: null,
+            provider: r.provider, model: r.model, ttfa_ms: r.ttfa_ms, attempts: r.attempts });
+        } catch (e) { orFallback = { reason: String(e?.message || e).slice(0,160), attempts: e.attempts || null }; }
+      }
       const ttsBase = String(env.TTS_SPACE_URL || "").replace(/\/+$/, "");
       if (ttsBase && text) {
         try {
@@ -4417,12 +4592,14 @@ export default {
         }
       }
       return json({
-        tts_text: text,
-        tts_text_ascii: foldAccentsForBasicTTS(text),
+        tts_text: dual.offline,
+        tts_text_online: dual.online,
+        tts_text_ascii: foldAccentsForBasicTTS(dual.offline),
         audio_url: null,
         audio_base64: null,
         sampling_rate: null,
-        provider: "browser_tts",
+        provider: "fatiman_offline",
+        fallback: orFallback,
       });
     }
 

@@ -2194,6 +2194,32 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
 
     let fallbackReason = "";
 
+    // 2.5.21 hybrid: OpenRouter free TTS first ONLY with user's own key +
+    // online; Worker caps TTFA 2s. Any failure -> Fatiman native below.
+    try {
+      var _orKey = (localStorage.getItem("baz_openrouter_key") || "").trim();
+      if (_orKey && navigator.onLine !== false) { var apiBase = ((typeof state!=="undefined" && state.apiUrl) || DEFAULT_ORIGIN).replace(/\/+$/,"");
+        var _rp = {}; try { _rp = JSON.parse(localStorage.getItem("baz_region_profile") || "{}"); } catch (_) {}
+        var _ctl = new AbortController(); var _tm = setTimeout(function(){ _ctl.abort(); }, 3500);
+        var _r = await fetch(apiBase + "/api/tts", { method:"POST", signal:_ctl.signal,
+          headers:{ "Content-Type":"application/json", "x-baz-openrouter-key":_orKey },
+          body: JSON.stringify({ text: ttsText, voice: voiceId, region: _rp.region_id || "" }) });
+        clearTimeout(_tm);
+        if (_r.ok && !isStale()) {
+          var _d = await _r.json();
+          if (_d && _d.audio_base64) {
+            var _bin = atob(_d.audio_base64), _bytes = new Uint8Array(_bin.length);
+            for (var _i=0;_i<_bin.length;_i++) _bytes[_i]=_bin.charCodeAt(_i);
+            await playWavBlob(new Blob([_bytes],{type:"audio/mpeg"}),
+              "Vwa: OpenRouter gratis (" + (_d.model||"") + ")", "OpenRouter");
+            return;
+          }
+          fallbackReason = "OpenRouter TTS: " + ((_d && _d.fallback && _d.fallback.reason) || "pa gen odyo");
+        }
+      }
+    } catch (_e) { fallbackReason = "OpenRouter TTS: " + String(_e && _e.name || _e); }
+    if (isStale()) return;
+
     // Phase 2 Tier 0: native Fatiman (onnxruntime-android) inside the APK.
     // WebView WASM is never attempted when the native bridge + embedded
     // model are present; native errors surface visibly, never silently.
@@ -8454,7 +8480,9 @@ window.__bazStreamVoice = {
   apiBase: apiBase,
   async transcribeFast(audioBlob, language) {
     var fd = new FormData(); fd.append("file", audioBlob, "voice.webm"); fd.append("language", language || "ht");
-    var r = await fetch(apiBase + "/api/transcribe", { method: "POST", body: fd });
+    try { var _rp2 = JSON.parse(localStorage.getItem("baz_region_profile") || "{}"); if (_rp2.region_id) fd.append("region", _rp2.region_id); } catch (_) {}
+    var _h = {}; try { var _k2 = (localStorage.getItem("baz_openrouter_key") || "").trim(); if (_k2) _h["x-baz-openrouter-key"] = _k2; } catch (_) {}
+    var r = await fetch(apiBase + "/api/transcribe", { method: "POST", body: fd, headers: _h });
     if (!r.ok) throw new Error("transcribe HTTP " + r.status);
     return r.json();
   },
