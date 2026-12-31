@@ -88,6 +88,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final int REQ_LOCATION = 1003;
     private static final int REQ_CAMERA = 1004;
     private static final int REQ_CALENDAR = 1005;
+    private static final int REQ_CONTACTS = 1006;
     private volatile String sessionCoordsJson = "";
     private FatimanNativeEngine fatiman;
     private SpeechRecognizer wakeRecognizer;
@@ -232,6 +233,27 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     }
                 }
                 return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request != null ? request.getUrl() : null;
+                if (uri != null) {
+                    String host = uri.getHost() != null ? uri.getHost() : "";
+                    String path = uri.getPath() != null ? uri.getPath() : "";
+                    if ("accounts.google.com".equalsIgnoreCase(host)
+                            && (path.startsWith("/o/oauth2") || path.startsWith("/signin/oauth"))) {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+                            i.addCategory(Intent.CATEGORY_BROWSABLE);
+                            startActivity(i);
+                            return true;
+                        } catch (Exception e) {
+                            Log.w("BAZ_OAUTH", "External browser launch failed: " + e);
+                        }
+                    }
+                }
+                return super.shouldOverrideUrlLoading(view, request);
             }
 
             @Override
@@ -788,9 +810,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             if (perm == null) return;
             int code = Manifest.permission.CAMERA.equals(perm) ? REQ_CAMERA
                 : Manifest.permission.READ_CALENDAR.equals(perm) ? REQ_CALENDAR
+                : Manifest.permission.READ_CONTACTS.equals(perm) ? REQ_CONTACTS
                 : Manifest.permission.RECORD_AUDIO.equals(perm) ? REQ_RECORD_AUDIO
                 : REQ_LOCATION;
             runOnUiThread(() -> requestPermissions(new String[]{perm}, code));
+        }
+        @JavascriptInterface public String getAudioDspStatus() {
+            try {
+                boolean ns = android.media.audiofx.NoiseSuppressor.isAvailable();
+                boolean aec = android.media.audiofx.AcousticEchoCanceler.isAvailable();
+                return "{\"voice_recognition\":true,\"noise_suppressor\":" + ns
+                    + ",\"echo_canceler\":" + aec + "}";
+            } catch (Exception e) {
+                return "{\"voice_recognition\":true,\"noise_suppressor\":false,\"echo_canceler\":false}";
+            }
         }
         @JavascriptInterface public void openAppSettings() {
             try {
@@ -1050,16 +1083,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_LOCATION && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED) requestLocationUpdate();
-        if (requestCode == REQ_RECORD_AUDIO && wakeEnabled) startWakeListening();
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == REQ_LOCATION && granted) requestLocationUpdate();
+        if (requestCode == REQ_RECORD_AUDIO && wakeEnabled && granted) startWakeListening();
         if (requestCode == REQ_RECORD_AUDIO && pendingWebPermission != null) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            if (granted) {
                 pendingWebPermission.grant(pendingWebPermission.getResources());
             } else {
                 pendingWebPermission.deny();
             }
             pendingWebPermission = null;
+        }
+        String key = requestCode == REQ_LOCATION ? "gps_location"
+            : requestCode == REQ_CAMERA ? "camera_vision"
+            : requestCode == REQ_RECORD_AUDIO ? "microphone"
+            : requestCode == REQ_CONTACTS ? "contacts_readonly"
+            : requestCode == REQ_CALENDAR ? "google_calendar_tasks" : null;
+        if (key != null && webView != null) {
+            String js = "window.__bazPermissionResult && window.__bazPermissionResult("
+                + JSONObject.quote(key) + "," + granted + ");";
+            runOnUiThread(() -> webView.evaluateJavascript(js, null));
         }
     }
 
@@ -1099,6 +1142,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         switch (name) {
             case "camera": case "CAMERA": return Manifest.permission.CAMERA;
             case "calendar": case "READ_CALENDAR": return Manifest.permission.READ_CALENDAR;
+            case "contacts": case "READ_CONTACTS": return Manifest.permission.READ_CONTACTS;
             case "mic": case "microphone": case "RECORD_AUDIO":
                 return Manifest.permission.RECORD_AUDIO;
             case "location": case "gps":

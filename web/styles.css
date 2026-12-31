@@ -5328,3 +5328,166 @@ textarea.baz269-edit:focus{
 @media (prefers-reduced-motion:reduce){.baz-wx-card[data-wx-bg]{animation:none}}
 .baz255-wx-dots button{width:9px;height:9px;border-radius:50%;border:0;padding:0;margin:0 3px;background:rgba(255,255,255,.35);cursor:pointer}
 .baz255-wx-dots button.on{background:#fff}
+
+/* ===== GEMINI-CLEAN SINGLE-LINE ACTION ROW & OVERFLOW SHEET ===== */
+.msg-assistant .msg-actions.baz-gemini-act-row{
+  display:flex !important;
+  flex-direction:row !important;
+  flex-wrap:nowrap !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:4px !important;
+  margin-top:8px !important;
+  padding:2px 0 0 !important;
+  background:transparent !important;
+  border:0 !important;
+  box-shadow:none !important;
+}
+.baz-act-left,.baz-act-right{
+  display:flex;
+  align-items:center;
+  gap:2px;
+}
+.msg-assistant .msg-actions.baz-gemini-act-row .baz255-act-btn{
+  width:34px;
+  height:34px;
+  min-width:34px;
+  padding:0;
+  border:0 !important;
+  border-radius:50%;
+  background:transparent !important;
+  box-shadow:none !important;
+  color:#9bb6ae;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  transition:background .15s ease, color .15s ease, transform .12s ease;
+}
+.msg-assistant .msg-actions.baz-gemini-act-row .baz255-act-btn svg{
+  width:18px;
+  height:18px;
+  stroke:currentColor;
+  fill:none;
+}
+.msg-assistant .msg-actions.baz-gemini-act-row .baz255-act-btn:active{
+  transform:scale(.92);
+  background:rgba(255,255,255,.08) !important;
+}
+.msg-assistant .msg-actions.baz-gemini-act-row .baz255-act-btn.on{
+  color:#5eeab8;
+}
+.msg-assistant .msg-actions.baz-gemini-act-row .baz255-act-btn.bad.on{
+  color:#ff8a65;
+}
+.baz-msg-more-bd{
+  position:fixed;
+  inset:0;
+  z-index:190;
+  background:rgba(2,8,14,.55);
+  backdrop-filter:blur(4px);
+  -webkit-backdrop-filter:blur(4px);
+}
+.baz-msg-more-sheet{
+  position:fixed;
+  left:12px;
+  right:12px;
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  z-index:200;
+  max-width:420px;
+  margin:0 auto;
+  padding:8px;
+  border-radius:20px;
+  background:rgba(10,24,36,.94);
+  backdrop-filter:blur(22px);
+  -webkit-backdrop-filter:blur(22px);
+  border:1px solid rgba(130,255,222,.18);
+  box-shadow:0 20px 56px rgba(0,0,0,.55);
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.baz-more-item{
+  width:100%;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:2px;
+  padding:11px 13px;
+  border:0;
+  border-radius:13px;
+  background:transparent;
+  color:#f2fbf8;
+  font:inherit;
+  font-size:13.5px;
+  font-weight:600;
+  text-align:left;
+  cursor:pointer;
+}
+.baz-more-item small{
+  font-size:11.5px;
+  font-weight:400;
+  color:#8eb5aa;
+}
+.baz-more-item:active{
+  background:rgba(10,186,122,.14);
+}
+.baz-more-model{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-top:4px;
+  padding:9px 13px 6px;
+  border-top:1px solid rgba(255,255,255,.08);
+  font-size:11.5px;
+  color:#8eb5aa;
+}
+.baz-more-model code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:11px;
+  padding:3px 8px;
+  border-radius:999px;
+  background:rgba(10,186,122,.14);
+  border:1px solid rgba(10,186,122,.32);
+  color:#79f4cb;
+}
+
+/* ===== ANIMATED GLOWING INPUT PILL & LIVE WAVEFORM BARS ===== */
+@keyframes bazPillGlow{
+  0%,100%{box-shadow:0 0 0 1px rgba(10,186,122,.45), 0 0 18px rgba(10,186,122,.22), 0 0 32px rgba(24,107,255,.16)}
+  50%{box-shadow:0 0 0 1.5px rgba(94,234,184,.72), 0 0 26px rgba(10,186,122,.36), 0 0 42px rgba(255,90,42,.20)}
+}
+@keyframes bazWavePulse{
+  0%,100%{transform:scaleY(.38)}
+  50%{transform:scaleY(1.22)}
+}
+.composer-box{
+  border-radius:28px !important;
+  transition:box-shadow .25s ease, border-color .25s ease;
+}
+body[data-baz-state="listening"] .composer-box,
+body[data-baz-state="speaking"] .composer-box,
+#chat-main[data-baz-state="listening"] .composer-box,
+#chat-main[data-baz-state="speaking"] .composer-box,
+.composer-box.is-voice-active{
+  border-color:rgba(94,234,184,.65) !important;
+  animation:bazPillGlow 1.9s ease-in-out infinite;
+}
+body[data-baz-state="listening"] .baz-mic-svg .baz-bar,
+body[data-baz-state="speaking"] .baz-mic-svg .baz-bar,
+#chat-main[data-baz-state="listening"] .baz-mic-svg .baz-bar,
+#chat-main[data-baz-state="speaking"] .baz-mic-svg .baz-bar,
+.composer-box.is-voice-active .baz-mic-svg .baz-bar{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:bazWavePulse .75s ease-in-out infinite;
+}
+.baz-mic-svg .baz-bar-2{animation-delay:.12s !important}
+.baz-mic-svg .baz-bar-3{animation-delay:.24s !important}
+.baz-mic-svg .baz-bar-4{animation-delay:.36s !important}
+.baz-mic-svg .baz-bar-5{animation-delay:.48s !important}
+.baz-mic-svg .baz-bar-6{animation-delay:.60s !important}
+@media (prefers-reduced-motion:reduce){
+  .composer-box,#chat-main[data-baz-state] .composer-box,.baz-mic-svg .baz-bar{animation:none !important}
+}
+

@@ -55,7 +55,7 @@
         "RECORD_AUDIO"
       ],
       "auth_type": "none",
-      "enabled": true,
+      "enabled": false,
       "privacy_scope": "when_in_use_only",
       "rationale_ht": "BAZ bezwen mikwo a sèlman lè w ap pale avè l."
     },

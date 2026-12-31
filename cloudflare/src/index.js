@@ -1655,14 +1655,30 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht", region 
   const avgLogprob = segs.length ? segs.reduce((a, s) => a + (s.avg_logprob || 0), 0) / segs.length : null;
   const noSpeech = segs.length ? Math.max(...segs.map(s => s.no_speech_prob || 0)) : null;
   const confidence = avgLogprob == null ? null : Math.max(0, Math.min(1, Math.exp(avgLogprob)));
-  const gibberish = !raw || (noSpeech != null && noSpeech > 0.6) || (confidence != null && confidence < 0.35);
+  const noiseLoop = wLang === "ht" && _isSttHallucinationLoop(raw);
+  const gibberish = !raw || noiseLoop || (noSpeech != null && noSpeech > 0.6) || (confidence != null && confidence < 0.35);
   const deterministic = wLang === "ht" ? correctKreyolTranscript(raw) : raw;
   const _t0 = Date.now();
   const needRefine = wLang === "ht" && !gibberish && (deterministic.length > 80 || (confidence != null && confidence < 0.75));
   const corrected = needRefine ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : deterministic;
   const sttMs = Date.now() - _t0;
-  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, confidence, noSpeech, gibberish, raw, corrected }));
-  return { raw_transcript: raw, corrected_transcript: gibberish ? "" : corrected, asr_language: wLang, asr_model: model, stt_refine_ms: sttMs, stt_confidence: confidence, stt_no_speech: noSpeech, stt_gibberish: gibberish };
+  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, confidence, noSpeech, gibberish, noiseLoop, raw, corrected }));
+  return { raw_transcript: raw, corrected_transcript: gibberish ? "" : corrected, asr_language: wLang, asr_model: model, stt_refine_ms: sttMs, stt_confidence: confidence, stt_no_speech: noSpeech, stt_gibberish: gibberish, stt_noise_loop: noiseLoop };
+}
+
+function _isSttHallucinationLoop(text) {
+  const s = String(text || "").trim().toLowerCase();
+  if (!s) return true;
+  if (/^(\[music\]|\(music\)|♪+|\.+|thank you( for watching)?\.?|thanks for watching\.?|please subscribe\.?|mbc.*|subtitles by.*)$/i.test(s)) return true;
+  const words = s.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  if (words.length >= 4) {
+    const counts = Object.create(null);
+    for (const w of words) counts[w] = (counts[w] || 0) + 1;
+    const maxCount = Math.max(...Object.values(counts));
+    if (maxCount / words.length >= 0.6) return true;
+  }
+  if (/(.{3,24}?)\s*(?:,\s*|\s+)\1(?:\s*(?:,\s*|\s+)\1){2,}/i.test(s)) return true;
+  return false;
 }
 
 function resolveCfLocation(request, clientLocation) {

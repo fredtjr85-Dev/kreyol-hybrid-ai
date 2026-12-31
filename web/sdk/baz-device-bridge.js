@@ -21,7 +21,7 @@
       rationale_ht: "BAZ bezwen kamera a sèlman lè w chwazi pran yon foto pou OCR, tradiksyon oswa kesyon sou imaj la." },
     { id: "microphone", name: "Mikwo", category: "device",
       platforms: ["android", "ios", "web", "windows", "tv"],
-      permissions_required: ["RECORD_AUDIO"], auth_type: "none", enabled: true,
+      permissions_required: ["RECORD_AUDIO"], auth_type: "none", enabled: false,
       privacy_scope: "when_in_use_only",
       rationale_ht: "BAZ bezwen mikwo a sèlman lè w ap pale avè l." },
     { id: "google_calendar_tasks", name: "Google Calendar + Tasks", category: "productivity",
