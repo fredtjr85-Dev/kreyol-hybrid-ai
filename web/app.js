@@ -730,7 +730,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
           const topic = String(msg.userText || "").trim().slice(0, 90);
           if (topic && topic.length > 3) {
             addChip("Rechèch pwofon", `Fè rechèch pwofon sou ${topic}`, { expandSearch: true });
-            if (!/sosyal|trending|reddit|bluesky/i.test(topic)) {
+            if (!/sosyal|trending/i.test(topic)) {
               addChip("Sa moun ap di", `Sa moun ap di sou rezo sosyal yo sou ${topic}`);
             }
           }
@@ -7871,14 +7871,14 @@ function loadPersonalizedSocial(tagSlot,socSlot){
       b.onclick=function(){
         var tg=b.dataset.tag;trackTopic(tg);
         var dyn=document.getElementById("b253-dyn-slot");
-        if(dyn)openInTabReader(dyn,{title:"Koleksyon #"+tg,tag:"#"+tg,source:"Bagay Nèf · Koleksyon",place:tg==="Dyaspora"?"Miami · NY · Monreyal":"Pòtoprens, Ayiti",summary:"Filtre an dirèk pou #"+tg+" anndan Bagay Nèf. Tape sous anba a oswa retounen pou wè tout nouvèl yo.",url:"https://www.reddit.com/search/?q="+encodeURIComponent(tg+" Haiti")+"&sort=new"},function(){loadDynCarousel(dyn);});
+        if(dyn)openInTabReader(dyn,{title:"Koleksyon #"+tg,tag:"#"+tg,source:"Bagay Nèf · Koleksyon",place:tg==="Dyaspora"?"Miami · NY · Monreyal":"Pòtoprens, Ayiti",summary:"Filtre an dirèk pou #"+tg+" anndan Bagay Nèf. Tape sous anba a oswa retounen pou wè tout nouvèl yo.",url:"https://hn.algolia.com/?query="+encodeURIComponent(tg+" Haiti")},function(){loadDynCarousel(dyn);});
       };
     });
   }
   if(!socSlot)return;
   var links=[
     {cls:"yt",icon:"YT",live:true,title:"Videyo an dirèk — #"+topTag,sub:"YouTube · Dènye videyo ak dirèk",url:"https://www.youtube.com/results?search_query="+q+"&sp=CAI%253D"},
-    {cls:"rd",icon:"R",live:false,title:"Reddit — "+topTag,sub:"Kominote · Pòs popilè jodi a",url:"https://www.reddit.com/search/?q="+q+"&sort=new"},
+    {cls:"sc",icon:"SC",live:false,title:"SoundCloud — "+topTag,sub:"Son · Mizik ak podcast",url:"https://soundcloud.com/search?q="+q},
     {cls:"ms",icon:"M",live:false,title:"Mastodon — #"+topTag,sub:"Rezo ouvè · Dènye pòs",url:"https://mastodon.social/tags/"+encodeURIComponent(topTag.toLowerCase())},
     {cls:"hn",icon:"HN",live:false,title:"Hacker News — "+topTag,sub:"Atik ak diskisyon resan",url:"https://hn.algolia.com/?query="+encodeURIComponent(topTag)}
   ];
@@ -8663,7 +8663,7 @@ new MutationObserver(function(){
 /* --- Data proof diag: what is real/cached, with timestamps --- */
 window.__baz259={diag:function(){
   var disc=lsGet("baz_discovery_cache",null);
-  return {version:"2.5.12",discoveryCacheAt:disc?disc.t:null,
+  return {version:"__BAZ_VERSION__",discoveryCacheAt:disc?disc.t:null,
     discoveryCards:disc&&disc.cards?disc.cards.length:0,
     voice:lsGet("baz258_voice_diag",{}),online:navigator.onLine};
 }};

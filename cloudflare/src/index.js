@@ -1994,9 +1994,21 @@ function _parseRss(xml,type){
       image:imgM&&/^https?:\/\//i.test(imgM[1])?imgM[1]:""});
   } return out;
 }
+// 2.5.13 source health: 3 consecutive failures auto-hide a host for
+// 15 min (no fetch, no card), then one probe; success resets.
+const _srcHealth=new Map();
+function _healthHost(url){try{return new URL(url).host}catch{return String(url||"")}}
+function _healthHidden(url,now=Date.now()){const h=_srcHealth.get(_healthHost(url));
+  return !!(h&&h.fails>=3&&now-h.lastFail<15*60*1000);}
+function _healthRecord(url,ok,now=Date.now()){const k=_healthHost(url);
+  if(ok){_srcHealth.delete(k);return;}
+  const h=_srcHealth.get(k)||{fails:0,lastFail:0};h.fails++;h.lastFail=now;_srcHealth.set(k,h);}
+export const __bazSourceHealth={hidden:_healthHidden,record:_healthRecord,reset:()=>_srcHealth.clear()};
 async function _fetchRss(url,type,signal){
+  if(_healthHidden(url)) return [];
   try{const r=await fetch(url,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
-    if(!r.ok) return []; return _parseRss(await r.text(),type);}catch{return [];}
+    _healthRecord(url,r.ok);
+    if(!r.ok) return []; return _parseRss(await r.text(),type);}catch{_healthRecord(url,false);return [];}
 }
 const NEWS_CATEGORIES={ayiti:"Ayiti OR Haiti",florida:"Haiti diaspora Florida OR Ayisyen Florida",
   monn:"world news",espo:"sports OR espò",biznis:"business economy",teknoloji:"technology",legliz:"church legliz kretyen"};
@@ -2007,7 +2019,7 @@ function detectConnectedIntent(text){
   if(/(meteyo|weather|tanperati|lapli|solèy|soley|van an|imidite|previzyon tan)/.test(q)) return "weather";
   if(/(espò|espo|match|eskò|esko|score|foutbòl|football|soccer|grenadye|grenadiers|nba|nfl|mlb|nhl|lig|champion|koup di monn|world cup|ekip mwen|rezilta match)/.test(q)) return "sports";
   if(/(nouvèl|nouvel|news|aktyalite|actualit|ki sa k ap pase|ki sa k pase|dènye|tit jodi|jodi a)/.test(q)) return "news";
-  if(/(sosyal|social|twitter|facebook|instagram|tiktok|reddit|bluesky|tandans|trending|sa moun ap di)/.test(q)) return "social";
+  if(/(sosyal|social|tandans|trending|sa moun ap di)/.test(q)) return "social";
   if(/(imaj|foto|image|picture|videyo|video|youtube)/.test(q)) return "media";
   return "";
 }
@@ -2026,10 +2038,10 @@ async function fetchGdelt(query,signal,opts={}){
       .filter(s=>/^https?:\/\//i.test(s.url));
   }catch{return[];}
 }
-// 2.0.1 social knowledge limits (verified 2026-12-29): Reddit unauthenticated
-// .json is blocked/OAuth+approval required; Bluesky searchPosts needs auth
-// (public host 403). Neither is called keyless. Mastodon hashtag timelines
-// are public on mastodon.social (instance rules vary); HN Algolia is keyless.
+// 2.5.13 link audit: only verified active/allowed public RSS/API/oEmbed
+// sources are wired. Blocked/unauthorized platforms were removed at
+// source (see docs/BAZ_HANDOFF_2.5.13_link_audit.md). Mastodon hashtag
+// timelines are public on mastodon.social; HN Algolia is keyless.
 async function fetchMastodonPublic(query, signal) {
   try {
     const words=String(query||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
@@ -2102,7 +2114,7 @@ const HAITIAN_SOURCES = [
   { name: "Le National", domain: "lenational.org", tier: 1, mode: "search", topics: "nouvel" },
   { name: "AyiboPost", domain: "ayibopost.com", tier: 1, mode: "search", topics: "nouvel kilti" },
   { name: "Juno7", domain: "juno7.ht", tier: 1, mode: "rss", feed: "https://juno7.ht/feed", topics: "nouvel espò" },
-  { name: "Haiti24", domain: "haiti24.net", tier: 1, mode: "rss", feed: "https://haiti24.net/feed", topics: "nouvel" },
+  { name: "Haiti24", domain: "haiti24.net", tier: 1, mode: "search", topics: "nouvel" }, // feed 403 verified 2026-12-31; search-only, health auto-hide
   { name: "Gazette Haiti", domain: "gazettehaiti.com", tier: 1, mode: "search", topics: "nouvel" },
   { name: "Rezo Nodwes", domain: "rezonodwes.com", tier: 1, mode: "rss", feed: "https://rezonodwes.com/feed/", topics: "nouvel" },
   { name: "Balistrad", domain: "balistrad.com", tier: 1, mode: "search", topics: "nouvel" },
@@ -2138,7 +2150,7 @@ function _sourceMeta(url, source) {
   const hay = (String(url || "") + " " + String(source || "")).toLowerCase();
   const hit = HAITIAN_SOURCES.find(x => hay.includes(x.domain) || hay.includes(x.name.toLowerCase()));
   if (hit) return { source_label: hit.name, source_tier: hit.tier, source_mode: hit.mode };
-  if (/reddit\.com|bsky\.app|x\.com|facebook\.com|instagram\.com|tiktok\.com|youtube\.com/.test(hay))
+  if (/youtube\.com|soundcloud\.com|mastodon\.social/.test(hay))
     return { source_label: String(source || "Sosyal"), source_tier: 3, source_mode: "social" };
   return { source_label: String(source || ""), source_tier: 0, source_mode: "" };
 }
@@ -2162,11 +2174,10 @@ const SOURCE_LIMITS={
  gdelt:"Free/keyless, 15-min updates, max 250/query, ~1 req/5s, no SLA; cite GDELT Project.",
  google_bing_news_rss:"Headline discovery only; Google feed terms personal non-commercial - do not build paid/commercial tier on it.",
  direct_rss:"Publisher feed headline+summary+link only, attribution, no full-text scrape/paywall bypass.",
- reliefweb:"Free but pre-approved appname required since 2025-11-01; not wired until Fred approves appname request.",
- reddit:"Unauthenticated JSON blocked; OAuth+approval/commercial contract - not called.",
- bluesky:"Public profiles/feeds keyless; searchPosts needs auth - not called keyless.",
  mastodon:"Public hashtag timeline keyless on mastodon.social; instance rules vary; rumor label.",
- x_facebook_instagram_tiktok:"No free general search: X pay-per-use, Meta App Review/hashtag caps, TikTok Research academic/nonprofit only - link/search cards only.",
+ hackernews:"Algolia HN API keyless; rumor label.",
+ soundcloud:"oEmbed keyless for public tracks; search link cards only.",
+ source_health:"3 consecutive failures auto-hide host 15 min, then probe; success resets.",
  youtube:"Search link cards keyless; Data API needs free key, 100 search calls/day/project - optional BYOK later.",
  duckduckgo:"Instant Answers only, not ranked web search; sparse for Kreyol/news.",
  wikimedia:"Keyless, compliant User-Agent, 200 req/min UA-only, <=3 concurrent.",
@@ -2478,7 +2489,7 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
       jobs.push(fetchMastodonPublic(q, ac.signal));
       if (mode === "social" || mode === "deep") {
         jobs.push(fetchHackerNewsPublic(q, ac.signal));
-        jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(q + " (site:x.com OR site:facebook.com OR site:instagram.com OR site:tiktok.com)")}&format=rss`, "social", ac.signal));
+        jobs.push(fetchGdelt(q, ac.signal));
       }
     }
     if (mode === "deep" || mode === "media" || mode === "seo") {
