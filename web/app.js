@@ -8710,4 +8710,75 @@ document.addEventListener("click",function(e){
         if(window.__baz260.onAction)window.__baz260.onAction(i.action,i);}};}),t);
   }catch(_){}
 });
+window.__baz260.onAction=function(action,item){
+  if(action==="speak"&&typeof window.speakText==="function")window.speakText(item&&item.text||"");
+  else if(action==="open"&&item&&item.url)window.open(item.url,"_blank","noopener,noreferrer");
+  else if(action==="share"&&navigator.share)navigator.share({title:item&&item.title||"BAZ",url:item&&item.url||location.href}).catch(function(){});
+  else if(action==="save"&&item&&item.url){try{var fav=JSON.parse(localStorage.getItem("baz_favorites")||"[]");fav.unshift({title:item.title||"BAZ",url:item.url,t:Date.now()});localStorage.setItem("baz_favorites",JSON.stringify(fav.slice(0,50)));}catch(_){}}
+};
+function attachBaz260Triggers(){
+  var view=document.querySelector('.baz253-view[data-panel="bagay-nef"], .baz253-view');
+  if(!view)return;
+  /* 1. Lightbox trigger on Moun k ap fè bagay thumbnails */
+  var imgs=[].slice.call(view.querySelectorAll(".baz258-moun-card img, .baz-dyn-media img"));
+  if(imgs.length){
+    var gallery=imgs.map(function(im){
+      var card=im.closest("button,a,article,.baz258-moun-card,.baz-dyn-card");
+      var t=(card&&card.querySelector("b,h3,h4"))?card.querySelector("b,h3,h4").textContent.trim():"BAZ";
+      return {src:im.currentSrc||im.src,title:t};
+    });
+    var galJson=JSON.stringify(gallery);
+    imgs.forEach(function(im,i){
+      if(im.dataset.bazLbBound)return;
+      im.dataset.bazLbBound="1";
+      im.setAttribute("data-baz-lightbox",galJson);
+      im.setAttribute("data-baz-index",String(i));
+      im.style.cursor="zoom-in";
+      im.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();lb.open(JSON.parse(galJson),i);});
+    });
+  }
+  /* 2. Plis opsyon trigger on sports cards */
+  view.querySelectorAll(".baz-sp-card").forEach(function(card){
+    if(card.querySelector(".baz260-plis-trigger"))return;
+    var badge=card.querySelector(".baz-lg-badge")||card.firstElementChild;
+    if(!badge)return;
+    var title=(card.textContent||"").replace(/\s+/g," ").trim().slice(0,80);
+    var url=(card.querySelector("a")&&card.querySelector("a").href)||card.dataset.url||"https://www.espn.com";
+    var plisItems=[
+      {label:"Louvri sou ESPN",action:"open",url:url,title:title},
+      {label:"Pataje lyen an",action:"share",url:url,title:title},
+      {label:"Sove nan Koleksyon",action:"save",url:url,title:title},
+      {label:"Li rezime awotvwa",action:"speak",text:title}
+    ];
+    var btn=document.createElement("button");
+    btn.type="button";
+    btn.className="baz260-plis-trigger";
+    btn.setAttribute("aria-label","Plis opsyon");
+    btn.textContent="Plis ⋯";
+    btn.setAttribute("data-baz-plis",JSON.stringify(plisItems));
+    btn.addEventListener("click",function(ev){
+      ev.preventDefault();ev.stopPropagation();
+      pl.open(plisItems.map(function(i){
+        return {label:i.label,onSelect:function(){if(window.__baz260.onAction)window.__baz260.onAction(i.action,i);}};
+      }),btn);
+    });
+    var hdr=card.querySelector(".baz-sp-head")||badge.parentNode;
+    if(hdr){hdr.appendChild(btn);}else{card.appendChild(btn);}
+  });
+  /* 3. Mini-player trigger on first social/live row */
+  var firstSoc=view.querySelector(".baz253-list .baz253-item, .baz-soc-card, #b253-soc-slot button, #b253-soc-slot a");
+  if(firstSoc&&!view.querySelector(".baz260-mp-trigger")){
+    var mpItem={title:"Videyo an dirèk — #Ayiti",src:""};
+    var mpBtn=document.createElement("button");
+    mpBtn.type="button";
+    mpBtn.className="baz260-mp-trigger";
+    mpBtn.textContent="▶ Koute";
+    mpBtn.setAttribute("aria-label","Louvri mini-player");
+    mpBtn.setAttribute("data-baz-miniplayer",JSON.stringify(mpItem));
+    mpBtn.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();mp.open(mpItem);});
+    firstSoc.parentNode&&firstSoc.parentNode.insertBefore(mpBtn,firstSoc);
+  }
+}
+new MutationObserver(function(){attachBaz260Triggers();}).observe(document.body,{childList:true,subtree:true});
+setTimeout(attachBaz260Triggers,800);
 })();
