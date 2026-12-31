@@ -2356,18 +2356,24 @@ const SPORT_LEAGUES={
   "Premier League":"soccer/eng.1","La Liga":"soccer/esp.1","Ligue 1":"soccer/fra.1",
   "MLS":"soccer/usa.1","Champions League":"soccer/uefa.champions","NBA":"basketball/nba",
   "NFL":"football/nfl","MLB":"baseball/mlb","NHL":"hockey/nhl","WNBA":"basketball/wnba"};
+const LEAGUE_ALIASES={"foutbòl ayiti / grenadye":"soccer/fifa.world","grenadye":"soccer/fifa.world","haiti":"soccer/fifa.world"};
+const LEAGUE_LABEL_BY_PATH={"soccer/fifa.world":"Foutbòl Entènasyonal","soccer/eng.1":"Premier League","soccer/esp.1":"La Liga","soccer/fra.1":"Ligue 1","soccer/usa.1":"MLS","soccer/uefa.champions":"Champions League","basketball/nba":"NBA","football/nfl":"NFL","baseball/mlb":"MLB","hockey/nhl":"NHL","basketball/wnba":"WNBA"};
+function _coord(v){return (v===null||v===undefined||v==="")?NaN:Number(v);}
+function _validCoords(lat,lon){return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&!(lat===0&&lon===0);}
 const _WX={0:"syèl klè",1:"prèske klè",2:"kèk nwaj",3:"nwaj",45:"bwouya",48:"bwouya",
  51:"ti lapli fen",53:"lapli fen",55:"lapli fen fò",61:"ti lapli",63:"lapli",65:"gwo lapli",
  71:"ti nèj",73:"nèj",75:"gwo nèj",80:"ti lapli kout",81:"lapli kout",82:"gwo lapli kout",
  95:"loraj",96:"loraj ak lagrèl",99:"gwo loraj ak lagrèl"};
 async function fetchWeatherFree(opts={},signal){
   try{
-    let lat=Number(opts.lat),lon=Number(opts.lon),place=String(opts.city||opts.place||"").trim();
-    if((!Number.isFinite(lat)||!Number.isFinite(lon))&&place){
+    let lat=_coord(opts.lat),lon=_coord(opts.lon),place=String(opts.city||opts.place||"").trim();
+    if(!_validCoords(lat,lon)&&place){
       const g=await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name="+encodeURIComponent(place),{signal});
       if(g.ok){const gd=await g.json();const r=(gd.results||[])[0];
-        if(r){lat=r.latitude;lon=r.longitude;place=[r.name,r.admin1,r.country].filter(Boolean).join(", ");}}}
-    if(!Number.isFinite(lat)||!Number.isFinite(lon)){lat=18.5944;lon=-72.3074;place=place||"Pòtoprens, Ayiti";}
+        if(r){lat=_coord(r.latitude);lon=_coord(r.longitude);place=[r.name,r.admin1,r.country].filter(Boolean).join(", ");}}}
+    if(!_validCoords(lat,lon))return {error:"choose_location",needs_location:true,
+      message:"Chwazi yon kote pou meteyo, oswa aktive lokalizasyon aparèy la."};
+    if(!place)place="Kote w ye a";
     const u=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
       "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation"+
       "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=4&timezone=auto";
@@ -2390,8 +2396,12 @@ async function fetchSportsFree(opts={},signal){
   const wanted=(Array.isArray(opts.leagues)&&opts.leagues.length?opts.leagues:
     ["Foutbòl Entènasyonal","Premier League","NBA","NFL"]).slice(0,6);
   const teams=(Array.isArray(opts.teams)?opts.teams:[]).map(s=>String(s).toLowerCase()).filter(Boolean);
-  const jobs=wanted.map(async(name)=>{
-    const path=SPORT_LEAGUES[name]||String(name);
+  const seenPaths=new Set();
+  const jobs=wanted.filter(name=>{
+    const path=SPORT_LEAGUES[name]||LEAGUE_ALIASES[String(name).trim().toLowerCase()]||String(name);
+    if(seenPaths.has(path))return false; seenPaths.add(path); return true;
+  }).map(async(name)=>{
+    const path=SPORT_LEAGUES[name]||LEAGUE_ALIASES[String(name).trim().toLowerCase()]||String(name);
     if(!/^[a-z]+\/[a-z0-9._-]+$/i.test(path)) return [];
     try{
       const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`,
@@ -2403,7 +2413,10 @@ async function fetchSportsFree(opts={},signal){
         const home=side(cs.find(c=>c.homeAway==="home")||cs[0]),away=side(cs.find(c=>c.homeAway==="away")||cs[1]);
         const state=ev.status?.type?.state||""; const detail=ev.status?.type?.detail||ev.date||"";
         const mine=teams.length&&teams.some(tm=>(home.name+" "+away.name).toLowerCase().includes(tm));
-        return {league:name,title:`${away.name} ${away.score} — ${home.score} ${home.name}`.trim(),
+        const isHaiti=/\bhaiti\b|grenadye/i.test(home.name+" "+away.name);
+        const league=(path==="soccer/fifa.world"&&isHaiti)?"Foutbòl Ayiti / Grenadye":
+          (LEAGUE_LABEL_BY_PATH[path]||d.leagues?.[0]?.name||name);
+        return {league,competition:league,title:`${away.name} ${away.score} — ${home.score} ${home.name}`.trim(),
           home,away,state,detail,date:ev.date||"",mine:!!mine,
           url:ev.links?.[0]?.href||"https://www.espn.com",source:"ESPN",image:home.logo||away.logo||""};
       }).filter(g=>g.home.name&&g.away.name);
@@ -2423,7 +2436,7 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
   const loc = String(userLocation || "").trim();
   try {
     const jobs = [];
-    if (mode === "weather") jobs.push(fetchWeatherFree({city:opts.city||loc},ac.signal).then(w=>w?
+    if (mode === "weather") jobs.push(fetchWeatherFree({city:opts.city||loc,lat:opts.lat,lon:opts.lon},ac.signal).then(w=>w&&w.current?
       [{title:"Meteyo "+w.place,url:w.url,snippet:w.spoken,published_at:new Date().toISOString(),
         source:"Open-Meteo",type:"weather",image:""}]:[]));
     if (mode === "sports") {
@@ -3080,7 +3093,7 @@ export default {
       const u = new URL(request.url);
       const w = await fetchWeatherFree({city:body.city||u.searchParams.get("city")||body.user_location||"",
         lat:body.lat||u.searchParams.get("lat"), lon:body.lon||u.searchParams.get("lon")});
-      return json(w || { error:"meteyo pa disponib kounye a" }, w?200:502);
+      return json(w || { error:"meteyo pa disponib kounye a" }, !w?502:(w.needs_location?400:200));
     }
     if (pathname === "/api/sports" && (request.method === "POST" || request.method === "GET")) {
       let body = {}; try { body = await request.json(); } catch {}

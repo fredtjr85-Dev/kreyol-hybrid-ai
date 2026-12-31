@@ -6843,16 +6843,19 @@ console.log(data.backend, data.response, data.audio_url);`;
     var leagues=ls("baz_sports_leagues",["foutbòl Ayiti / Grenadye","Premier League","NBA"]);
     var teams=String(ls("baz_sports_teams","")).split(",").map(function(s){return s.trim();}).filter(Boolean);
     var city=ls("baz_weather_city","");
+    if(!city){try{var _st=JSON.parse(localStorage.getItem("baz_setup")||"{}");city=_st.city||"";}catch(_){}}
+    var _coords=null;try{var _sv=JSON.parse(localStorage.getItem("baz_last_coords")||"null");
+      if(_sv&&isFinite(_sv.lat)&&isFinite(_sv.lon)&&!(_sv.lat===0&&_sv.lon===0))_coords=_sv;}catch(_){}
     var post=function(path,body){return fetch(apiBase()+path,{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})
       .then(function(r){return r.json();}).catch(function(){return null;});};
     Promise.all([post("/api/discovery",{}),
-                 post("/api/weather",{city:city}),
+                 post("/api/weather",{city:city,lat:_coords?_coords.lat:null,lon:_coords?_coords.lon:null}),
                  post("/api/sports",{leagues:leagues,teams:teams})])
     .then(function(res){
       var items=[];
       var w=res[1];
-      if(w&&w.spoken)items.push({badge:"Meteyo",title:w.place+" — "+(w.current?w.current.condition:"")+
+      if(w&&w.current&&w.spoken)items.push({badge:"Meteyo",title:w.place+" — "+(w.current?w.current.condition:"")+
         " "+Math.round(w.current?w.current.temp_c:0)+"°C",source:"Open-Meteo",
         snippet:w.spoken,url:w.url,image:""});
       var sp=res[2];
@@ -7577,9 +7580,19 @@ function nextQuizItem(){
 /* ===== F. METEYO (MAX 3 WORLD LOCATIONS, ADD/REMOVE/REORDER, SWIPE/DOTS, °F/°C) ===== */
 function getWxCities(){
   var list=lsGet("baz_wx_cities",null);
-  if(Array.isArray(list)&&list.length)return list.slice(0,3);
-  var def="Pòtoprens";try{var st=JSON.parse(localStorage.getItem("baz_setup")||"{}");if(st.city)def=st.city;}catch(_){}
-  return [def];
+  if(Array.isArray(list)){list=list.filter(function(c){return String(c||"").trim();});if(list.length)return list.slice(0,3);}
+  var def="";try{def=localStorage.getItem("baz_weather_city")||"";}catch(_){}
+  if(!def){try{var st=JSON.parse(localStorage.getItem("baz_setup")||"{}");if(st.city)def=st.city;}catch(_){}}
+  if(!def){try{var rp=JSON.parse(localStorage.getItem("baz_region_profile")||"{}");if(rp.place)def=rp.place;}catch(_){}}
+  return def?[def]:[];
+}
+function wxDeviceCoords(){
+  try{var sv=JSON.parse(localStorage.getItem("baz_last_coords")||"null");
+    if(sv&&isFinite(sv.lat)&&isFinite(sv.lon)&&!(sv.lat===0&&sv.lon===0))return{lat:+sv.lat,lon:+sv.lon};}catch(_){}
+  try{if(window.AndroidSystem&&window.AndroidSystem.getLocation){
+    var p=JSON.parse(window.AndroidSystem.getLocation()||"null");
+    if(p&&isFinite(p.lat)&&isFinite(p.lon)&&!(p.lat===0&&p.lon===0))return{lat:+p.lat,lon:+p.lon};}}catch(_){}
+  return null;
 }
 function wxSvg(code){
  var c=+code||0;
@@ -7592,9 +7605,17 @@ function wxSvg(code){
 function loadWeatherCard(slot){
   if(!slot)return;
   var cities=getWxCities(), idx=0, useF=localStorage.getItem("baz_wx_unit")==="F";
+  var deviceCoords=cities.length?null:wxDeviceCoords();
+  if(!cities.length&&!deviceCoords){
+    slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Chwazi yon kote pou meteyo, oswa aktive lokalizasyon aparèy la.</small>'+
+      '<div style="margin-top:8px"><button type="button" class="baz253-btn alt" id="b262-wx-choose">Chwazi kote</button></div></div>';
+    var cb=slot.querySelector("#b262-wx-choose");
+    if(cb)cb.onclick=function(){openWxManager(function(){loadWeatherCard(slot);});};
+    return;
+  }
   function fmt(c){if(c==null||!isFinite(c))return"—";return useF?Math.round(c*9/5+32)+"°":Math.round(c)+"°";}
   function showCity(){
-    var city=cities[idx]||"Pòtoprens";
+    var city=cities[idx]||"";
     function draw(w){
       var cur=w.current||{},days=Array.isArray(w.days)?w.days:[];
       var lows=days.map(function(d){return +d.low_c||0}),highs=days.map(function(d){return +d.high_c||0});
@@ -7602,7 +7623,7 @@ function loadWeatherCard(slot){
       slot.innerHTML='<div class="baz-wx-card">'+
        '<div class="baz255-wx-head"><div class="baz255-wx-dots">'+cities.map(function(c,i){return '<i data-wi="'+i+'" title="'+esc(c)+'" class="'+(i===idx?"on":"")+'"></i>'}).join("")+'</div>'+
        '<button type="button" class="baz253-btn alt" id="b255-wx-mgr" style="padding:4px 10px;font-size:11.5px">+ Kote ('+cities.length+'/3)</button></div>'+
-       '<div class="baz-wx-top"><div><div class="baz-wx-place">'+esc(w.place||city)+'</div>'+
+       '<div class="baz-wx-top"><div><div class="baz-wx-place">'+esc(w.place||city||"Kote w ye a")+'</div>'+
        '<div class="baz-wx-temp">'+fmt(cur.temp_c)+'<button class="baz-wx-unit-btn" type="button" id="b253-wxu">'+(useF?"°F":"°C")+'</button></div>'+
        '<div class="baz-wx-cond">'+esc(cur.condition||"syèl klè")+'</div>'+
        (days[0]?'<div class="baz-wx-hl">Mak '+fmt(days[0].high_c)+' · Min '+fmt(days[0].low_c)+'</div>':'')+'</div>'+
@@ -7626,14 +7647,17 @@ function loadWeatherCard(slot){
         card.addEventListener("touchend",function(e){var dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>45){idx=(idx+(dx<0?1:cities.length-1))%cities.length;showCity();}},{passive:true});
       }
     }
-    fetch(apiBase+"/api/weather?city="+encodeURIComponent(city)).then(function(r){return r.ok?r.json():null}).then(function(d){
-      if(d&&d.current){try{localStorage.setItem("baz_wx_cache_"+city,JSON.stringify({t:Date.now(),d:d}))}catch(_){}draw(d);}
-      else{var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+city)||"null")}catch(_){}
+    var _wxUrl=deviceCoords?apiBase+"/api/weather?lat="+encodeURIComponent(deviceCoords.lat)+"&lon="+encodeURIComponent(deviceCoords.lon)
+      :apiBase+"/api/weather?city="+encodeURIComponent(city);
+    var _wxKey=city||"device";
+    fetch(_wxUrl).then(function(r){return r.ok?r.json():null}).then(function(d){
+      if(d&&d.current){try{localStorage.setItem("baz_wx_cache_"+_wxKey,JSON.stringify({t:Date.now(),d:d}))}catch(_){}draw(d);}
+      else{var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+_wxKey)||"null")}catch(_){}
         if(c&&c.d){draw(c.d);var _st=window.BazMediaHooks?BazMediaHooks.cacheStateFor("weather",c):null;
           if(_st&&_st.state==="stale"){var _n=document.createElement("small");_n.className="baz253-sub baz261-stale";
           _n.textContent=BazMediaHooks.staleLabel(_st);slot.appendChild(_n);}}else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';}
     }).catch(function(){
-      var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+city)||"null")}catch(_){}
+      var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+_wxKey)||"null")}catch(_){}
       if(c&&c.d)draw(c.d);else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';
     });
   }
@@ -7648,11 +7672,11 @@ function openWxManager(onChange){
     '<div class="baz253-row" style="margin-top:10px"><button type="button" class="baz253-btn alt" data-mclose="1">Fèmen</button></div>');
   function paintList(){
     var host=m.querySelector("#wx-list");
-    host.innerHTML=list.map(function(c,i){
+    host.innerHTML=(list.length?list.map(function(c,i){
       return '<div class="baz255-row" style="padding:8px 10px"><span class="lbl">'+esc(c)+'</span>'+
         (i>0?'<button type="button" data-wup="'+i+'" style="background:0;border:0;color:inherit;cursor:pointer">↑</button>':'')+
-        (list.length>1?'<button type="button" data-wrm="'+i+'" style="background:0;border:0;color:#ff6b4a;cursor:pointer">✕</button>':'')+'</div>';
-    }).join("");
+        (list.length>=1?'<button type="button" data-wrm="'+i+'" style="background:0;border:0;color:#ff6b4a;cursor:pointer">✕</button>':'')+'</div>';
+    }).join(""):'<small class="baz253-sub">Pa gen kote chwazi ankò.</small>');
     host.querySelectorAll("[data-wup]").forEach(function(b){b.onclick=function(){var i=+b.dataset.wup;var t=list[i-1];list[i-1]=list[i];list[i]=t;lsSet("baz_wx_cities",list);paintList();if(onChange)onChange();}});
     host.querySelectorAll("[data-wrm]").forEach(function(b){b.onclick=function(){list.splice(+b.dataset.wrm,1);lsSet("baz_wx_cities",list);paintList();if(onChange)onChange();}});
   }
@@ -8582,7 +8606,7 @@ setInterval(function(){
   card.onclick=function(){if(window.__baz253&&window.__baz253.ask)window.__baz253.ask(item.q)};
 },7000);
 
-/* --- Sports 1-2 recap (2.5.11): rankRecaps tier/relevance/availability,
+/* --- Sports 1-2 recap: rankRecaps tier/relevance/availability,
    dedupe, max 2, BOTH open in one in-app frame wrap (function only). --- */
 function baz261OpenRecaps(items){
   var old=document.querySelector(".baz258-frame-wrap");if(old)old.remove();
@@ -8639,7 +8663,7 @@ new MutationObserver(function(){
 /* --- Data proof diag: what is real/cached, with timestamps --- */
 window.__baz259={diag:function(){
   var disc=lsGet("baz_discovery_cache",null);
-  return {version:"2.5.11",discoveryCacheAt:disc?disc.t:null,
+  return {version:"2.5.12",discoveryCacheAt:disc?disc.t:null,
     discoveryCards:disc&&disc.cards?disc.cards.length:0,
     voice:lsGet("baz258_voice_diag",{}),online:navigator.onLine};
 }};

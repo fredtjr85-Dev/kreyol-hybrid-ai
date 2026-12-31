@@ -36,7 +36,7 @@
   }
 
 
-  /* --- 2.5.11: recap ranking, cache TTLs, embed states (function only) --- */
+  /* --- recap ranking, cache TTLs, embed states (function only) --- */
   var CACHE_TTLS = { discovery: 30*60e3, weather: 30*60e3, sports: 5*60e3,
     search: 15*60e3, reply: 24*3600e3, ttsAudio: 7*24*3600e3 };
   function cacheStateFor(endpoint, entry, now) {
