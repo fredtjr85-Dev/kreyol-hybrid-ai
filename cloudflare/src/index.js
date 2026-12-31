@@ -67,7 +67,7 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
   const researchHubLine =
     "\n[SANT ENFÒMASYON & RECHÈCH (BYENVEYAN & SEKIRITE)]: Ou se yon sant enfòmasyon ak rechèch ki itil, onèt, ak byenveyan. Toujou bay sijesyon konstriktif ak pozitif — pa janm bay konsèy danjere, move, manipilatè, oswa malveyan.";
   const searchLine = searchContext
-    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, rich e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous & Referans' anba rapò a." : " Pa mete URL kri nan fraz yo (lyen sous yo ap afiche anba repons lan)."}`
+    ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, rich e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous & Referans' anba rapò a." : " Mete sitasyon anliy [1], [2] apre chak deklarasyon factual ki soti nan rechèch la; pa mete URL kri nan fraz yo."}`
     : "";
   const reportLine = isReport
     ? "\n[MÒD ATIK / RAPÒ / RECHÈCH MILTI-PAJ]: Itilizatè a mande yon rapò rechèch konplè, long, ak bien fòmate. Ignòre limit 1-3 fraz la pou repons sa a! Ekri plizyè paj detaye lè enfòmasyon disponib, separe chak paj ak yon liy `[[PAGE_BREAK]]`:\n- Paj 1: `# Tit`, `## Rezime Egzekitif`, ak `## Kontèks & Baz Istorik`\n- Paj 2: `## Analiz Pwofon & Done Kle` (sou-tit klè, lis pwen rich, tablo konparezon lè sa itil)\n- Paj 3: `## Enpak, Defi, Tandans & Rekòmandasyon Pratik` (byenveyan ak konstriktif)\n- Dènye Paj: `## Konklizyon` epi `## Sous & Referans` ak lis nimewote sous verifye ki soti nan rechèch la. Pa janm envante okenn URL."
@@ -992,11 +992,23 @@ function getModelCandidates(env) {
 // each user supplies their own key per request (header, transient, never
 // stored/logged). Only $0-priced models are ever requested: catalog filter
 // prompt=0 AND completion=0, models fallback array free-only, provider
-// max_price 0. Catalog is fetched live and cached 6h so the roster stays
+// max_price 0. Catalog is fetched live and cached 12h, cron-synced so the roster stays
 // updated as free models change.
 const OR_CATALOG_URL = "https://openrouter.ai/api/v1/models";
 const OR_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
 let _orCatalog = { at: 0, models: [] };
+const OR_REGISTRY_KEY = "openrouter:registry:v2";
+const OR_REGISTRY_TTL_S = 43200; // 12h; cron refreshes every 12h
+const OR_POOLS = ["chat_reasoning","vision_multimodal","fast_chat","tool_calling","long_context"];
+// Preferred chains (order 270) — used ONLY if still present AND $0 in the
+// live catalog at sync time; otherwise ranked pool order takes over.
+const OR_PREFERRED = {
+  vision_multimodal: ["nvidia/nemotron-3.5-super-vl:free","google/gemma-4-31b-it:free","openrouter/free"],
+  chat_reasoning: ["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free","openrouter/free"],
+  fast_chat: ["nvidia/nemotron-3.5-lightning:free","liquid/lfm-3-1.7b:free","openrouter/free"],
+  tool_calling: [], long_context: [],
+};
+const OR_KREYOL_QUERIES = ["Ki moun ki Premye Minis Ayiti kounye a?","Ki dènye nouvèl Ayiti jodi a?","Ki lè li ye kounye a, e ki kote m ye?"];
 function _orIsFree(m) {
   const pr = m?.pricing || {};
   const out = m?.architecture?.output_modalities || ["text"];
@@ -1006,6 +1018,8 @@ function _orIsFree(m) {
 }
 function _orClassify(prompt, isReport) {
   const q = String(prompt || "");
+  if (/\b(foto|photo|imaj|image|kamera|camera|dokiman|document|pdf|eskane|scan|vizyon|vision)\b/i.test(q)) return "vision_multimodal";
+  if (/\b(zouti|tool|fonksyon rele|function call|api call)\b/i.test(q)) return "tool_calling";
   if (isReport || q.length > 1200 || /\b(rapò|rapport|report|atik|article|ese|essay|plan detaye|detailed plan)\b/i.test(q)) return "long";
   if (/```|\b(kòd|code|coding|javascript|python|java|bug|debug|fonksyon|function|api|sql|html|css|erè|error|script)\b/i.test(q)) return "code";
   if (/\b(kalkile|calculate|matematik|math|pwouve|prove|rezonman|reasoning|lojik|logic|pwobabilite|probability|ekwasyon|equation)\b/i.test(q) || /\d+\s*[+\-*/x×]\s*\d+/.test(q)) return "reasoning";
@@ -1023,28 +1037,63 @@ function _orScore(m, task) {
     + ((m.architecture?.input_modalities || []).includes("image") ? 3 : 0)
     + Math.max(0, 6 - (Date.now() / 1000 - (m.created || 0)) / 86400 / 30);
   if (task === "code") sc += (aa.coding_index || 0) * 1.5 + (/coder|code|glm|flint|toolcall/.test(id) ? 18 : 0);
-  if (task === "reasoning") sc += (/reasoning|thinking|intellect|ultra|glm/.test(id) ? 16 : 0);
-  if (task === "long") sc += ctx * 30 + (/ultra|glm|intellect|nemotron-3/.test(id) ? 10 : 0);
-  if (task === "fast") sc += (/flash|lightning|nano|mini|lfm|gemma/.test(id) ? 16 : 0) - Math.min(sizeB, 600) / 60;
+  if (task === "reasoning" || task === "chat_reasoning") sc += (/reasoning|thinking|intellect|ultra|glm/.test(id) ? 16 : 0);
+  if (task === "long" || task === "long_context") sc += ctx * 30 + (/ultra|glm|intellect|nemotron-3/.test(id) ? 10 : 0);
+  if (task === "fast" || task === "fast_chat") sc += (/flash|lightning|nano|mini|lfm|gemma/.test(id) ? 16 : 0) - Math.min(sizeB, 600) / 60;
   if (task === "general") sc += (/gemma|glm|nemotron|intellect/.test(id) ? 8 : 0);
   if (id === "openrouter/free") sc -= 5; // explicit ranked picks first; router is safety net
   return sc;
 }
+function _orPoolFor(task, mode) {
+  if (OR_POOLS.includes(mode)) return mode;
+  return { code:"chat_reasoning", reasoning:"chat_reasoning", general:"chat_reasoning",
+    long:"long_context", fast:"fast_chat" }[task] || task || "chat_reasoning";
+}
 function _orRank(models, task, mode) {
-  const t = ["code","reasoning","long","fast"].includes(mode) ? mode : task;
-  return (models || []).filter(_orIsFree)
+  const pool = _orPoolFor(task, mode);
+  const t = pool;
+  let poolModels = (models || []).filter(_orIsFree);
+  if (pool === "vision_multimodal") poolModels = poolModels.filter(m=>(m.architecture?.input_modalities||[]).includes("image"));
+  if (pool === "tool_calling") poolModels = poolModels.filter(m=>(m.supported_parameters||[]).includes("tools"));
+  if (pool === "long_context") poolModels = poolModels.filter(m=>(Number(m.context_length)||0) >= 262144);
+  const ranked = poolModels
     .map((m) => ({ id: m.id, name: m.name || m.id, context: m.context_length || 0,
       vision: (m.architecture?.input_modalities || []).includes("image"),
       tools: (m.supported_parameters || []).includes("tools"),
       score: Math.round(_orScore(m, t) * 10) / 10 }))
     .sort((a, b) => b.score - a.score);
+  const pref = OR_PREFERRED[pool] || [];
+  const head = pref.map(id=>ranked.find(m=>m.id===id)).filter(Boolean);
+  return [...head, ...ranked.filter(m=>!pref.includes(m.id))];
+}
+function _orBuildRegistry(models, at = Date.now()) {
+  const pools = {};
+  for (const pool of OR_POOLS) pools[pool] = _orRank(models, pool, pool).slice(0,8)
+    .map(m=>({ id:m.id, name:m.name, context:m.context, vision:m.vision, tools:m.tools,
+      score:m.score, pricing:{ prompt:"0", completion:"0" } }));
+  return { version:2, updated_at:new Date(at).toISOString(), source:OR_CATALOG_URL,
+    ttl_seconds:OR_REGISTRY_TTL_S, pools,
+    counts:Object.fromEntries(OR_POOLS.map(k=>[k,pools[k].length])) };
+}
+async function _orSyncRegistry(env, fetchFn) {
+  const r = fetchFn ? await fetchFn(OR_CATALOG_URL,{}) : await _fetchTimeout(OR_CATALOG_URL,{},8000);
+  if (!r.ok) throw new Error(`catalog HTTP ${r.status}`);
+  const data = await r.json();
+  const models = (data.data||[]).filter(_orIsFree);
+  if (!models.length) throw new Error("no free models in catalog");
+  _orCatalog = { at:Date.now(), models };
+  const registry = _orBuildRegistry(models, _orCatalog.at);
+  const kv = env?.SEARCH_CACHE_KV;
+  if (kv) { await kv.put(OR_REGISTRY_KEY, JSON.stringify(registry), { expirationTtl:OR_REGISTRY_TTL_S }).catch(()=>{});
+    await kv.put("openrouter:free-catalog:v1", JSON.stringify(_orCatalog), { expirationTtl:OR_REGISTRY_TTL_S }).catch(()=>{}); }
+  return registry;
 }
 async function _orFreeCatalog(env) {
-  if (_orCatalog.models.length && Date.now() - _orCatalog.at < 6 * 3600e3) return _orCatalog;
+  if (_orCatalog.models.length && Date.now() - _orCatalog.at < 12 * 3600e3) return _orCatalog;
   try {
     const kv = env?.SEARCH_CACHE_KV;
     if (kv) { const hit = await kv.get("openrouter:free-catalog:v1", "json").catch(() => null);
-      if (hit?.models?.length && Date.now() - hit.at < 6 * 3600e3) { _orCatalog = hit; return hit; } }
+      if (hit?.models?.length && Date.now() - hit.at < 12 * 3600e3) { _orCatalog = hit; return hit; } }
     const r = await _fetchTimeout(OR_CATALOG_URL, {}, 6000);
     if (!r.ok) throw new Error(`catalog HTTP ${r.status}`);
     const data = await r.json();
@@ -1052,7 +1101,7 @@ async function _orFreeCatalog(env) {
     if (!models.length) throw new Error("no free models in catalog");
     _orCatalog = { at: Date.now(), models };
     if (kv) await kv.put("openrouter:free-catalog:v1", JSON.stringify(_orCatalog),
-      { expirationTtl: 21600 }).catch(() => {});
+      { expirationTtl: OR_REGISTRY_TTL_S }).catch(() => {});
   } catch (e) {
     if (!_orCatalog.models.length)
       _orCatalog = { at: Date.now(), models: [{ id: "openrouter/free", name: "Free Models Router",
@@ -1062,14 +1111,14 @@ async function _orFreeCatalog(env) {
   }
   return _orCatalog;
 }
-function _orRequestBody(ranked, messages, task, mode, isReport, stream) {
-  const picks = ranked.slice(0, 3).map((m) => m.id);
+function _orRequestBody(ranked, messages, task, mode, isReport, stream, factual = false) {
+  const picks = ranked.slice(0, 4).map((m) => m.id);
   if (!picks.includes("openrouter/free")) picks.push("openrouter/free");
   return { models: picks, messages, stream: Boolean(stream),
-    temperature: task === "code" || task === "reasoning" ? 0.3 : 0.55,
+    temperature: factual ? 0.15 : (task === "code" || task === "chat_reasoning" ? 0.3 : 0.55),
     max_tokens: isReport ? 4096 : 1024,
     provider: { allow_fallbacks: true, data_collection: "deny",
-      sort: (mode === "fast" || task === "fast") ? "latency" : "throughput",
+      sort: (mode === "fast_chat" || task === "fast_chat") ? "latency" : "throughput",
       max_price: { prompt: 0, completion: 0 } } };
 }
 async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", mode = "auto") {
@@ -1083,22 +1132,40 @@ async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, use
   for (const t of turns) if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim())
     messages.push({ role: t.role, content: String(t.content).trim() });
   messages.push({ role: "user", content: prompt });
-  const resp = await _fetchTimeout(OR_CHAT_URL, { method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json",
-      "HTTP-Referer": "https://kreyol-hybrid-ai.fjtrealestate.workers.dev", "X-Title": "BAZ" },
-    body: JSON.stringify(_orRequestBody(ranked, messages, task, mode, isReport, false)) }, 45000);
-  if (!resp.ok) { const t = await resp.text().catch(() => "");
-    throw new Error(`OpenRouter HTTP ${resp.status}: ${t.slice(0, 140)}`); }
-  const data = await resp.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) throw new Error("OpenRouter returned empty content");
-  return { text: String(content).trim(), model: data.model || ranked[0]?.id || "openrouter/free",
-    truncated: data?.choices?.[0]?.finish_reason === "length",
-    or_task: task, or_picks: ranked.slice(0, 3).map((m) => m.id),
-    or_cost: Number(data?.usage?.cost ?? 0) };
+  const factual = Boolean(searchContext) || /nouvèl|news|aktyalite|premye minis/i.test(prompt);
+  const chain = [...ranked.slice(0,4).map(m=>m.id)];
+  if (!chain.includes("openrouter/free")) chain.push("openrouter/free");
+  const fetchFn = env?.__orFetch || null; const attempts = []; let lastErr = null;
+  for (const modelId of chain) {
+    try {
+      const body = { ..._orRequestBody(ranked, messages, task, mode, isReport, false, factual), model: modelId };
+      delete body.models;
+      const init = { method:"POST", headers:{ Authorization:`Bearer ${key}`, "Content-Type":"application/json",
+        "HTTP-Referer":"https://kreyol-hybrid-ai.fjtrealestate.workers.dev", "X-Title":"BAZ" },
+        body: JSON.stringify(body) };
+      const resp = fetchFn ? await fetchFn(OR_CHAT_URL, init) : await _fetchTimeout(OR_CHAT_URL, init, 20000);
+      if (!resp.ok) { const t = await resp.text().catch(()=>"");
+        attempts.push({ model:modelId, status:resp.status });
+        if (resp.status === 429 || resp.status >= 500) { lastErr = new Error(`OpenRouter HTTP ${resp.status}`); continue; }
+        throw new Error(`OpenRouter HTTP ${resp.status}: ${t.slice(0,140)}`); }
+      const data = await resp.json();
+      const content = data?.choices?.[0]?.message?.content;
+      if (!content || !String(content).trim()) { attempts.push({ model:modelId, status:"empty" });
+        lastErr = new Error("OpenRouter returned empty content"); continue; }
+      attempts.push({ model:modelId, status:200 });
+      return { text:String(content).trim(), model:data.model || modelId,
+        truncated:data?.choices?.[0]?.finish_reason === "length",
+        or_task:task, or_pool:_orPoolFor(task,mode), or_picks:chain, or_attempts:attempts,
+        or_cost:Number(data?.usage?.cost ?? 0) };
+    } catch (e) { attempts.push({ model:modelId, status:String(e?.name||"error") }); lastErr = e;
+      if (/HTTP 4(?!29)/.test(String(e?.message||""))) throw e; }
+  }
+  throw lastErr || new Error("OpenRouter all free models failed");
 }
-export const __bazOpenRouter = { isFree: _orIsFree, classify: _orClassify,
-  rank: _orRank, requestBody: _orRequestBody };
+export const __bazOpenRouter = { isFree:_orIsFree, classify:_orClassify, rank:_orRank,
+  requestBody:_orRequestBody, pools:OR_POOLS, preferred:OR_PREFERRED, poolFor:_orPoolFor,
+  buildRegistry:_orBuildRegistry, syncRegistry:_orSyncRegistry, registryKey:OR_REGISTRY_KEY,
+  registryTtlS:OR_REGISTRY_TTL_S, kreyolQueries:OR_KREYOL_QUERIES, call:callOpenRouterLLM };
 
 async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
@@ -3179,6 +3246,10 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(_orSyncRegistry(env).catch(e=>console.log(JSON.stringify(
+      { event:"openrouter_registry_sync_failed", error:String(e).slice(0,160) }))));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -3225,7 +3296,8 @@ export default {
       return json({ provider: "openrouter", zero_cost: true, byok_required: true,
         note: "Free models need your own OpenRouter key; limits 20/min, 50/day (1000/day after $10 lifetime credits). BAZ never uses a shared key.",
         catalog_updated_at: new Date(catalog.at).toISOString(),
-        task, models: _orRank(catalog.models, task, task).slice(0, 12) });
+        task, pool:_orPoolFor(task,task), registry:_orBuildRegistry(catalog.models, catalog.at),
+        models: _orRank(catalog.models, task, task).slice(0, 12) });
     }
     if (pathname === "/api/config" && request.method === "GET") {
       const ttsSpaceUrl = String(env.TTS_SPACE_URL || "").trim().replace(/\/+$/, "");

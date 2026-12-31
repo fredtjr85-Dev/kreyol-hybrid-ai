@@ -43,4 +43,40 @@ t("catalog live-updated + cached, fallback chain preserved",()=>{
   assert.ok(worker.includes("openrouter:free-catalog:v1"));
   assert.ok(worker.includes("callGeminiLLM")&&worker.includes("callGroqLLM")&&worker.includes("callDuckAiLLM"));
   assert.ok(worker.includes("/api/models/openrouter"));});
+t("270 pools + preferred chains verified-shape",()=>{
+  assert.deepEqual(OR.pools,["chat_reasoning","vision_multimodal","fast_chat","tool_calling","long_context"]);
+  assert.equal(OR.preferred.vision_multimodal[0],"nvidia/nemotron-3.5-super-vl:free");
+  assert.equal(OR.preferred.chat_reasoning[0],"z-ai/glm-5.3:free");
+  assert.equal(OR.preferred.fast_chat[0],"nvidia/nemotron-3.5-lightning:free");
+  assert.equal(OR.classify("Gade foto sa"),"vision_multimodal");
+  const cat=[free("google/gemma-4-31b-it:free",{architecture:{input_modalities:["text","image"],output_modalities:["text"]}}),
+    free("nvidia/nemotron-3.5-super-vl:free",{architecture:{input_modalities:["text","image"],output_modalities:["text"]}}),
+    free("z-ai/glm-5.3:free"),free("openrouter/free",{architecture:{input_modalities:["text","image"],output_modalities:["text"]}})];
+  assert.equal(OR.rank(cat,"vision_multimodal","auto")[0].id,"nvidia/nemotron-3.5-super-vl:free");
+  const reg=OR.buildRegistry(cat,0);
+  assert.equal(reg.version,2); assert.equal(reg.ttl_seconds,43200);
+  for(const k of OR.pools) assert.ok(Array.isArray(reg.pools[k]),k);
+  assert.ok(worker.includes("openrouter:registry:v2")&&worker.includes("scheduled"));
+  assert.ok(fs.readFileSync(new URL("../cloudflare/wrangler.jsonc",import.meta.url),"utf8").includes("17 */12 * * *"));});
+t("factual temperature 0.15 grounded",()=>{
+  const b=OR.requestBody(OR.rank([free("z-ai/glm-5.3:free")],"chat_reasoning","auto"),
+    [{role:"system",content:"x"}], "chat_reasoning","auto",false,false,true);
+  assert.equal(b.temperature,0.15); assert.ok(worker.includes("sitasyon anliy [1]"));});
+// simulated 429 -> next model -> success (no key, injected fetch)
+{
+  const cat=[free("z-ai/glm-5.3:free"),free("nvidia/nemotron-3-ultra-550b-a55b:free"),free("openrouter/free")];
+  let calls=[];
+  const fakeFetch=async(url,init)=>{
+    if(String(url).includes("/models")) return {ok:true,json:async()=>({data:cat})};
+    const body=JSON.parse(init.body); calls.push(body.model);
+    if(body.model==="z-ai/glm-5.3:free") return {ok:false,status:429,text:async()=>"rate limited"};
+    return {ok:true,status:200,json:async()=>({model:body.model,usage:{cost:0},
+      choices:[{message:{content:"Wi, m la."},finish_reason:"stop"}]})};};
+  const env={__orFetch:fakeFetch};
+  // prime catalog via sync with injected fetch
+  await OR.syncRegistry(env, fakeFetch);
+  const res=await OR.call("sk-or-testtesttesttest1234","Ki dènye nouvèl Ayiti?",[],env,"","ht","","[1] sous",false,"","chat_reasoning");
+  assert.deepEqual(calls,["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free"]);
+  assert.equal(res.or_attempts[0].status,429); assert.equal(res.model,"nvidia/nemotron-3-ultra-550b-a55b:free");
+  n++; console.log("ok simulated 429 fallback chain",JSON.stringify(res.or_attempts));}
 console.log(`baz270 ${n}/${n} PASS`);

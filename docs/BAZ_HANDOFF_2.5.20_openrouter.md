@@ -32,3 +32,26 @@ Live chat with a real user key + device proof pending Fred.
 ## Holds
 No deploy, no APK build, /app-version stays 2.5.5/255, no Treg, no main.
 Antigravity: style Paramèt card, build only after Fred approval.
+
+## 270 exact-order alignment
+- Cron `17 */12 * * *` -> scheduled() -> _orSyncRegistry: GET /models,
+  filter prompt="0" AND completion="0" (prefer :free), KV
+  `openrouter:registry:v2` TTL 43200s. Schema:
+  {version:2, updated_at, source, ttl_seconds:43200,
+   pools:{chat_reasoning|vision_multimodal|fast_chat|tool_calling|long_context:
+     [{id,name,context,vision,tools,score,pricing:{prompt:"0",completion:"0"}}]},
+   counts:{pool:n}}
+- Preferred chains (only if live-catalog present + $0; verified live
+  2026-12-31, all 7 exist free, catalog 489 models / 18 zero-price):
+  vision nemotron-3.5-super-vl:free -> gemma-4-31b-it:free -> openrouter/free;
+  reasoning glm-5.3:free -> nemotron-3-ultra-550b-a55b:free -> openrouter/free;
+  fast nemotron-3.5-lightning:free -> lfm-3-1.7b:free -> openrouter/free,
+  then existing Gemini/Groq/Duck chain.
+- Sequential per-model failover on 429/5xx/timeout/empty (attempts diag);
+  simulated 429 test: glm-5.3 429 -> nemotron-ultra 200, baz270 9/9.
+- Grounded: same buildSystemPrompt (date/location/search context, inline
+  [1][2] citation rule, Kreyòl), factual/news temperature 0.15.
+- Kreyòl 3-query scoring: tools/openrouter_kreyol_score.mjs (BYOK).
+  NO key available in this run -> raw model outputs NOT collected, honest
+  no-run; promotion to primary stays on preferred-chain + live-catalog
+  evidence until Fred/user-key scoring run.
