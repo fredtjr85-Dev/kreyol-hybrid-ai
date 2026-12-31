@@ -22,7 +22,7 @@
   // placeholder id makes wrangler deploy fail loudly instead of
   // silently shipping without the cache.
   "kv_namespaces": [
-    { "binding": "SEARCH_CACHE_KV", "id": "REPLACE_WITH_NAMESPACE_ID" }
+    { "binding": "SEARCH_CACHE_KV", "id": "8abb95ea2c59442eafc1a50403f55141" }
   ],
   "vars": {
     "ASR_CLOUD_MODEL": "whisper-large-v3-turbo",
