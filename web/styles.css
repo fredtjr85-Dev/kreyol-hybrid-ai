@@ -4697,5 +4697,495 @@ body.baz258-paramet .baz253-view[data-panel="setup"]{
   .baz261-recap .baz258-webframe{height:155px!important;min-height:0!important}
 }
 
+/* ===== BAZ 2.5.18 DESIGN: FLOATING PLAY/PAUSE, RETRY ROW, EDIT PROMPT, RECOMMENDATION CARDS ===== */
+/* 1. Floating Play/Pause pill (#baz-float-pp): crisp, unobstructed top-right frost */
+.baz-float-pp{
+  position:fixed!important;
+  top:calc(var(--header-h, 64px) + max(8px, env(safe-area-inset-top, 0px)))!important;
+  right:12px!important;
+  z-index:88!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  padding:8px 14px 8px 12px!important;
+  border-radius:999px!important;
+  border:1px solid rgba(130,255,222,.42)!important;
+  background:
+    radial-gradient(120px 50px at 0% 50%, rgba(10,186,122,.28), transparent 70%),
+    linear-gradient(135deg, rgba(5,29,24,.95), rgba(8,26,44,.95))!important;
+  backdrop-filter:blur(22px) saturate(150%)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(150%)!important;
+  color:#f2fbf8!important;
+  font-size:12.5px!important;
+  font-weight:700!important;
+  letter-spacing:.01em!important;
+  box-shadow:0 12px 30px rgba(0,0,0,.52), 0 0 0 2px rgba(10,186,122,.16), inset 0 1px 0 rgba(255,255,255,.14)!important;
+}
+.baz-float-pp.paused{
+  border-color:rgba(255,194,75,.62)!important;
+  background:
+    radial-gradient(120px 50px at 0% 50%, rgba(255,194,75,.24), transparent 70%),
+    linear-gradient(135deg, rgba(32,25,8,.95), rgba(14,22,20,.95))!important;
+  box-shadow:0 12px 30px rgba(0,0,0,.52), 0 0 0 2px rgba(255,194,75,.20), inset 0 1px 0 rgba(255,255,255,.12)!important;
+}
+.baz-float-pp .pp-dot{
+  width:8px!important;
+  height:8px!important;
+}
+.baz-float-pp:active{transform:scale(.95)!important}
+
+/* 2. Retry Row (.baz-retry-row): frosted inline error recovery bar */
+.baz-retry-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-top:8px;
+  padding:9px 11px;
+  border-radius:14px;
+  background:
+    radial-gradient(180px 70px at 0% 50%, rgba(255,90,42,.16), transparent 72%),
+    rgba(24,18,16,.88);
+  border:1px solid rgba(255,90,42,.34);
+  box-shadow:0 8px 20px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06);
+  box-sizing:border-box;
+  max-width:100%;
+}
+.baz-retry-meta{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  color:#ffd7c9;
+  font-size:12.5px;
+  font-weight:600;
+  line-height:1.3;
+}
+.baz-retry-meta svg{width:16px;height:16px;flex:0 0 16px;stroke:#FF5A2A;fill:none;stroke-width:2}
+.baz-retry-btn{
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:7px 13px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.36);
+  background:linear-gradient(135deg, rgba(10,186,122,.28), rgba(24,107,255,.28));
+  color:#f2fbf8;
+  font:inherit;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+  transition:transform .14s ease, border-color .14s ease;
+}
+.baz-retry-btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2}
+.baz-retry-btn:active{transform:scale(.95);border-color:#0ABA7A}
+
+/* 3. Edit Prompt (.baz-edit-trigger + .baz-edit-prompt): inline frosted editor */
+.baz-edit-trigger{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  margin-top:5px;
+  padding:4px 9px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.06);
+  color:#a8cdc2;
+  font:inherit;
+  font-size:11px;
+  font-weight:600;
+  cursor:pointer;
+  transition:border-color .15s ease, color .15s ease, background .15s ease;
+}
+.baz-edit-trigger svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+.baz-edit-trigger:active,.baz-edit-trigger:hover{
+  color:#f2fbf8;
+  border-color:rgba(10,186,122,.48);
+  background:rgba(10,186,122,.16);
+}
+.baz-edit-prompt{
+  width:min(100%, 340px);
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  padding:11px 12px;
+  border-radius:18px;
+  background:
+    radial-gradient(240px 100px at 100% 0%, rgba(24,107,255,.16), transparent 70%),
+    rgba(6,30,25,.96);
+  border:1px solid rgba(10,186,122,.48);
+  box-shadow:0 14px 32px rgba(0,0,0,.44), 0 0 0 2px rgba(10,186,122,.14), inset 0 1px 0 rgba(255,255,255,.09);
+  box-sizing:border-box;
+}
+.baz-edit-label{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  color:#79f4cb;
+}
+.baz-edit-ta{
+  width:100%;
+  min-height:66px;
+  resize:vertical;
+  padding:9px 11px;
+  border-radius:12px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(3,17,14,.86);
+  color:#f2fbf8;
+  font:inherit;
+  font-size:14px;
+  line-height:1.42;
+  outline:none;
+  box-sizing:border-box;
+}
+.baz-edit-ta:focus{border-color:#0ABA7A;box-shadow:0 0 0 2px rgba(10,186,122,.18)}
+.baz-edit-actions{
+  display:flex;
+  justify-content:flex-end;
+  gap:8px;
+}
+.baz-edit-cancel{
+  padding:7px 14px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);
+  color:#d9f0ea;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:600;
+  cursor:pointer;
+}
+.baz-edit-save{
+  padding:7px 15px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.36);
+  background:linear-gradient(135deg, #0ABA7A, #186BFF);
+  color:#fff;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:700;
+  box-shadow:0 6px 16px rgba(24,107,255,.32);
+  cursor:pointer;
+}
+.baz-edit-cancel:active,.baz-edit-save:active{transform:scale(.95)}
+
+/* 4. Recommendation Cards (.baz-rec-grid / .baz-rec-card) + polished follow-up chips */
+.baz-rec-wrap{
+  margin-top:10px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  width:100%;
+  max-width:100%;
+  box-sizing:border-box;
+}
+.baz-rec-head{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  color:#79f4cb;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.baz-rec-head svg{width:14px;height:14px;flex:0 0 14px;stroke:currentColor;fill:none;stroke-width:2}
+body:has(.baz-float-pp.visible) .chat-stream{padding-top:52px!important}
+.baz-rec-grid{
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:8px;
+}
+.baz-rec-card{
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  padding:11px 11px;
+  border-radius:16px;
+  border:1px solid rgba(255,255,255,.12);
+  border-top:2px solid rgba(10,186,122,.58);
+  background:
+    radial-gradient(140px 80px at 100% 0%, rgba(24,107,255,.14), transparent 72%),
+    linear-gradient(155deg, rgba(10,36,31,.94), rgba(6,23,21,.96));
+  box-shadow:0 8px 22px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.08);
+  color:#f2fbf8;
+  text-align:left;
+  font:inherit;
+  cursor:pointer;
+  min-width:0;
+  transition:transform .15s ease, border-color .15s ease;
+}
+.baz-rec-card:nth-child(even){border-top-color:rgba(24,107,255,.65)}
+.baz-rec-card:nth-child(3n){border-top-color:rgba(255,194,75,.68)}
+.baz-rec-card:active{transform:scale(.97);border-color:rgba(130,255,222,.48)}
+.baz-rec-ic{
+  flex:0 0 28px;
+  width:28px;
+  height:28px;
+  border-radius:9px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:linear-gradient(135deg, rgba(10,186,122,.28), rgba(24,107,255,.28));
+  border:1px solid rgba(255,255,255,.14);
+  color:#8ff5d3;
+}
+.baz-rec-ic svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2}
+.baz-rec-body{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+  flex:1 1 auto;
+}
+.baz-rec-body b{
+  font-size:12.5px;
+  font-weight:700;
+  line-height:1.28;
+  color:#f2fbf8;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.baz-rec-body small{
+  font-size:11px;
+  color:#9dc4b9;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.followup-chips button,.msg-chips button{
+  border-radius:999px!important;
+  border:1px solid rgba(130,255,222,.24)!important;
+  background:linear-gradient(135deg, rgba(10,186,122,.14), rgba(24,107,255,.14))!important;
+  color:#e8faf4!important;
+  font-weight:600!important;
+  padding:7px 13px!important;
+}
+@media (max-width:380px){
+  .baz-float-pp{right:8px!important;padding:7px 11px!important;font-size:12px!important}
+  .baz-retry-row{padding:8px 9px;gap:8px}
+  .baz-retry-meta{font-size:12px}
+  .baz-rec-grid{grid-template-columns:1fr;gap:7px}
+  .baz-rec-card{padding:10px}
+}
+
+/* ===== BAZ 269 REAL DOM: .baz269-edit, .msg-actions .action-chip, error badge ===== */
+textarea.baz269-edit{
+  width:100%!important;
+  min-height:74px!important;
+  padding:10px 12px!important;
+  border-radius:14px!important;
+  border:1px solid rgba(10,186,122,.52)!important;
+  background:rgba(3,18,15,.94)!important;
+  color:#f2fbf8!important;
+  font:inherit!important;
+  font-size:14px!important;
+  line-height:1.45!important;
+  outline:none!important;
+  box-shadow:0 12px 28px rgba(0,0,0,.42), 0 0 0 2px rgba(10,186,122,.16), inset 0 1px 0 rgba(255,255,255,.06)!important;
+  resize:vertical!important;
+  box-sizing:border-box!important;
+}
+textarea.baz269-edit:focus{
+  border-color:#0ABA7A!important;
+  box-shadow:0 12px 28px rgba(0,0,0,.45), 0 0 0 3px rgba(10,186,122,.22)!important;
+}
+.msg-actions .action-chip{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:5px!important;
+  padding:5px 11px!important;
+  border-radius:999px!important;
+  border:1px solid rgba(255,255,255,.14)!important;
+  background:rgba(10,34,29,.88)!important;
+  color:#d9f0ea!important;
+  font-size:11.5px!important;
+  font-weight:600!important;
+  line-height:1.2!important;
+  white-space:nowrap!important;
+  transition:border-color .15s ease, background .15s ease, transform .14s ease!important;
+}
+.msg-actions .action-chip:active{transform:scale(.95)!important;border-color:rgba(10,186,122,.55)!important}
+.msg-actions button.action-chip[title*="Modifye"],
+.msg-actions button.action-chip[title*="Reeseye"]{
+  border-color:rgba(130,255,222,.26)!important;
+  background:linear-gradient(135deg, rgba(10,186,122,.16), rgba(24,107,255,.14))!important;
+  color:#e8faf4!important;
+}
+.msg-actions span.action-chip{
+  border-color:rgba(255,90,42,.44)!important;
+  background:rgba(255,90,42,.14)!important;
+  color:#ffd7c9!important;
+}
+.msg-user .msg-actions{
+  justify-content:flex-end!important;
+  margin-top:6px!important;
+}
+.msg-assistant .msg-actions{
+  margin-top:8px!important;
+}
+.baz269-retry-wrap{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  margin-top:6px;
+}
+.baz269-retry-wrap button.action-chip{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:6px!important;
+  padding:6px 13px!important;
+  border-radius:999px!important;
+  border:1px solid rgba(130,255,222,.32)!important;
+  background:linear-gradient(135deg, rgba(10,186,122,.22), rgba(24,107,255,.20))!important;
+  color:#f2fbf8!important;
+  font-size:12px!important;
+  font-weight:700!important;
+  cursor:pointer!important;
+}
+.baz269-retry-wrap span.action-chip{
+  display:inline-flex!important;
+  align-items:center!important;
+  padding:5px 11px!important;
+  border-radius:999px!important;
+  border:1px solid rgba(255,90,42,.46)!important;
+  background:rgba(255,90,42,.14)!important;
+  color:#ffd7c9!important;
+  font-size:11.5px!important;
+  font-weight:600!important;
+}
+
+/* Paramèt: Pitch / Speed sliders + Test Voice + Connect Google Calendar+Tasks */
+.baz269-voice-ctrl{
+  padding:12px 14px;
+  border-top:1px solid rgba(255,255,255,.07);
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.baz269-slider-row{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+}
+.baz269-slider-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:12.5px;
+  color:#d9f0ea;
+  font-weight:600;
+}
+.baz269-slider-head b{
+  font-variant-numeric:tabular-nums;
+  color:#79f4cb;
+  font-weight:700;
+}
+.baz269-slider{
+  width:100%;
+  accent-color:#0ABA7A;
+  height:5px;
+  cursor:pointer;
+}
+.baz269-test-voice{
+  align-self:flex-start;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:8px 16px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.36);
+  background:linear-gradient(135deg, #0ABA7A, #186BFF);
+  color:#fff;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:700;
+  box-shadow:0 8px 20px rgba(10,186,122,.28);
+  cursor:pointer;
+}
+.baz269-test-voice:active{transform:scale(.96)}
+
+.baz269-ws-card{
+  padding:12px 14px;
+  border-top:1px solid rgba(255,255,255,.07);
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+.baz269-ws-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.baz269-ws-title{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:13.5px;
+  font-weight:700;
+  color:#f2fbf8;
+}
+.baz269-ws-ic{
+  width:28px;
+  height:28px;
+  border-radius:9px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:linear-gradient(135deg, rgba(24,107,255,.32), rgba(10,186,122,.28));
+  border:1px solid rgba(255,255,255,.16);
+  color:#fff;
+  font-size:12px;
+  font-weight:800;
+}
+.baz269-ws-badge{
+  padding:3px 9px;
+  border-radius:999px;
+  font-size:11px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.baz269-ws-badge.missing{
+  background:rgba(255,194,75,.14);
+  border:1px solid rgba(255,194,75,.38);
+  color:#ffd980;
+}
+.baz269-ws-badge.connected{
+  background:rgba(10,186,122,.16);
+  border:1px solid rgba(10,186,122,.42);
+  color:#79f4cb;
+}
+.baz269-ws-sub{
+  font-size:12px;
+  line-height:1.4;
+  color:#9dc4b9;
+  margin:0;
+}
+.baz269-ws-btn{
+  align-self:flex-start;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:8px 15px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.32);
+  background:rgba(24,107,255,.20);
+  color:#f2fbf8;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:700;
+  cursor:pointer;
+}
+.baz269-ws-btn:active{transform:scale(.96)}
+
+
+
+
 
 

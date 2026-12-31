@@ -757,8 +757,18 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         retryBtn.addEventListener("click", () => window.__bazRetryInPlace(msgIdx));
         actions.appendChild(retryBtn);
         if (msg.streamError) {
+          const rawErr = String(msg.streamError || "");
+          const lowErr = rawErr.toLowerCase();
+          let htErr = "repons lan pa t fini";
+          if (lowErr.includes("timeout") || lowErr.includes("timed out")) htErr = "koneksyon pran twòp tan";
+          else if (lowErr.includes("network") || lowErr.includes("fetch") || lowErr.includes("offline")) htErr = "pwoblèm koneksyon rezo";
+          else if (lowErr.includes("abort") || lowErr.includes("cancel")) htErr = "kanpe";
+          else if (lowErr.includes("429") || lowErr.includes("rate")) htErr = "twòp demann, tann yon ti moman";
+          else if (lowErr.includes("401") || lowErr.includes("403")) htErr = "aksè refize";
+          else if (/5\d\d/.test(lowErr)) htErr = "sèvè a pa disponib";
           const errEl = document.createElement("span");
-          errEl.className = "action-chip"; errEl.textContent = "Erè: " + msg.streamError;
+          errEl.className = "action-chip";
+          errEl.textContent = htErr === "kanpe" ? "Kanpe" : ("Erè: " + htErr);
           actions.appendChild(errEl);
         }
 
@@ -7627,7 +7637,10 @@ function upgradeMsgActions(){
     var msgEl=bar.closest(".msg-assistant");
     var rawText=msgEl?(msgEl.innerText||"").trim():"";
     var oldSpk=bar.querySelector(".speak-btn");
+    var keepChips=[].slice.call(bar.querySelectorAll("button.action-chip, span.action-chip"));
     bar.innerHTML="";
+    if(keepChips.length)bar.dataset.has269="1";
+    bar._keepChips=keepChips;
     if(oldSpk){
       oldSpk.innerHTML=ICO.sound;
       oldSpk.className="speak-btn baz255-act-btn";
@@ -7673,6 +7686,12 @@ function upgradeMsgActions(){
     var more=document.createElement("button");more.type="button";more.className="baz255-act-btn";more.setAttribute("aria-label","Plis aksyon");more.innerHTML=ICO.dots;
     more.onclick=function(){V.article()};
     [star,copy,share,up,down,more].forEach(function(b){bar.appendChild(b)});
+    if(bar._keepChips&&bar._keepChips.length&&msgEl&&!msgEl.querySelector(".baz269-retry-wrap")){
+      var rw=document.createElement("div");
+      rw.className="baz269-retry-wrap";
+      bar._keepChips.forEach(function(ch){rw.appendChild(ch)});
+      if(bar.parentNode)bar.parentNode.insertBefore(rw,bar.nextSibling);
+    }
   });
 }
 
@@ -8209,7 +8228,6 @@ var V={
    '</div>'+
    '<div class="baz255-grp-title">Vwa &amp; Pale</div><div class="baz255-grp">'+
     '<button type="button" class="baz255-row" id="p-voice">'+ICO.sound+'<span class="lbl">Vwa chwazi</span><span class="val">'+esc(voice)+'</span><span class="chev">›</span></button>'+
-    '<button type="button" class="baz255-row" id="p-rate">'+ICO.sliders+'<span class="lbl">Vitès pale</span><span class="val">'+esc(rate)+'x</span><span class="chev">›</span></button>'+
     '<button type="button" class="baz255-row" id="p-auto">'+ICO.book+'<span class="lbl">Li atik otomatik</span><span class="baz255-switch'+(autoSpeak?" on":"")+'"></span></button>'+
    '</div>'+
    '<div class="baz255-grp-title">Mikwo &amp; Koute</div><div class="baz255-grp">'+
@@ -8240,10 +8258,6 @@ var V={
   d.querySelector("#p-voice").onclick=function(){
     var vs=["female2","female1","female3","man1","man2"],cur=localStorage.getItem("baz_fatiman_voice")||"female2";
     var nx=vs[(vs.indexOf(cur)+1)%vs.length];localStorage.setItem("baz_fatiman_voice",nx);toast("Vwa: "+nx);V.paramet();
-  };
-  d.querySelector("#p-rate").onclick=function(){
-    var rs=["0.85","0.95","1.05","1.15"],cur=localStorage.getItem("baz_speech_rate")||"0.95";
-    var nx=rs[(rs.indexOf(cur)+1)%rs.length];localStorage.setItem("baz_speech_rate",nx);toast("Vitès: "+nx+"x");V.paramet();
   };
   d.querySelector("#p-auto").onclick=function(){var v=!autoSpeak;localStorage.setItem("baz_auto_speak",String(v));autoSpeak=v;this.querySelector(".baz255-switch").classList.toggle("on",v);};
   d.querySelector("#p-wake").onclick=function(){var v=!wakeOn;localStorage.setItem("baz_wake_word_enabled",String(v));wakeOn=v;this.querySelector(".baz255-switch").classList.toggle("on",v);try{if(window.AndroidSystem&&window.AndroidSystem.setWakeWordEnabled)window.AndroidSystem.setWakeWordEnabled(v);}catch(_){}};
@@ -8583,10 +8597,6 @@ function enhanceParamet(v){
     choiceSheet("Vwa",VOICES,localStorage.getItem("baz_fatiman_voice")||"female2",function(val){
       localStorage.setItem("baz_fatiman_voice",val);
       setVal("p-voice",(VOICES.find(function(x){return x[0]===val})||[])[1]||val);},"m");};
-  var rate=row("p-rate");if(rate)rate.onclick=function(e){e.stopPropagation();
-    choiceSheet("Vitès pale",[["0.75","0.75x"],["1","1x"],["1.25","1.25x"],["1.5","1.5x"]],
-      localStorage.getItem("baz_speech_rate")||"1",function(val){
-      localStorage.setItem("baz_speech_rate",val);setVal("p-rate",val+"x");},"s");};
   var theme=row("p-theme");if(theme)theme.onclick=function(e){e.stopPropagation();
     choiceSheet("Tèm",THEMES,document.documentElement.getAttribute("data-theme")||"navy",function(val){
       document.documentElement.setAttribute("data-theme",val);localStorage.setItem("baz_theme",val);
@@ -8976,4 +8986,64 @@ function attachBaz260Triggers(){
 }
 new MutationObserver(function(){attachBaz260Triggers();}).observe(document.body,{childList:true,subtree:true});
 setTimeout(attachBaz260Triggers,800);
+})();
+
+/* ===== BAZ 269 PARAMÈT: Pitch/Speed + Test Voice + Google Calendar/Tasks Connect ===== */
+(function baz269ParametPolish(){
+  "use strict";
+  function mount(){
+    var pv=document.querySelector('.baz253-view[data-panel="paramet"]');
+    if(!pv)return;
+    /* 1. Pitch/Speed sliders + Test Voice inside Vwa & Pale */
+    var voiceRow=pv.querySelector("#p-voice");
+    if(voiceRow&&voiceRow.parentNode&&!pv.querySelector(".baz269-voice-ctrl")){
+      var rateVal=parseFloat(localStorage.getItem("baz_speech_rate")||"1")||1;
+      var pitchVal=parseFloat(localStorage.getItem("baz_speech_pitch")||"1")||1;
+      var vc=document.createElement("div");
+      vc.className="baz269-voice-ctrl";
+      vc.innerHTML=
+        '<div class="baz269-slider-row"><span class="baz269-slider-head"><span>Vitès pale</span><b id="b269-rate-lbl">'+rateVal.toFixed(2)+'x</b></span>'+
+          '<input type="range" class="baz269-slider" id="b269-rate-rng" min="0.75" max="1.5" step="0.05" value="'+rateVal+'" aria-label="Vitès pale"></div>'+
+        '<div class="baz269-slider-row"><span class="baz269-slider-head"><span>Ton vwa (pitch)</span><b id="b269-pitch-lbl">'+pitchVal.toFixed(2)+'</b></span>'+
+          '<input type="range" class="baz269-slider" id="b269-pitch-rng" min="0.75" max="1.35" step="0.05" value="'+pitchVal+'" aria-label="Ton vwa"></div>'+
+        '<button type="button" class="baz269-test-voice" id="b269-test-voice">▶ Teste vwa</button>';
+      voiceRow.parentNode.insertBefore(vc,voiceRow.nextSibling);
+      var rr=vc.querySelector("#b269-rate-rng"),pr=vc.querySelector("#b269-pitch-rng");
+      rr.oninput=function(){localStorage.setItem("baz_speech_rate",rr.value);vc.querySelector("#b269-rate-lbl").textContent=parseFloat(rr.value).toFixed(2)+"x";};
+      pr.oninput=function(){localStorage.setItem("baz_speech_pitch",pr.value);vc.querySelector("#b269-pitch-lbl").textContent=parseFloat(pr.value).toFixed(2);};
+      vc.querySelector("#b269-test-voice").onclick=function(){
+        var sample="Bonjou! Mwen se Baz ou, toujou la pou ede w an Kreyòl Ayisyen.";
+        if(window.__bazSpeakBazText)window.__bazSpeakBazText(sample);
+        else if(window.speechSynthesis){var u=new SpeechSynthesisUtterance(sample);u.rate=parseFloat(rr.value)||1;u.pitch=parseFloat(pr.value)||1;speechSynthesis.speak(u);}
+      };
+    }
+    /* 2. Connect Google Calendar + Tasks card inside Koneksyon */
+    var updRow=pv.querySelector("#p-upd");
+    if(updRow&&updRow.parentNode&&!pv.querySelector(".baz269-ws-card")){
+      var st={configured:false,connected:false};
+      try{if(window.BazWorkspace&&BazWorkspace.instance)st=BazWorkspace.instance().status()||st;}catch(_){}
+      var card=document.createElement("div");
+      card.className="baz269-ws-card";
+      var badgeCls=st.connected?"connected":"missing";
+      var badgeTxt=st.connected?"Konekte":(st.configured?"Pa konekte":"Konfigirasyon manke");
+      var subTxt=st.connected?"Lekti Kalandriye ak Tach Google aktif (konfimasyon anvan ekri).":
+        (st.configured?"Konekte kont Google ou an lekti sèlman (Calendar + Tasks).":
+          "OAuth Client ID pokò konfigire sou sèvè a — pa gen eta konekte fo.");
+      card.innerHTML=
+        '<div class="baz269-ws-top">'+
+          '<span class="baz269-ws-title"><span class="baz269-ws-ic">G</span><span>Kalandriye &amp; Tach Google</span></span>'+
+          '<span class="baz269-ws-badge '+badgeCls+'">'+badgeTxt+'</span>'+
+        '</div>'+
+        '<p class="baz269-ws-sub">'+subTxt+'</p>'+
+        '<button type="button" class="baz269-ws-btn" id="b269-ws-connect">'+(st.connected?"Dekonekte Google":"Konekte Google Calendar + Tasks")+'</button>';
+      updRow.parentNode.appendChild(card);
+      card.querySelector("#b269-ws-connect").onclick=function(){
+        if(!window.BazWorkspace)return;
+        if(st.connected&&BazWorkspace.instance&&BazWorkspace.instance().disconnect)BazWorkspace.instance().disconnect();
+        else if(BazWorkspace.connect)Promise.resolve(BazWorkspace.connect()).catch(function(){});
+      };
+    }
+  }
+  new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
+  setTimeout(mount,600);
 })();
