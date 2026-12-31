@@ -5184,6 +5184,127 @@ textarea.baz269-edit:focus{
 }
 .baz269-ws-btn:active{transform:scale(.96)}
 
+/* 2.5.20/21 OpenRouter BYOK card (dark frosted mockup theme) */
+#baz270-openrouter-card{
+  margin:0;
+  padding:14px 14px 15px;
+  background:rgba(12,26,38,.72);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  border:0;
+  border-top:1px solid rgba(255,255,255,.08);
+  border-radius:0;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  box-sizing:border-box;
+}
+#baz270-openrouter-card .group-title{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:13.5px;
+  font-weight:700;
+  letter-spacing:-.01em;
+  color:#f2fbf8;
+  margin:0;
+}
+#baz270-openrouter-card .group-title::before{
+  content:"OR";
+  width:28px;
+  height:28px;
+  flex:0 0 28px;
+  border-radius:9px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:linear-gradient(135deg, rgba(10,186,122,.34), rgba(24,107,255,.32));
+  border:1px solid rgba(130,255,222,.28);
+  color:#eafff7;
+  font-size:10.5px;
+  font-weight:800;
+  letter-spacing:.03em;
+}
+#baz270-openrouter-card p{
+  margin:0;
+  padding:9px 11px;
+  border-radius:11px;
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);
+}
+#baz270-openrouter-card p small{
+  display:block;
+  font-size:11.5px;
+  line-height:1.45;
+  color:#a8cdc2;
+}
+#baz270-openrouter-card label{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  font-size:12px;
+  font-weight:600;
+  color:#cfe6de;
+  margin:0;
+}
+#baz270-or-mode,
+#baz270-or-key{
+  width:100%;
+  box-sizing:border-box;
+  padding:9px 11px;
+  border-radius:11px;
+  border:1px solid rgba(130,255,222,.20);
+  background:rgba(6,16,24,.78);
+  color:#f2fbf8;
+  font:inherit;
+  font-size:13px;
+  font-weight:500;
+  outline:none;
+  transition:border-color .18s ease, box-shadow .18s ease;
+}
+#baz270-or-mode:focus,
+#baz270-or-key:focus{
+  border-color:rgba(10,186,122,.65);
+  box-shadow:0 0 0 2px rgba(10,186,122,.18);
+}
+#baz270-or-mode option{
+  background:#0d1f2d;
+  color:#f2fbf8;
+}
+#baz270-or-key::placeholder{
+  color:#6f968b;
+}
+#baz270-or-clear{
+  align-self:flex-start;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:7px 14px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);
+  color:#e4f4ee;
+  font:inherit;
+  font-size:12px;
+  font-weight:700;
+  cursor:pointer;
+}
+#baz270-or-clear:active{transform:scale(.96)}
+#baz270-or-status{
+  display:inline-flex;
+  align-items:center;
+  min-height:18px;
+  font-size:11.5px;
+  font-weight:600;
+  color:#79f4cb;
+}
+#baz270-or-status:empty{display:none}
+@media (max-width:380px){
+  #baz270-openrouter-card{padding:12px}
+  #baz270-or-mode,#baz270-or-key{font-size:12.5px;padding:8px 10px}
+}
+
+
 
 
 

@@ -9075,6 +9075,11 @@ setTimeout(attachBaz260Triggers,800);
         else if(BazWorkspace.connect)Promise.resolve(BazWorkspace.connect()).catch(function(){});
       };
     }
+    /* 3. Move OpenRouter BYOK card inside Koneksyon (no duplicate IDs) */
+    var orCard=document.getElementById("baz270-openrouter-card");
+    if(updRow&&updRow.parentNode&&orCard&&orCard.parentNode!==updRow.parentNode){
+      updRow.parentNode.appendChild(orCard);
+    }
   }
   new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
   setTimeout(mount,600);
