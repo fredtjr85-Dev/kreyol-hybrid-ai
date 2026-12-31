@@ -31,6 +31,10 @@
   var CAL_API = "https://www.googleapis.com/calendar/v3";
   var TASKS_API = "https://tasks.googleapis.com/tasks/v1";
   var DEFAULT_REDIRECT = "com.baz.creole:/oauth2redirect";
+  // Public PKCE client id (BAZ Creole project). Not a secret; env/local
+  // override still wins. Read-only scopes only for connect.
+  var DEFAULT_CLIENT_ID =
+    "752117290965-euuvpel7enbrh5taojkti7kucrr02dfu.apps.googleusercontent.com";
   var TOKENS_KEY = "baz_ws_tokens_v1";
   var PENDING_KEY = "baz_ws_pending_v1";
   var CLIENT_ID_KEY = "baz_ws_client_id";
@@ -105,9 +109,9 @@
     var fetchFn = opts.fetch || root.fetch.bind(root);
     var now = opts.now || Date.now;
     var redirectUri = opts.redirectUri || DEFAULT_REDIRECT;
-    var clientId = opts.clientId ||
-      (storage && storage.getItem(CLIENT_ID_KEY)) ||
-      root.__BAZ_GOOGLE_CLIENT_ID__ || "";
+    var clientId = ("clientId" in opts ? opts.clientId :
+      ((storage && storage.getItem(CLIENT_ID_KEY)) ||
+       root.__BAZ_GOOGLE_CLIENT_ID__ || DEFAULT_CLIENT_ID)) || "";
 
     function tokens() {
       try { return JSON.parse(storage.getItem(TOKENS_KEY) || "null"); }
@@ -323,7 +327,8 @@
   }
 
   var api = { READ_SCOPES: READ_SCOPES, WRITE_SCOPES: WRITE_SCOPES,
-    DEFAULT_REDIRECT: DEFAULT_REDIRECT, buildAuthUrl: buildAuthUrl,
+    DEFAULT_REDIRECT: DEFAULT_REDIRECT, DEFAULT_CLIENT_ID: DEFAULT_CLIENT_ID,
+    buildAuthUrl: buildAuthUrl,
     parseRedirect: parseRedirect, createWorkspace: createWorkspace };
 
   // Browser glue (function only; Antigravity places the connect button).
@@ -337,12 +342,19 @@
     };
     api.connect = function (scopes) {
       var go = function () {
-        return api.instance().beginAuth(scopes).then(function (url) {
+        return api.instance().beginAuth(scopes || READ_SCOPES).then(function (url) {
           window.location.href = url;
+          return url;
         });
       };
       if (api.instance().status().configured) return go();
-      return fetch("/api/connectors").then(function (r) { return r.json(); })
+      var base = "";
+      try {
+        base = (document.getElementById("api-url-input") || {}).value || "";
+      } catch (e) {}
+      if (!base) base = "https://kreyol-hybrid-ai.fjtrealestate.workers.dev";
+      return fetch(base.replace(/\/+$/, "") + "/api/connectors")
+        .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j.google_oauth_client_id)
             window.localStorage.setItem(CLIENT_ID_KEY, j.google_oauth_client_id);

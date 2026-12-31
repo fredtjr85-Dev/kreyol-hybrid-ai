@@ -67,13 +67,20 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
   const researchHubLine =
     "\n[SANT ENFÒMASYON & RECHÈCH (BYENVEYAN & SEKIRITE)]: Ou se yon sant enfòmasyon ak rechèch ki itil, onèt, ak byenveyan. Toujou bay sijesyon konstriktif ak pozitif — pa janm bay konsèy danjere, move, manipilatè, oswa malveyan.";
   const regionLine = regionProfile ? `\n[LEKSIK REJYON]: ${typeof regionPromptLine==="function" && typeof REGION_LEXICON!=="undefined" ? regionPromptLine(regionProfile) : ""}` : "";
+  const currentDate = new Date().toISOString().slice(0, 10);
+  const groundingLine =
+    `\n[GROUNDING — RÈG FAKTYÈL STRIK]: current_date=${currentDate}. ` +
+    "Pou nenpòt kesyon sou aktyalite, moun ki nan yon pòs kounye a, dat, evènman oswa nouvèl: " +
+    "sèvi SÈLMAN ak non/dat/evènman ki parèt nan sous rechèch yo bay anba a, epi mete sitasyon [n] apre chak deklarasyon factual. " +
+    "Si rechèch la pa gen yon non/dat/evènman verifye, pa envante youn — reponn onètman an Kreyòl: " +
+    "'Mwen pa jwenn sous verifye pou sa kounye a.' Pa janm prezante yon ansyen titilè kòm titilè aktyèl san sous ki date apre chanjman an.";
   const searchLine = searchContext
     ? `\n[DONE RECHÈCH SOU ENTÈNÈT AN TAN REYÈL]:\n${searchContext}\nRezime enfòmasyon sa yo an Kreyòl natirèl, rich e klè.${isReport ? " Mete lyen sous sa yo nan seksyon '## Sous & Referans' anba rapò a." : " Mete sitasyon anliy [1], [2] apre chak deklarasyon factual ki soti nan rechèch la; pa mete URL kri nan fraz yo."}`
-    : "";
+    : "\n[PA GEN SOUS RECHÈCH]: Ou pa gen sous verifye pou repons sa a. Pa envante nouvèl, non moun ki nan pòs kounye a, dat evènman, oswa lyen; si kesyon an mande enfòmasyon aktyèl, di: 'Mwen pa jwenn sous verifye pou sa kounye a.'";
   const reportLine = isReport
     ? "\n[MÒD ATIK / RAPÒ / RECHÈCH MILTI-PAJ]: Itilizatè a mande yon rapò rechèch konplè, long, ak bien fòmate. Ignòre limit 1-3 fraz la pou repons sa a! Ekri plizyè paj detaye lè enfòmasyon disponib, separe chak paj ak yon liy `[[PAGE_BREAK]]`:\n- Paj 1: `# Tit`, `## Rezime Egzekitif`, ak `## Kontèks & Baz Istorik`\n- Paj 2: `## Analiz Pwofon & Done Kle` (sou-tit klè, lis pwen rich, tablo konparezon lè sa itil)\n- Paj 3: `## Enpak, Defi, Tandans & Rekòmandasyon Pratik` (byenveyan ak konstriktif)\n- Dènye Paj: `## Konklizyon` epi `## Sous & Referans` ak lis nimewote sous verifye ki soti nan rechèch la. Pa janm envante okenn URL."
     : "\n[SIJESYON KONTEKSTWÈL]: Chak fwa ou poze yon kesyon, bay chwa, oswa bezwen repons itilizatè a, fini ak yon sèl liy kache egzakteman nan fòma sa a (2 a 4 repons kout, byenveyan e itil, 1-5 mo chak, adapte ak konvèsasyon ak memwa itilizatè a): [[SUGGESTIONS: Opsyon 1 | Opsyon 2 | Opsyon 3]]";
-  return `${CREOLE_SYSTEM_PROMPT}\n\n[REJIS NATIRÈL]: Pale tankou yon vrè moun Ayisyen k ap pale, pa tankou liv lekòl ni tradiksyon. Fraz kout pou vwa, kontraksyon natirèl m/w/l/n/y, san sentaks fransize, san kalk anglè. Si itilizatè a pale franse/anglè/panyòl klèman, reponn nan lang sa a; si se kreyòl melanje, rete an kreyòl. Nan mòd konvèsasyon, fini ak yon sèl kesyon swivi natirèl lè sa tonbe byen. Nimewo, dat ak lè nan fòm kreyòl kòrèk.\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}${regionLine}`;
+  return `${CREOLE_SYSTEM_PROMPT}${groundingLine}\n\n[REJIS NATIRÈL]: Pale tankou yon vrè moun Ayisyen k ap pale, pa tankou liv lekòl ni tradiksyon. Fraz kout pou vwa, kontraksyon natirèl m/w/l/n/y, san sentaks fransize, san kalk anglè. Si itilizatè a pale franse/anglè/panyòl klèman, reponn nan lang sa a; si se kreyòl melanje, rete an kreyòl. Nan mòd konvèsasyon, fini ak yon sèl kesyon swivi natirèl lè sa tonbe byen. Nimewo, dat ak lè nan fòm kreyòl kòrèk.\n\n[TRADIKSYON NATIRÈL]: Lè itilizatè a mande tradiksyon, pran tan w pou tradui sans reyèl la, ton an, ak ekspresyon natirèl la — pa janm tradwi mo pou mo.\n[LÈ AK DAT KOUNYE A]: ${clock}. Sèvi ak sa sèlman pou lè ak dat.\n[RÈG LANG]: ${langRule}${locLine}${memLine}${researchHubLine}${searchLine}${reportLine}${regionLine}`;
 }
 
 const FEW_SHOT = [
@@ -383,18 +390,28 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
   // 2.0.3 bug21 nuance audit: brands/genre/places spoken Haitian-style.
   // Juno7 digit must be heard (jino sèt); konpa never compas/konpas.
+  out = out.replace(/\b(\d[\d ]*\s+[A-Za-zÀ-ÿ' -]+?)\s+(Ave|Avenue|Blvd|Boulevard|Rd|Road|St|Street|Dr|Drive|Ln|Lane|Ct|Court)\.?\b(?=\s*(?:,|$|\b(?:NE|NW|SE|SW)\b))/gi,
+    (_, pre, suf) => pre + " " + ({ave:"avni",avenue:"avni",blvd:"boulva",boulevard:"boulva",rd:"wout",road:"wout",st:"strit",street:"strit",dr:"drayv",drive:"drayv",ln:"lenn",lane:"lenn",ct:"kòt",court:"kòt"}[suf.toLowerCase()]));
+  out = out.replace(/\b(\d+)\s+(NE|NW|SE|SW)\b/g,
+    (_, n, m) => n + " " + ({NE:"nòdès",NW:"nòdwès",SE:"sidès",SW:"sidwès"}[m]));
+  out = out.replace(/\b(NE|NW|SE|SW)\b(?=\s*(?:,|\.|!|\?|$))/g,
+    (m) => ({NE:"nòdès",NW:"nòdwès",SE:"sidès",SW:"sidwès"}[m]));
+  out = out.replace(/\bAve\./g,"avni").replace(/\bBlvd\./g,"boulva")
+    .replace(/\bRd\./g,"wout").replace(/\bSt\.(?=\s*(?:,|\.|$))/g,"strit");
   const _BRAND = [["Jean-Jacques Dessalines","jan jak desalin"],["Jean Jacques Dessalines","jan jak desalin"],["Toussaint Louverture","tousen louvèti"],["Cap-Haïtien","kap ayisyen"],["Cap Haitien","kap ayisyen"],["Dessalines","desalin"],["Jean-Jacques","jan jak"],["Toussaint","tousen"],["Louverture","louvèti"],["Pétion","pesyon"],["Petion","pesyon"],["Christophe","kristòf"],["Deep Earth Charcoal","dip èrt tcharkol"],["Subterra Navy","sabtera nevi"],["Radiant Light Amber","redyant layt anmbè"],["Electric Conduit Gold","elektrik kondwit gold"],["Safety Industrial White","seyfti endistriyèl wayt"],["Mockup","mokap"],["ON","on"],["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
     ["AlterPresse","altè près"],["Le Nouvelliste","nouvèlis"],["Haitian Times","ayichyen taymz"],
     ["Radio Métropole","radyo metwopòl"],["Faces of Haiti","feyses òf ayiti"],["VOA","ve o a"],
     ["compas","konnpa"],["kompa","konnpa"],["konpa","konnpa"],["raboday","rabòday"],
-    ["WhatsApp","watsap"],["TikTok","tiktòk"],["MonCash","monn kach"],["Natcash","nat kach"],
+    ["WhatsApp","Watsap"],["TikTok","tiktòk"],["MonCash","monn kach"],["Natcash","nat kach"],
     ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
     ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","kap ayisyen"],["Gonaïves","gonayiv"],
     ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
-    ["Croix-des-Bouquets","kwadèboukè"],["Little Haiti","litèl ayiti"],["Fort Lauderdale","fòt lòdèdèl"],["West Palm Beach","wès pam bitch"],["Port St. Lucie","pòt sen lisi"],["Flatbush","flatbouch"],["Brooklyn","brouklin"],["Montréal","monreyal"],["Montreal","monreyal"],["Santo Domingo","seng domeng"],["São Paulo","saw palo"],["Cash App","kach ap"],["Zelle","zèl"],["Instagram","enstagram"],["Spotify","spotifay"],["Google Maps","gougèl maps"],["ChatGPT","tchat ji pi ti"],["Rezo Nodwes","rezo nòdwès"]];
+    ["Croix-des-Bouquets","kwadèboukè"],["Little Haiti","litèl ayiti"],["Fort Lauderdale","fòt lòdèdèl"],["West Palm Beach","wès pam bitch"],["Port Saint Lucie","pòt sen lisi"],["Port St. Lucie","pòt sen lisi"],["Miami","miyami"],["New York","nouyòk"],["Flatbush","flatbouch"],["Brooklyn","bwouklin"],["Montréal","monreyal"],["Montreal","monreyal"],["Santo Domingo","seng domeng"],["São Paulo","saw palo"],["Cash App","kach ap"],["Zelle","zèl"],["Instagram","enstagram"],["Spotify","spotifay"],["Google Maps","gougèl maps"],["ChatGPT","tchat ji pi ti"],["Rezo Nodwes","rezo nòdwès"]];
   for (const [w, s] of _BRAND)
     out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
-  const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
+  const _LOAN = [["used car","youzd ka"],["vibe","vayb"],["schedule","skèdjoul"],
+    ["iCloud","Ay-Klawd"],["southeast","Sawth-Is"],["northeast","Nòt-Is"],
+    ["southwest","Sawth-Wès"],["northwest","Nòt-Wès"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
     ["credit score","kredi skò"],["merci beaucoup","mèsi anpil"],["por favor","pò favò"],
     ["buenos días","bwenos diyas"],["buenos dias","bwenos diyas"],["rendez-vous","randevou"],
     ["used","youzd"],["job","djòb"],["boss","bòs"],["store","stò"],["phone","fòn"],["text","tèks"],
@@ -422,6 +439,8 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   // Versions / ZIP / codes protected digit-by-digit (bug 12)
   out = out.replace(/\b(\d+)\.(\d+)\.(\d+)\b/g, (_, a, b, c) => protect(`${digits(a)} pwen ${digits(b)} pwen ${digits(c)}`));
   out = out.replace(/\b(ZIP|kòd postal)\s*(\d{5})\b/gi, (_, z, n) => protect(`${z.toLowerCase()} ${digits(n)}`));
+  out = out.replace(/\b([A-Z]{2})\s+(\d{5})(?:-(\d{4}))?\b/g,
+    (_, st, n, ext) => protect(`${st} ${digits(n)}${ext ? ", " + digits(ext) : ""}`));
   // Invalid calendar dates left unchanged, never guessed (bug 10)
   const DIM = {janvye:31,fevriye:29,mas:31,avril:30,me:31,jen:30,jiyè:31,out:31,septanm:30,sektanm:30,oktòb:31,novanm:30,desanm:31};
   out = out.replace(/\b(\d{1,2})(?:ye|yèm|èm|eme|er|e)?\s+(janvye|fevriye|mas|avril|me|jen|jiyè|out|septanm|sektanm|oktòb|novanm|desanm)(?:\s+(\d{4}))?\b/gi,
@@ -1009,15 +1028,19 @@ const OR_POOLS = ["chat_reasoning","vision_multimodal","fast_chat","tool_calling
 const OR_PREFERRED = {
   vision_multimodal: ["nvidia/nemotron-3.5-super-vl:free","google/gemma-4-31b-it:free","openrouter/free"],
   chat_reasoning: ["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free","openrouter/free"],
-  fast_chat: ["z-ai/glm-5.3:free"],
+  fast_chat: ["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free","openrouter/free"],
   tool_calling: [], long_context: [],
 };
 const OR_KREYOL_EXCLUDED = ["nvidia/nemotron-3.5-lightning:free","liquid/lfm-3-1.7b:free"];
 function _orChain(ranked, pool) {
   const pref = OR_PREFERRED[pool] || [];
   if (pref.length) {
+    // Locked chain, exact spec order. A preferred id missing from the
+    // live $0 catalog is skipped (expired/paid), EXCEPT openrouter/free:
+    // the free router is the terminal safety net even when the catalog
+    // listing omits it, so the chain never dead-ends on one model.
     const ids = new Set((ranked||[]).map(m=>m.id));
-    const chain = pref.filter(id=>ids.has(id));
+    const chain = pref.filter(id=>id==="openrouter/free" || ids.has(id));
     return chain.length ? chain : ["openrouter/free"];
   }
   const chain = (ranked||[]).slice(0,4).map(m=>m.id);
@@ -1061,6 +1084,9 @@ function _orScore(m, task) {
   return sc;
 }
 function _orPoolFor(task, mode) {
+  const alias = { fast:"fast_chat", code:"chat_reasoning",
+    reasoning:"chat_reasoning", long:"long_context", vision:"vision_multimodal" };
+  if (alias[mode]) return alias[mode];
   if (OR_POOLS.includes(mode)) return mode;
   return { code:"chat_reasoning", reasoning:"chat_reasoning", general:"chat_reasoning",
     long:"long_context", fast:"fast_chat" }[task] || task || "chat_reasoning";
@@ -1069,7 +1095,9 @@ function _orRank(models, task, mode) {
   const pool = _orPoolFor(task, mode);
   const t = pool;
   let poolModels = (models || []).filter(_orIsFree)
-    .filter(m=>!(pool==="fast_chat" && OR_KREYOL_EXCLUDED.includes(m.id)))
+    // Lightning/Liquid excluded from EVERY Kreyòl pool (repetition loops),
+    // Gemma-4 vision-only (429 on text queries).
+    .filter(m=>!OR_KREYOL_EXCLUDED.includes(m.id))
     .filter(m=>pool==="vision_multimodal" || m.id!=="google/gemma-4-31b-it:free");
   if (pool === "vision_multimodal") poolModels = poolModels.filter(m=>(m.architecture?.input_modalities||[]).includes("image"));
   if (pool === "tool_calling") poolModels = poolModels.filter(m=>(m.supported_parameters||[]).includes("tools"));
@@ -1081,8 +1109,15 @@ function _orRank(models, task, mode) {
       score: Math.round(_orScore(m, t) * 10) / 10 }))
     .sort((a, b) => b.score - a.score);
   const pref = OR_PREFERRED[pool] || [];
-  const head = pref.map(id=>ranked.find(m=>m.id===id)).filter(Boolean);
-  return [...head, ...ranked.filter(m=>!pref.includes(m.id))];
+  if (pref.length) {
+    // Locked pool: registry/ranking expose ONLY the locked chain (plus a
+    // synthetic router entry if the catalog omitted openrouter/free).
+    const head = pref.map(id=>ranked.find(m=>m.id===id) ||
+      (id==="openrouter/free" ? { id, name:"Free Models Router", context:200000,
+        vision:true, tools:true, score:0 } : null)).filter(Boolean);
+    return head;
+  }
+  return ranked;
 }
 function _orBuildRegistry(models, at = Date.now()) {
   const pools = {};
@@ -1138,6 +1173,36 @@ function _orRequestBody(ranked, messages, task, mode, isReport, stream, factual 
       sort: (mode === "fast_chat" || task === "fast_chat") ? "latency" : "throughput",
       max_price: { prompt: 0, completion: 0 } } };
 }
+const _CURRENT_AFFAIRS_RE = /premye minis|premier ministre|prime minister|prezidan|président|president|ki moun ki|kiyès ki|kiyes ki|nouvèl|nouvel|news|aktyalite|dènye|denye|jodi a|kounye a|current|latest|today/i;
+function _isFactualTurn(prompt, searchContext) {
+  return Boolean(searchContext) || _CURRENT_AFFAIRS_RE.test(String(prompt || ""));
+}
+const _INVENTED_RE = /Jean-Pierre Nassif|Cash-App FL|BazLive Tour|#SakPaseBaz/i;
+// Post-generation grounding guard. A model answer that names a stale PM
+// or an invented entity is replaced by a source-cited answer when the
+// live sources verify the current PM, else by the honest Kreyòl line.
+// Never fabricates: the replacement name must appear in a source.
+function guardGroundedAnswer(prompt, text, sources) {
+  const q = String(prompt || ""), out = String(text || "");
+  const srcs = Array.isArray(sources) ? sources : [];
+  const pmQuery = /premye minis|premier ministre|prime minister/i.test(q);
+  if (_INVENTED_RE.test(out) && !srcs.some(x => _INVENTED_RE.test(`${x.title} ${x.snippet}`))) {
+    return { text: "Mwen pa jwenn sous verifye pou sa kounye a.", guarded: "invented_entity" };
+  }
+  if (!pmQuery) return { text: out, guarded: "" };
+  const idx = srcs.findIndex(x => /Fils-Aimé|Fils-Aime/i.test(`${x.title} ${x.snippet}`));
+  const stale = /Ariel Henry/i.test(out) && !/ansyen|former|ex-|pa Premye Minis ankò|demisyone/i.test(out);
+  if (idx >= 0 && (stale || !/Fils-Aimé|Fils-Aime/i.test(out))) {
+    return { text: `Premye Minis Ayiti kounye a se Alix Didier Fils-Aimé [${idx + 1}].`,
+      guarded: "pm_source_cited" };
+  }
+  if (idx < 0 && (stale || !srcs.length)) {
+    return { text: "Mwen pa jwenn sous verifye pou sa kounye a.", guarded: "pm_no_source" };
+  }
+  return { text: out, guarded: "" };
+}
+export const __bazGrounding = { isFactualTurn: _isFactualTurn,
+  guard: guardGroundedAnswer, currentAffairsRe: _CURRENT_AFFAIRS_RE };
 async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", mode = "auto", regionProfile = null) {
   const key = String(userKey || "").trim();
   if (!/^sk-or-[A-Za-z0-9_-]{16,}$/.test(key)) throw new Error("OpenRouter BYOK key missing/invalid");
@@ -1149,7 +1214,7 @@ async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, use
   for (const t of turns) if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim())
     messages.push({ role: t.role, content: String(t.content).trim() });
   messages.push({ role: "user", content: prompt });
-  const factual = Boolean(searchContext) || /nouvèl|news|aktyalite|premye minis/i.test(prompt);
+  const factual = _isFactualTurn(prompt, searchContext);
   const chain = _orChain(ranked, _orPoolFor(task, mode));
   const fetchFn = env?.__orFetch || null; const attempts = []; let lastErr = null;
   for (const modelId of chain) {
@@ -1214,7 +1279,8 @@ async function _orSpeechModels(env, modality){
     const free = (data.data||[]).filter(_orSpeechIsFree).map(m=>m.id)
       .filter(id=>modality!=="speech" || !OR_TTS_EXCLUDED.includes(id));
     const pref = modality==="speech" ? OR_TTS_PREFERRED : OR_STT_PREFERRED;
-    const chain = [...pref.filter(id=>free.includes(id)), ...free.filter(id=>!pref.includes(id))];
+    // Locked speech pools: preferred ids only, never ranked extras.
+    const chain = pref.filter(id=>free.includes(id));
     _orSpeechCatalog = { ..._orSpeechCatalog, at:Date.now(), [modality]:chain };
     const kv = env?.SEARCH_CACHE_KV;
     if (kv) await kv.put("openrouter:speech-registry:v1", JSON.stringify(
@@ -1226,27 +1292,44 @@ async function _orSpeechModels(env, modality){
     return modality==="speech" ? OR_TTS_PREFERRED : OR_STT_PREFERRED; }
 }
 const REGION_LEXICON = {
-  haiti_west:["Pòtoprens","Petyonvil","Kafou","Channmas","tap-tap","MonCash","griyo","pikliz","soup joumou","konpa"],
-  haiti_north:["Okap","Kap Ayisyen","Sitadèl","Labadi","kasav","kinan m","lakay an m"],
-  haiti_south:["Okay","Jakmèl","Bassin Bleu","kanaval","Il-a-Vach","kafe"],
-  us_florida:["Little Haiti","Port Saint Lucie","Fort Lauderdale","West Palm Beach","Zelle","Cash App","I-95","used car","real estate"],
-  us_northeast:["Flatbush","Brooklyn","Queens","Mattapan","Brockton","MBTA","MTA","bodega","Zelle"],
-  canada_quebec:["Montréal","Saint-Michel","Montréal-Nord","Laval","STM","dépanneur","Interac"],
-  latam_caribbean:["Santo Domingo","guagua","colmadón","São Paulo","PIX","ônibus","Nasò","Freeport"],
+  haiti_west:["Pòtoprens","Petyonvil","Kafou","Dèlma","Channmas","tap-tap","moto-taksi","MonCash","NatCash","griyo","pikliz","soup joumou","konpa","rabòday","mache Salomon","Kwadèboukè","Tigwav","Leyaogàn"],
+  haiti_north:["Okap","Kap Ayisyen","Sitadèl","Labadi","Milot","kasav","kinan m","lakay an m","Fòlibète","Wanament","Limbe","Plèn dinò"],
+  haiti_south:["Okay","Jakmèl","Jeremi","Miragwàn","Il-a-Vach","kanaval Jakmèl","kafe","kakawo","Bassin Bleu","Pòsali","Aken","Kot Sid"],
+  haiti_artibonite_central:["Gonayiv","Senmak","Mibalè","Ench","Latibonit","diri Latibonit","Wòch","Savann","dezè","Mòn","Sodo","Piyon"],
+  us_florida:["Little Haiti","Port Saint Lucie","Fort Lauderdale","West Palm Beach","Miami","Orlando","Tampa","Zelle","Cash App","I-95","used car","real estate","HOA","Publix","Walmart","DMV","appointment","schedule"],
+  us_northeast:["Flatbush","Brooklyn","Queens","Bronx","Mattapan","Brockton","Boston","MBTA","MTA","bodega","Zelle","subway","snow","rent","landlord","appointment"],
+  us_midwest_south:["Chicago","Detroit","Atlanta","Houston","Dallas","Orlando","y'all","rent","highway","used car","job","schedule","church","grocery store"],
+  canada_quebec:["Montréal","Saint-Michel","Montréal-Nord","Laval","STM","métro","dépanneur","Interac","RAMQ","neige","hiver","bonjour","merci","rendez-vous"],
+  europe_france_belgium:["Pari","Seine-Saint-Denis","Bruxelles","Liège","métro","RER","carte de séjour","préfecture","bonjour","merci beaucoup","rendez-vous","boulangerie"],
+  caribbean_dr:["Santo Domingo","Santiago","guagua","colmadón","motoconcho","gracias","hola","por favor","buenos días","trabajo","mañana","mercado"],
+  caribbean_bahamas_tci:["Nasò","Nassau","Freeport","Providenciales","jitney","conch","beach","work permit","immigration","job","schedule","grocery"],
+  caribbean_french_antilles:["Pointe-à-Pitre","Fort-de-France","Guadeloupe","Martinique","bonjour","merci","rendez-vous","marché","plage","créole","zouk"],
+  latam_chile:["Santiago","Quilicura","Estación Central","micro","Metro de Santiago","gracias","hola","por favor","trabajo","mañana","mercado","feria"],
+  latam_brazil:["São Paulo","Curitiba","ônibus","PIX","obrigado","bom dia","por favor","trabalho","amanhã","mercado","feira","metrô"],
+  latam_mexico:["Ciudad de México","Tijuana","Tapachula","metro","combi","gracias","hola","por favor","trabajo","mañana","mercado","cita"],
 };
-const REGION_ALIASES = { haiti_pap:"haiti_west", haiti_artibonite:"haiti_west",
-  south_fl:"us_florida", sw_fl:"us_florida", central_fl:"us_florida",
-  nyc:"us_northeast", boston:"us_northeast", montreal:"canada_quebec",
-  dr:"latam_caribbean", chile:"latam_caribbean", brazil:"latam_caribbean",
-  bahamas:"latam_caribbean", paris:"haiti_west" };
+const REGION_ALIASES = { haiti_pap:"haiti_west", haiti_west_pap:"haiti_west",
+  haiti_artibonite:"haiti_artibonite_central", haiti_central:"haiti_artibonite_central",
+  south_fl:"us_florida", sw_fl:"us_florida", central_fl:"us_florida", florida:"us_florida",
+  nyc:"us_northeast", boston:"us_northeast", northeast:"us_northeast",
+  midwest:"us_midwest_south", south_us:"us_midwest_south",
+  montreal:"canada_quebec", quebec:"canada_quebec", canada:"canada_quebec",
+  paris:"europe_france_belgium", france:"europe_france_belgium", belgium:"europe_france_belgium",
+  dr:"caribbean_dr", dominican_republic:"caribbean_dr",
+  bahamas:"caribbean_bahamas_tci", tci:"caribbean_bahamas_tci",
+  guadeloupe:"caribbean_french_antilles", martinique:"caribbean_french_antilles",
+  chile:"latam_chile", brazil:"latam_brazil", mexico:"latam_mexico" };
 function _regionKey(region){ const r=String(region?.region_id||region||"").trim();
   return REGION_LEXICON[r] ? r : (REGION_ALIASES[r] || "haiti_west"); }
-function regionLexicon(region){ return REGION_LEXICON[_regionKey(region)]; }
+function regionLexicon(region, limit = 200){ return REGION_LEXICON[_regionKey(region)].slice(0, Math.max(0, Math.min(200, limit))); }
 function regionPromptLine(region){ return `Rejyon aktif: ${_regionKey(region)}. Mo lokal pou konprann/sèvi natirèlman: ${regionLexicon(region).join(", ")}.`; }
 // Dual-output formatter: offline Fatiman gets Kreyòl phonetic respelling
 // (existing normalizer); online multilingual keeps original spelling in
 // language spans. Numbers/money/dates/times spelled in Kreyòl in BOTH.
-const _DUAL_LOAN = [["Port Saint Lucie","en"],["Port St. Lucie","en"],["used car","en"],
+const _DUAL_LOAN = [["Port Saint Lucie","en"],["Port St. Lucie","en"],["Little Haiti","en"],
+  ["New York","en"],["Miami","en"],["Brooklyn","en"],["Southeast","en"],["Northwest","en"],
+  ["Northeast","en"],["Southwest","en"],["used car","en"],["vibe","en"],["schedule","en"],
+  ["iCloud","en"],["WhatsApp","en"],
   ["real estate","en"],["down payment","en"],["credit score","en"],["used","en"],
   ["job","en"],["boss","en"],["closing","en"],["mortgage","en"],["appointment","en"],
   ["meeting","en"],["online","en"],["website","en"],["download","en"],["password","en"],
@@ -1309,7 +1392,7 @@ async function callOpenRouterSTT(userKey, file, env, userLanguage="ht", region="
   const chain = await _orSpeechModels(env,"transcription");
   const buf = await file.arrayBuffer();
   const fmt = (String(file.name||"").match(/\.(\w+)$/)||[])[1]?.toLowerCase() || "webm";
-  const prompt = HT_WHISPER_PROMPT + " " + regionPromptLine(region);
+  const prompt = HT_WHISPER_PROMPT + " Mo rejyon: " + regionLexicon(region, 60).join(", ") + ".";
   const fetchFn = env?.__orFetch || null; const attempts=[]; let lastErr=null;
   for (const modelId of chain.slice(0,3)) {
     const t0=Date.now();
@@ -1341,7 +1424,7 @@ export const __bazVoice = { dualFormatSpeech, regionLexicon, regionKey:_regionKe
   ttsExcluded:OR_TTS_EXCLUDED,
   callTTS:callOpenRouterTTS, callSTT:callOpenRouterSTT };
 
-async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
+async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", regionProfile = null) {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
@@ -1367,7 +1450,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
         body: JSON.stringify({
           model,
           messages,
-          temperature: 0.55,
+          temperature: _isFactualTurn(prompt, searchContext) ? 0.15 : 0.55,
           top_p: 0.9,
           max_tokens: isReport ? 4096 : 1024,
         }),
@@ -1392,7 +1475,7 @@ async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, user
   throw lastErr || new Error("All zero-cost Groq models failed");
 }
 
-async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
+async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", regionProfile = null) {
   const apiKey = (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || "").trim();
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
@@ -1409,7 +1492,7 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
   }
   contents.push({ role: "user", parts: [{ text: prompt }] });
 
-  const sysInstruction = { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }] };
+  const sysInstruction = { parts: [{ text: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, regionProfile) }] };
   let lastErr = null;
   for (const model of candidates) {
     try {
@@ -1421,7 +1504,7 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
           system_instruction: sysInstruction,
           contents,
           generationConfig: {
-            temperature: 0.7,
+            temperature: _isFactualTurn(prompt, searchContext) ? 0.15 : 0.7,
             topP: 0.92,
             maxOutputTokens: isReport ? 4096 : 600,
           },
@@ -1541,7 +1624,7 @@ async function refineTranscriptWithGroq(rawTranscript, env, userLanguage = "ht")
   }
 }
 
-async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
+async function transcribeWithGroqWhisper(file, env, userLanguage = "ht", region = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
@@ -1551,7 +1634,7 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht") {
   form.append("file", file, file.name || "audio.wav");
   form.append("model", model);
   form.append("language", wLang);
-  if (wLang === "ht") form.append("prompt", HT_WHISPER_PROMPT);
+  if (wLang === "ht") form.append("prompt", HT_WHISPER_PROMPT + " Mo rejyon: " + regionLexicon(region, 60).join(", ") + ".");
   form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
@@ -2168,7 +2251,8 @@ async function searchWebZeroCost(query, expanded = false) {
   const sources = [];
   const seen = new Set();
   const addSource = (s) => {
-    if (!s || !s.url || !/^https?:\/\//i.test(s.url)) return;
+    if (s) s = { ...s, url: cleanUrl(s.url) };
+    if (!s || !s.url) return;
     const key = s.url.split("#")[0].replace(/\/+$/, "").toLowerCase();
     if (seen.has(key) || sources.length >= limit) return;
     seen.add(key);
@@ -2332,10 +2416,49 @@ function extractSuggestions(rawText, userLanguage = "ht") {
 
 
 // ---- Connected BAZ 1.6.3: zero-cost live search/news/social/research ----
-// Sources: direct publisher RSS + GDELT + Bing News RSS, DuckDuckGo
+// Sources: direct publisher RSS + GDELT + Google News RSS, DuckDuckGo
 // instant answers, Wikipedia ht/en, Wikimedia Commons images. No paid API,
 // no login scraping. Video/audio cards are labeled SEARCH links (YouTube /
 // SoundCloud) - never invented video IDs.
+// Clean feed URLs: decode HTML entities (incl. broken "#038;"), unwrap
+// Bing redirect wrappers, strip tracking params. A raw bing.com URL is
+// never returned (blank/blocked in the in-app frame) -> "".
+const FRAME_BLOCKED_DOMAINS = ["rezonodwes.com", "lenouvelliste.com"];
+function _hostOf(u){ try { return new URL(u).hostname.toLowerCase().replace(/^www\./,""); } catch { return ""; } }
+function frameBlockedDomain(url){
+  const h = _hostOf(url);
+  return FRAME_BLOCKED_DOMAINS.some(d => h === d || h.endsWith("." + d));
+}
+function cleanUrl(raw){
+  let u = String(raw || "").trim();
+  for (let i = 0; i < 3; i++) {
+    const next = u.replace(/&#0?38;/g, "&").replace(/#038;/g, "&")
+      .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
+    if (next === u) break; u = next;
+  }
+  u = u.replace(/\s+/g, "");
+  if (!/^https?:\/\//i.test(u)) return "";
+  try {
+    let parsed = new URL(u);
+    if (/(^|\.)bing\.com$/i.test(parsed.hostname)) {
+      const inner = parsed.searchParams.get("url") || parsed.searchParams.get("u") || "";
+      let target = inner;
+      if (/^a1[A-Za-z0-9_-]+$/.test(inner)) {
+        try { target = atob(inner.slice(2).replace(/-/g,"+").replace(/_/g,"/")); } catch { target = ""; }
+      }
+      if (!/^https?:\/\//i.test(target)) return "";
+      parsed = new URL(target);
+      if (/(^|\.)bing\.com$/i.test(parsed.hostname)) return "";
+    }
+    for (const k of [...parsed.searchParams.keys()])
+      if (/^utm_/i.test(k) || /^(fbclid|gclid|msclkid|mc_cid|mc_eid|igshid)$/i.test(k))
+        parsed.searchParams.delete(k);
+    return parsed.toString();
+  } catch { return ""; }
+}
+export const __bazUrls = { cleanUrl, frameBlockedDomain,
+  frameBlockedDomains: FRAME_BLOCKED_DOMAINS };
 function _xmlDecode(s){return String(s||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
   .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'")
   .replace(/&amp;/g,"&").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
@@ -2343,12 +2466,12 @@ function _parseRss(xml,type){
   const out=[]; const items=String(xml||"").match(/<item>[\s\S]*?<\/item>/g)||[];
   for(const it of items.slice(0,12)){
     const g=(tag)=>{const m=it.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">"));return m?_xmlDecode(m[1]):"";};
-    const url=g("link"); if(!/^https?:\/\//i.test(url)) continue;
+    const url=cleanUrl(g("link")); if(!url) continue;
     const srcM=it.match(/<source[^>]*>([\s\S]*?)<\/source>/);
     const imgM=it.match(/<media:(?:content|thumbnail)[^>]+url=["']([^"']+)["']/)||it.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]*type=["']image/)||it.match(/<img[^>]+src=["']([^"']+)["']/i)||it.match(/&lt;img[^&]*src=(?:&quot;|")([^"&]+)/i);
     out.push({title:g("title").slice(0,140),url,snippet:g("description").slice(0,420),
       published_at:g("pubDate")||g("dc:date"),source:srcM?_xmlDecode(srcM[1]):"",type,
-      image:imgM&&/^https?:\/\//i.test(imgM[1])?imgM[1]:""});
+      image:imgM?cleanUrl(imgM[1]):"", frame_blocked:frameBlockedDomain(url)});
   } return out;
 }
 // 2.5.13 source health: 3 consecutive failures auto-hide a host for
@@ -2376,6 +2499,7 @@ function detectConnectedIntent(text){
   if(/(meteyo|weather|tanperati|lapli|solèy|soley|van an|imidite|previzyon tan)/.test(q)) return "weather";
   if(/(espò|espo|match|eskò|esko|score|foutbòl|football|soccer|grenadye|grenadiers|nba|nfl|mlb|nhl|lig|champion|koup di monn|world cup|ekip mwen|rezilta match)/.test(q)) return "sports";
   if(/(nouvèl|nouvel|news|aktyalite|actualit|ki sa k ap pase|ki sa k pase|dènye|tit jodi|jodi a)/.test(q)) return "news";
+  if(/(premye minis|premier ministre|prime minister|ki moun ki prezidan|kiyès ki prezidan|who is the president)/.test(q)) return "news";
   if(/(sosyal|social|tandans|trending|sa moun ap di)/.test(q)) return "social";
   if(/(imaj|foto|image|picture|videyo|video|youtube)/.test(q)) return "media";
   return "";
@@ -2722,7 +2846,7 @@ async function fetchHackerNewsPublic(query, signal) {
 // use (AlterPresse SPIP backend, HaitiLibre flash, VOA Kreyol API).
 // facesofhaiti.online: no verified public RSS/sitemap path found
 // 2026-12-29 (site is Astro; search + about page show no feed link), so it
-// is a PRIORITY labeled search source (site: query via Google/Bing News
+// is a PRIORITY labeled search source (site: query via Google News
 // RSS) -- never scraped, no paywall bypass. Same search-source mode for
 // every other outlet without a verified feed. Social/broadcast-social
 // items carry a rumor label; single-source breaking is never stated as
@@ -2793,7 +2917,7 @@ const WORLD_RSS=[
 ];
 const SOURCE_LIMITS={
  gdelt:"Free/keyless, 15-min updates, max 250/query, ~1 req/5s, no SLA; cite GDELT Project.",
- google_bing_news_rss:"Headline discovery only; Google feed terms personal non-commercial - do not build paid/commercial tier on it.",
+ google_news_rss:"Headline discovery only; Google feed terms personal non-commercial - do not build paid/commercial tier on it.",
  direct_rss:"Publisher feed headline+summary+link only, attribution, no full-text scrape/paywall bypass.",
  mastodon:"Public hashtag timeline keyless on mastodon.social; instance rules vary; rumor label.",
  hackernews:"Algolia HN API keyless; rumor label.",
@@ -2830,6 +2954,22 @@ function _isWikiSrc(s) {
   return /wikipedia\.org|wikimedia\.org/i.test(String(s.url || "") + " " + String(s.source || ""))
     || /wikipedia/i.test(String(s.source || ""));
 }
+function _discCategory(s, g) {
+  const hay = `${s.title || ""} ${s.snippet || ""} ${g.topic || ""}`.toLowerCase();
+  if (/meteyo|weather|lapli|tanperati|loraj/.test(hay)) return "Meteyo";
+  if (/espò|espo|match|grenadye|foutbòl|football|nba|nfl|eskò/.test(hay)) return "Espò";
+  if (/konpa|mizik|kilti|sinema|film|atis|festival|kanaval/.test(hay)) return "Kilti";
+  if (/dyaspora|diaspora|miami|brooklyn|monreyal|montreal|pari|boston/.test(hay)) return "Dyaspora";
+  return "Nouvèl";
+}
+function _discTags(s, g) {
+  const hay = `${s.title || ""} ${s.snippet || ""}`.toLowerCase(), tags = [_discCategory(s, g)];
+  if (/istwa|history|1804|dessalines|endepandans/.test(hay)) tags.push("Istwa");
+  if (/konpa|mizik|music|chante/.test(hay)) tags.push("Mizik");
+  if (/sinema|film|movie/.test(hay)) tags.push("Sinema");
+  if (/enfliyansè|influencer|tiktok|youtube/.test(hay)) tags.push("Enfliyansè");
+  return [...new Set(tags)];
+}
 async function buildDiscovery(body) {
   const now = Date.now();
   const cleanList = (v, n) => (Array.isArray(v) ? v : []).map(x => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, n);
@@ -2854,7 +2994,7 @@ async function buildDiscovery(body) {
   // 40% current news: Haiti/dyaspora/lokal, last 48h gate below
   // 1.9.1 priority: Faces of Haiti first (labeled search source, no scrape)
   add("news", "Faces of Haiti — sous priyorite Ayiti/dyaspora", "", _siteSearchRss("facesofhaiti.online", "", ac.signal));
-  add("news", "Faces of Haiti — Grenadiers/kilti", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("site:facesofhaiti.online")}&format=rss`, "local", ac.signal));
+  add("news", "Faces of Haiti — Grenadiers/kilti", "", _siteSearchRss("facesofhaiti.online", "Grenadiers kilti", ac.signal));
   // Rotating tier-1/2 search sources (3/day keeps job count bounded)
   const dayIdx = Math.floor(now / 86400000);
   const rot = HAITIAN_SOURCES.filter(x => x.mode === "search" && x.tier <= 2 && x.domain !== "facesofhaiti.online");
@@ -2875,7 +3015,7 @@ async function buildDiscovery(body) {
   for(const src of HAITIAN_SOURCES.filter(x=>x.mode==="rss"&&x.tier<=2&&!["alterpresse.org","haitilibre.com","voanouvel.com"].includes(x.domain)).slice(0,5))
     add("news", `Sous ayisyen: ${src.name}`, "", _fetchRss(src.feed, "local", ac.signal));
   add("news", "Monn / Amerik", "", _fetchRss(WORLD_RSS[0].feed, "regional", ac.signal));
-  add("news", "Nouvèl sou Ayiti ak dyaspora jodi a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Ayiti OR Haiti")}&format=rss`, "regional", ac.signal));
+  add("news", "Nouvèl sou Ayiti ak dyaspora jodi a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Ayiti OR Haiti when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "regional", ac.signal));
   add("news", "Nouvèl sou Ayiti jodi a", "", fetchGdelt("Haiti", ac.signal));
   if (location) add("news", `Nouvèl lokal ${location}`, location,
     _fetchRss(`https://news.google.com/rss/search?q=${enc(location + " news when:2d")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
@@ -2883,7 +3023,7 @@ async function buildDiscovery(body) {
   add("trending", "Ap tandans Ayiti/dyaspora", "", fetchMastodonPublic("Haiti Ayiti", ac.signal));
   add("trending", "Ap tandans Ayiti/dyaspora", "", fetchHackerNewsPublic("Haiti", ac.signal));
   add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Haiti OR Haitian diaspora when:1d")}&hl=en&gl=US&ceid=US:en`, "social", ac.signal));
-  add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://www.bing.com/news/search?q=${enc("Haiti diaspora Ayisyen")}&format=rss`, "social", ac.signal));
+  add("trending", "Ap tandans nan dyaspora a", "", _fetchRss(`https://news.google.com/rss/search?q=${enc("Haiti diaspora Ayisyen when:1d")}&hl=en&gl=US&ceid=US:en`, "social", ac.signal));
   // 35% Pou ou: contextual recent-chat topics first, then interests.
   // Client derives short topic keywords on-device; raw chats never sent.
   const pouOu = [
@@ -2892,7 +3032,7 @@ async function buildDiscovery(body) {
   ].filter((x, i, a) => a.findIndex(y => _discNorm(y.t) === _discNorm(x.t)) === i).slice(0, 3);
   for (const { t, why } of pouOu) {
     add("pouou", why, t, _fetchRss(`https://news.google.com/rss/search?q=${enc(t + " when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "personal", ac.signal));
-    add("pouou", why, t, _fetchRss(`https://www.bing.com/news/search?q=${enc(t)}&format=rss`, "personal", ac.signal));
+    add("pouou", why, t, _fetchRss(`https://news.google.com/rss/search?q=${enc(t + " when:2d")}&hl=fr&gl=HT&ceid=HT:fr`, "personal", ac.signal));
   }
   let groups = [];
   try { groups = await Promise.all(jobs); } finally { clearTimeout(timer); }
@@ -2927,10 +3067,11 @@ async function buildDiscovery(body) {
           : _sourceMeta(s.url, s.source).source_tier === 1 ? 8
           : _sourceMeta(s.url, s.source).source_tier === 2 ? 5 : 0)
         + (Number(mix.haiti) >= 50 && HAITI_RE.test(text) ? 4 : 0);
-      items.push({ title: String(s.title || s.url).slice(0, 160),
+      const _clean = cleanUrl(s.url); if (!_clean) continue;
+      items.push({ title: String(s.title || _clean).slice(0, 160),
         summary: String(s.snippet || "").replace(/\s+/g, " ").slice(0, 180),
         source: String(s.source || new URL(s.url).hostname.replace(/^www\./, "")).slice(0, 60),
-        published_at: date.toISOString(), url: s.url, image: s.image || "",
+        published_at: date.toISOString(), url: _clean, image: cleanUrl(s.image || ""), frame_blocked: frameBlockedDomain(_clean), category: _discCategory(s, g), tags: _discTags(s, g),
         kind: g.kind, badge: g.kind === "news" ? "Nouvo kounye a" : g.kind === "trending" ? "Tandans" : "Pou ou",
         why: g.why, topic: g.topic || "", score: Math.round(score * 10) / 10,
         source_label: _sourceMeta(s.url, s.source).source_label || String(s.source || ""),
@@ -3019,7 +3160,7 @@ async function fetchWeatherFree(opts={},signal){
       ` van ${Math.round(c.wind_speed_10m)} kilomèt pa è.`+
       (days[0]?` Jodi a maksimòm ${Math.round(days[0].high_c)}, minimòm ${Math.round(days[0].low_c)}, chans lapli ${days[0].rain_pct??"?"} pousan.`:"")+
       (days[1]?` Demen: ${days[1].condition}, ${Math.round(days[1].low_c)} a ${Math.round(days[1].high_c)} degre.`:"");
-    return {place,lat,lon,current:{temp_c:c.temperature_2m,feels_c:c.apparent_temperature,
+    return {place,current:{temp_c:c.temperature_2m,feels_c:c.apparent_temperature,
       humidity:c.relative_humidity_2m,wind_kmh:c.wind_speed_10m,condition:_WX[c.weather_code]||"",code:c.weather_code},
       days,spoken,source:"Open-Meteo",url:"https://open-meteo.com"};
   }catch{return null;}
@@ -3113,7 +3254,7 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
       }
       // Regional news (Caribbean / Florida / Diaspora / World)
       addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(eq + " (Caribbean OR Florida OR Miami OR diaspora OR Haiti)")}&hl=en&gl=US&ceid=US:en`, "regional", ac.signal));
-      addJob(()=>_fetchRss(`https://www.bing.com/news/search?q=${enc(nq)}&format=rss`, "regional", ac.signal));
+      addJob(()=>fetchGdelt(eq, ac.signal, { world:true }));
       if(!fast) addJob(()=>fetchGdelt(eq, ac.signal));
     }
     if (mode === "social" || mode === "deep" || mode === "news") {
@@ -3170,11 +3311,13 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
         const isWiki = /wikipedia\.org|wikimedia\.org/i.test(s.url + " " + (s.source || ""));
         if (isWiki && (mode === "news" || mode === "social" || wikiCount >= 1)) continue;
         seen.add(k); if (tk) seenTitles.add(tk); if (isWiki) wikiCount++;
+        const _cu = cleanUrl(s.url); if (!_cu) continue;
         out.push({
-          title: String(s.title || q).slice(0, 140), url: s.url, snippet: String(s.snippet || "").slice(0, 500),
+          title: String(s.title || q).slice(0, 140), url: _cu, snippet: String(s.snippet || "").slice(0, 500),
+          frame_blocked: frameBlockedDomain(_cu),
           published_at: s.published_at || "",
           source: isWiki ? "Kontèks — Wikipedia" : (s.source || ""),
-          type: isWiki ? "context" : (s.type || "web"), image: s.image || "",
+          type: isWiki ? "context" : (s.type || "web"), image: cleanUrl(s.image || ""),
           engagement: Number(s.engagement || 0),
           source_label: _sourceMeta(s.url, s.source).source_label || s.source || "",
           source_tier: _sourceMeta(s.url, s.source).source_tier,
@@ -3230,6 +3373,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       && !(connectedMode === "social" && connected.social === false)
       && !(connectedMode === "deep" && connected.deep === false)) {
     searchQuery = buildContextualSearchQuery(cleaned, history, userLocation);
+    if (/premye minis|premier ministre|prime minister/i.test(cleaned))
+      searchQuery = "Alix Didier Fils-Aimé Premye Minis Ayiti premier ministre Haïti";
     sources = await gatherConnectedSources(searchQuery, connectedMode, userLocation);
     if (sources.length) {
       searchContext = "SOUS KONEKTE (site [n] apre chak enfòmasyon, dat eksplisit, separe fè/opinyon/rezaksyon sosyal, "
@@ -3296,7 +3441,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       console.log(JSON.stringify({ event: "openrouter_fallback", error: String(orErr).slice(0, 160) })); }
   }
   if (!raw) try {
-    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
+    const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, opts.regionProfile || null);
     raw = res.text; truncated = Boolean(res.truncated);
     if (!raw) throw new Error("empty");
     routeReason = `gemini_live:${res.model}`;
@@ -3304,7 +3449,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
     fallbackTriggered = true;
     try {
-      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
+      const res = await callGroqLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, opts.regionProfile || null);
       raw = res.text; truncated = Boolean(res.truncated);
       routeReason = `fallback_groq:${res.model}`;
     } catch (groqErr) {
@@ -3357,6 +3502,8 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
 
   let extracted = extractSuggestions(raw, userLanguage);
   let displayText = normalizeDisplay(extracted.text);
+  const _guard = guardGroundedAnswer(cleaned, displayText, sources);
+  if (_guard.guarded) { displayText = _guard.text; routeReason += `:guard_${_guard.guarded}`; }
   if (deepMode && sources.length>=3) {
     const words=displayText.split(/\s+/).filter(Boolean).length;
     const cites=(displayText.match(/\[\d+\]/g)||[]).length;
@@ -3418,6 +3565,185 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
       source_counts: gatherConnectedSources.lastDiag||"", query: searchQuery },
   };
 }
+
+// ---- Master spec: reader, frame-check, directions, BYOK verify, registry ----
+const GOOGLE_OAUTH_CLIENT_ID_DEFAULT =
+  "752117290965-euuvpel7enbrh5taojkti7kucrr02dfu.apps.googleusercontent.com";
+const BAZ_CONNECTORS = [
+  { id:"gps_location", name:"Lokalizasyon GPS", category:"device",
+    platforms:["android","ios","web","windows","tv"],
+    permissions_required:["ACCESS_FINE_LOCATION","ACCESS_COARSE_LOCATION"],
+    auth_type:"none", enabled:false, privacy_scope:"session_only_no_log",
+    rationale_ht:"BAZ bezwen kote w ye a sèlman pou meteyo, kat ak direksyon. Kowòdone yo rete nan sesyon an, yo pa janm anrejistre sou sèvè a." },
+  { id:"camera_vision", name:"Kamera / Vizyon", category:"device",
+    platforms:["android","ios","web","windows","tv"],
+    permissions_required:["CAMERA"], auth_type:"none", enabled:false,
+    privacy_scope:"single_capture_user_initiated",
+    rationale_ht:"BAZ bezwen kamera a sèlman lè w chwazi pran yon foto pou OCR, tradiksyon oswa kesyon sou imaj la." },
+  { id:"microphone", name:"Mikwo", category:"device",
+    platforms:["android","ios","web","windows","tv"],
+    permissions_required:["RECORD_AUDIO"], auth_type:"none", enabled:true,
+    privacy_scope:"when_in_use_only",
+    rationale_ht:"BAZ bezwen mikwo a sèlman lè w ap pale avè l." },
+  { id:"google_calendar_tasks", name:"Google Calendar + Tasks", category:"productivity",
+    platforms:["android","ios","web","windows"],
+    permissions_required:["READ_CALENDAR"], auth_type:"oauth_pkce", enabled:false,
+    privacy_scope:"readonly_tokens_on_device",
+    rationale_ht:"Konekte Google an lekti sèlman (Calendar + Tasks). Token yo rete sou aparèy ou; BAZ pa janm wè modpas ou." },
+  { id:"apple_calendar_reminders", name:"Apple Calendar + Reminders", category:"productivity",
+    platforms:["ios"], permissions_required:[], auth_type:"oauth_pkce",
+    enabled:false, privacy_scope:"readonly_tokens_on_device",
+    rationale_ht:"Plas iOS pou Calendar ak Reminders an lekti sèlman, lè vèsyon iOS la pare." },
+  { id:"contacts_readonly", name:"Kontak (lekti sèlman)", category:"device",
+    platforms:["android","ios"], permissions_required:["READ_CONTACTS"],
+    auth_type:"none", enabled:false, privacy_scope:"on_device_only",
+    rationale_ht:"BAZ li kontak yo sèlman sou aparèy la pou l rekonèt non w mansyone; li pa voye yo sou sèvè." },
+  { id:"local_files_photos", name:"Fichye ak Foto lokal", category:"media",
+    platforms:["android","ios","web","windows","tv"], permissions_required:[],
+    auth_type:"none", enabled:false, privacy_scope:"user_picked_files_only",
+    rationale_ht:"Ou chwazi fichye oswa foto yo youn pa youn; BAZ pa eskane aparèy ou an silans." },
+  { id:"google_drive_photos", name:"Google Drive / Photos", category:"cloud",
+    platforms:["android","ios","web","windows"], permissions_required:[],
+    auth_type:"oauth_pkce", enabled:false, privacy_scope:"readonly_tokens_on_device",
+    rationale_ht:"Koleksyon Drive/Photos an lekti sèlman ak pwòp kont ou; koneksyon an pokò aktive." },
+  { id:"icloud_onedrive", name:"iCloud / OneDrive", category:"cloud",
+    platforms:["ios","web","windows"], permissions_required:[],
+    auth_type:"oauth_pkce", enabled:false, privacy_scope:"readonly_tokens_on_device",
+    rationale_ht:"Koleksyon iCloud/OneDrive an lekti sèlman ak pwòp kont ou; koneksyon an pokò aktive." },
+  { id:"openrouter_byok", name:"OpenRouter (kle pa w)", category:"cloud",
+    platforms:["android","ios","web","windows","tv"], permissions_required:[],
+    auth_type:"byok", enabled:false, privacy_scope:"key_on_device_per_request",
+    rationale_ht:"Pwòp kle OpenRouter ou rete sou aparèy la epi li voye sèlman ak demann ou yo. BAZ pa janm sèvi ak kle yon lòt moun." },
+  { id:"maps_osm", name:"Kat OpenStreetMap", category:"maps",
+    platforms:["android","ios","web","windows","tv"], permissions_required:[],
+    auth_type:"none", enabled:true, privacy_scope:"session_only_no_log",
+    rationale_ht:"Kat, adrès, direksyon ak kote tou pre yo soti nan OpenStreetMap/Nominatim/OSRM/Overpass, gratis." },
+];
+function _isPrivateHost(host){
+  const h = String(host || "").toLowerCase();
+  return h === "localhost" || h.endsWith(".local") || h === "::1" ||
+    /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) ||
+    /^0\./.test(h) || /^\[?f[cd]/i.test(h);
+}
+async function fetchReaderText(rawUrl, fetchFn) {
+  const url = cleanUrl(rawUrl);
+  if (!url) return { error:"url_invalid", error_ht:"Lyen an pa valid." };
+  const host = _hostOf(url);
+  if (_isPrivateHost(host)) return { error:"url_private", error_ht:"Adrès prive pa otorize." };
+  const doFetch = fetchFn || ((u, i) => _fetchTimeout(u, i, 8000));
+  let resp;
+  try {
+    resp = await doFetch(url, { headers:{ "User-Agent": BAZ_OSM_USER_AGENT,
+      "Accept":"text/html,application/xhtml+xml" }, redirect:"follow" });
+  } catch { return { error:"reader_fetch_failed",
+    error_ht:"M pa ka li atik la kounye a. Eseye Louvri deyò." }; }
+  if (!resp.ok) return { error:`reader_http_${resp.status}`,
+    error_ht:"Sous la pa reponn kounye a. Eseye Louvri deyò." };
+  const finalUrl = cleanUrl(resp.url || url) || url;
+  if (_isPrivateHost(_hostOf(finalUrl)))
+    return { error:"url_private", error_ht:"Adrès prive pa otorize." };
+  const html = (await resp.text()).slice(0, 400000);
+  const title = _xmlDecode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "");
+  const body = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<nav[\s\S]*?<\/nav>/gi, " ").replace(/<header[\s\S]*?<\/header>/gi, " ")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<\/(p|div|h1|h2|h3|li|article|section)>/gi, "\n");
+  const paragraphs = body.split("\n").map(x => _xmlDecode(x))
+    .filter(x => x.length >= 40).slice(0, 40);
+  const text = paragraphs.join("\n\n").slice(0, 12000);
+  if (!text) return { error:"reader_empty",
+    error_ht:"M pa jwenn tèks atik la nan paj la. Eseye Louvri deyò." };
+  return { url: finalUrl, title, text, source: host,
+    frame_blocked: frameBlockedDomain(finalUrl) };
+}
+async function checkFrameable(rawUrl, fetchFn) {
+  const url = cleanUrl(rawUrl);
+  if (!url) return { url:"", frameable:false, reason:"url_invalid" };
+  if (frameBlockedDomain(url))
+    return { url, frameable:false, reason:"blocked_domain_known" };
+  const doFetch = fetchFn || ((u, i) => _fetchTimeout(u, i, 6000));
+  try {
+    const resp = await doFetch(url, { method:"GET", redirect:"follow",
+      headers:{ "User-Agent": BAZ_OSM_USER_AGENT } });
+    const xfo = String(resp.headers.get("x-frame-options") || "").toLowerCase();
+    const csp = String(resp.headers.get("content-security-policy") || "").toLowerCase();
+    if (/deny|sameorigin/.test(xfo))
+      return { url, frameable:false, reason:"x_frame_options", x_frame_options:xfo };
+    const fa = csp.match(/frame-ancestors\s+([^;]+)/);
+    if (fa && !/(^|\s)\*(\s|$)/.test(fa[1]))
+      return { url, frameable:false, reason:"csp_frame_ancestors",
+        frame_ancestors: fa[1].trim() };
+    return { url, frameable:true, reason:"no_blocking_header" };
+  } catch { return { url, frameable:false, reason:"check_failed" }; }
+}
+async function fetchDirectionsOSRM(opts, fetchFn) {
+  const profile = ["driving","walking","cycling"].includes(opts?.profile)
+    ? opts.profile : "driving";
+  const resolve = async (v) => {
+    if (v && typeof v === "object" && _validCoords(Number(v.lat), Number(v.lon)))
+      return { lat:Number(v.lat), lon:Number(v.lon), label:"Kote chwazi" };
+    const q = String(v || "").trim();
+    if (!q) return null;
+    const g = await geocodeNominatimForward(q, 1);
+    const r = (g.results || [])[0];
+    return r ? { lat:Number(r.lat), lon:Number(r.lon), label:r.display_name || q } : null;
+  };
+  const from = await resolve(opts?.from), to = await resolve(opts?.to);
+  if (!from || !to) return { error:"directions_place_not_found",
+    error_ht:"M pa jwenn youn nan kote yo. Verifye adrès yo epi eseye ankò." };
+  // Session-only coordinates: used for this route call, never logged/stored.
+  const coordStr = `${from.lon},${from.lat};${to.lon},${to.lat}`;
+  const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}` +
+    "?overview=false&steps=true&annotations=false";
+  const doFetch = fetchFn || ((u, i) => _fetchTimeout(u, i, 8000));
+  let resp;
+  try { resp = await doFetch(url, { headers:{ "User-Agent": BAZ_OSM_USER_AGENT } }); }
+  catch { return { error:"directions_failed",
+    error_ht:"M pa ka kalkile direksyon yo kounye a. Eseye ankò." }; }
+  if (!resp.ok) return { error:`directions_http_${resp.status}`,
+    error_ht:"M pa ka kalkile direksyon yo kounye a. Eseye ankò." };
+  const data = await resp.json();
+  const route = (data.routes || [])[0];
+  if (!route) return { error:"directions_no_route",
+    error_ht:"Pa gen wout OSRM jwenn ant de kote sa yo." };
+  const steps = ((route.legs || [])[0]?.steps || []).slice(0, 30).map(st => ({
+    instruction: `${st.maneuver?.type || ""} ${st.maneuver?.modifier || ""}`.trim(),
+    name: st.name || "", distance_m: Math.round(st.distance || 0),
+    duration_s: Math.round(st.duration || 0) }));
+  return { profile, from_label: from.label, to_label: to.label,
+    distance_m: Math.round(route.distance || 0),
+    duration_s: Math.round(route.duration || 0), steps,
+    source:"OSRM / OpenStreetMap", attribution: OSM_ATTRIBUTION,
+    osm_url: `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${from.lat}%2C${from.lon}%3B${to.lat}%2C${to.lon}` };
+}
+async function verifyOpenRouterKey(userKey, fetchFn) {
+  const key = String(userKey || "").trim();
+  if (!_orKeyOk(key)) return { valid:false, status:"invalid_format",
+    message_ht:"Kle a pa valid (li dwe kòmanse ak sk-or-)." };
+  const doFetch = fetchFn || ((u, i) => _fetchTimeout(u, i, 8000));
+  let resp;
+  try {
+    resp = await doFetch("https://openrouter.ai/api/v1/auth/key", {
+      headers:{ Authorization:`Bearer ${key}` } });
+  } catch { return { valid:false, status:"network_error",
+    message_ht:"M pa ka verifye kle a kounye a — verifye koneksyon w." }; }
+  if (resp.status === 401 || resp.status === 403)
+    return { valid:false, status:"rejected",
+      message_ht:"OpenRouter refize kle sa a. Verifye kle a epi eseye ankò." };
+  if (!resp.ok) return { valid:false, status:`http_${resp.status}`,
+    message_ht:"Verifikasyon kle a echwe kounye a. Eseye ankò talè." };
+  const data = await resp.json().catch(() => ({}));
+  const d = data.data || {};
+  return { valid:true, status:"verified", message_ht:"Konekte · Kle valid",
+    label: d.label || "", usage: d.usage ?? null,
+    limit: d.limit ?? null, is_free_tier: Boolean(d.is_free_tier) };
+}
+export const __bazMaster = { connectors: BAZ_CONNECTORS,
+  googleClientIdDefault: GOOGLE_OAUTH_CLIENT_ID_DEFAULT,
+  fetchReaderText, checkFrameable, fetchDirectionsOSRM, verifyOpenRouterKey,
+  isPrivateHost: _isPrivateHost };
 
 export default {
   async scheduled(event, env, ctx) {
@@ -3601,7 +3927,9 @@ export default {
         status: payload.error ? 502 : 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": payload.error ? "no-store" : "public, max-age=3600",
+          // Coordinate (reverse) lookups are session GPS: never cached.
+          "Cache-Control": (payload.error || (latRaw !== null && lonRaw !== null))
+            ? "no-store" : "public, max-age=3600",
           ...CORS_HEADERS,
         },
       });
@@ -3631,7 +3959,7 @@ export default {
         status,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": payload.error ? "no-store" : "public, max-age=1800",
+          "Cache-Control": "no-store", // places are coordinate-scoped session GPS
           ...CORS_HEADERS,
         },
       });
@@ -3656,10 +3984,13 @@ export default {
     if (pathname === "/api/connectors" && request.method === "GET") {
       return json({
         version: CURRENT_APP_VERSION,
-        oauth_configured: Boolean((env.GOOGLE_OAUTH_CLIENT_ID || "").trim()),
+        oauth_configured: true,
         // Public identifier only (PKCE, no client secret exists). Tokens
         // stay on the user device; the Worker never sees them.
-        google_oauth_client_id: (env.GOOGLE_OAUTH_CLIENT_ID || "").trim() || null,
+        google_oauth_client_id: (env.GOOGLE_OAUTH_CLIENT_ID || "").trim() ||
+          GOOGLE_OAUTH_CLIENT_ID_DEFAULT,
+        google_oauth_redirect_uri: "com.baz.creole:/oauth2redirect",
+        connectors: BAZ_CONNECTORS,
         google_oauth_flow: "authorization_code_pkce_s256_per_user_on_device",
         google_oauth_scopes: {
           calendar_read: "https://www.googleapis.com/auth/calendar.readonly",
@@ -3746,11 +4077,11 @@ export default {
 
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
-      return jsonResponse({
+      return json({
         version: "2.5.5",
         source_limits: SOURCE_LIMITS,
         integrations: [
-          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
+          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Google News RSS"], endpoint:"/api/discovery" },
           { id:"search", name:"Rechèch", kind:"api", status:"live", sources:["DuckDuckGo Instant (not web search)","GDELT","Wikimedia","Mastodon hashtag/HN","Crossref/OpenAlex deep"], endpoint:"/api/search" },
           { id:"research", name:"Rechèch pwofon", kind:"api", status:"live", endpoint:"/api/research" },
           { id:"weather", name:"Meteyo", kind:"api", status:"live", sources:["Open-Meteo forecast+geocoding (gratis, san kle)"], endpoint:"/api/weather", link:"https://open-meteo.com" },
@@ -3766,6 +4097,27 @@ export default {
           { id:"feedback", name:"Aprantisaj / Feedback", kind:"local-first", status:"live", endpoint:"/api/feedback", note:"Sou aparèy la an premye; voye sèlman si itilizatè aktive." }
         ]
       });
+    }
+    if (pathname === "/api/reader" && request.method === "GET") {
+      const payload = await fetchReaderText(url.searchParams.get("url") || "");
+      return json(payload, payload.error ? 502 : 200);
+    }
+    if (pathname === "/api/frame-check" && request.method === "GET") {
+      return json(await checkFrameable(url.searchParams.get("url") || ""));
+    }
+    if (pathname === "/api/directions" && request.method === "POST") {
+      let body = {}; try { body = await request.json(); } catch {}
+      const payload = await fetchDirectionsOSRM(body || {});
+      const resp = json(payload, payload.error ? 502 : 200);
+      resp.headers.set("Cache-Control", "no-store");
+      return resp;
+    }
+    if (pathname === "/api/openrouter/verify" && request.method === "POST") {
+      // BYOK verify: key arrives per-request in the header, is forwarded
+      // once to OpenRouter auth/key, never stored or logged.
+      const payload = await verifyOpenRouterKey(
+        request.headers.get("x-baz-openrouter-key") || "");
+      return json(payload, payload.valid ? 200 : 401);
     }
     if (pathname === "/api/weather" && (request.method === "POST" || request.method === "GET")) {
       let body = {}; try { body = await request.json(); } catch {}
@@ -3992,7 +4344,7 @@ export default {
         // Groq Whisper primary: OpenRouter fish transcribe returns 402
         // without $0.50 balance despite :free label (live 2026-12-31), so
         // it is demoted behind Groq; 402/failure there is skipped quietly.
-        try { stt = await transcribeWithGroqWhisper(audio, env, userLang); }
+        try { stt = await transcribeWithGroqWhisper(audio, env, userLang, region); }
         catch (groqErr) {
           if (_orKeyOk(orKey)) {
             try { stt = await callOpenRouterSTT(orKey, audio, env, userLang, region); }
@@ -4034,11 +4386,12 @@ export default {
       const useOR = /^sk-or-[A-Za-z0-9_-]{16,}$/.test(orKey) && orMode !== "off";
       const model = useOR ? "openrouter/free" : (env.LLM_GROQ_MODEL || "openai/gpt-oss-120b");
       const sys = `Ou se yon tradiktè natirèl ekspè. Tradui tèks la natirèlman nan ${targetLabel} (pa tradui mo pou mo). Retounen sèlman tradiksyon an, san kòmantè.`;
-      if (!groqKey) return json({ error: "GROQ_API_KEY missing" }, 503);
+      if (!useOR && !groqKey) return json({ error: "GROQ_API_KEY missing" }, 503);
       try {
-        const resp = await _fetchTimeout("https://api.groq.com/openai/v1/chat/completions", {
+        const resp = await _fetchTimeout(useOR ? OR_CHAT_URL : "https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
+          headers: { "Content-Type": "application/json",
+            Authorization: `Bearer ${useOR ? orKey : groqKey}` },
           body: JSON.stringify({
             model,
             temperature: 0.2,
@@ -4091,6 +4444,9 @@ export default {
       const intentTurn = Boolean(connectedMode || expandSearch || isLongFormRequest(message)
         || shouldSearchWeb(message) || censusTurn);
       const groqKey = (env.GROQ_API_KEY || "").trim();
+      const orKey = (request.headers.get("x-baz-openrouter-key") || "").trim();
+      const orMode = String(body?.openrouter_mode || "auto");
+      const useOR = _orKeyOk(orKey) && orMode !== "off";
       const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
       const t0 = Date.now();
       const encoder = new TextEncoder();
@@ -4119,7 +4475,8 @@ export default {
           const runIntentTurn = async () => {
             const fb = await runChatTurn(message, history, env, body?.device_clock || null,
               userLang, userLocation, body?.user_memory || "", expandSearch, connected,
-              { openrouterKey: orKey, openrouterMode: orMode });
+              { openrouterKey: orKey, openrouterMode: orMode,
+                regionProfile: body?.region_profile || null });
             fb.language = userLang; if (userLocation) fb.location = userLocation;
             emitTurn(fb, "intent-chunked");
           };
@@ -4145,7 +4502,7 @@ export default {
               body?.user_memory ? `[MEMWA ITILIZATÈ]: ${String(body.user_memory).slice(0, 800)}` : "",
             ].filter(Boolean).join("\n");
             const messages = [
-              { role: "system", content: `${CREOLE_SYSTEM_PROMPT}\n${langLine}${regionLine}${ctxLine ? "\n" + ctxLine : ""}` },
+              { role: "system", content: `${buildSystemPrompt(body?.device_clock || null, userLang, userLocation, "", false, body?.user_memory || "", body?.region_profile || null)}\n${langLine}${regionLine}${ctxLine ? "\n" + ctxLine : ""}` },
               ...history.map((h) => ({
                 role: h?.role === "assistant" ? "assistant" : "user",
                 content: String(h?.content || "").slice(0, 2000),
@@ -4154,14 +4511,16 @@ export default {
             ];
             const orTask = _orClassify(message, Boolean(body?.research_mode));
             const orBody = useOR ? _orRequestBody(_orRank((await _orFreeCatalog(env)).models, orTask, orMode),
-              messages, orTask, orMode, Boolean(body?.research_mode), true) : null;
+              messages, orTask, orMode, Boolean(body?.research_mode), true,
+              _isFactualTurn(message, "")) : null;
             const upstream = await fetch(useOR ? OR_CHAT_URL : "https://api.groq.com/openai/v1/chat/completions", {
               method: "POST",
               headers: { "Content-Type": "application/json",
                 Authorization: `Bearer ${useOR ? orKey : groqKey}`,
                 ...(useOR ? { "HTTP-Referer": "https://kreyol-hybrid-ai.fjtrealestate.workers.dev", "X-Title": "BAZ" } : {}) },
               body: JSON.stringify(useOR ? orBody : {
-                model, stream: true, temperature: 0.55,
+                model, stream: true,
+                temperature: _isFactualTurn(message, "") ? 0.15 : 0.55,
                 max_tokens: body?.research_mode ? 1800 : 600, messages }),
             });
             if (!upstream.ok || !upstream.body) {

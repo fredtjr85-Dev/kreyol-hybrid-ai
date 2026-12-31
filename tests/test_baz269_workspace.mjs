@@ -119,8 +119,12 @@ await t("expired access token refreshes; disconnect revokes + clears", async () 
   assert.equal(ws.status().connected, false);
 });
 
-await t("unconfigured: honest CONFIG_MISSING, no fake connect", async () => {
-  const ws = WS.createWorkspace({ storage: memStorage(), fetch: async () => jsonRes({}) });
+await t("master spec: default public client ID configured; explicit empty = honest CONFIG_MISSING", async () => {
+  assert.equal(WS.DEFAULT_CLIENT_ID,
+    "752117290965-euuvpel7enbrh5taojkti7kucrr02dfu.apps.googleusercontent.com");
+  const def = WS.createWorkspace({ storage: memStorage(), fetch: async () => jsonRes({}) });
+  assert.equal(def.status().configured, true, "spec client ID wired by default");
+  const ws = WS.createWorkspace({ clientId: "", storage: memStorage(), fetch: async () => jsonRes({}) });
   assert.equal(ws.status().configured, false);
   await assert.rejects(ws.beginAuth(), /CONFIG_MISSING/);
 });

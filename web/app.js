@@ -3240,6 +3240,13 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
   };
 
+  window.__bazWakePause = function () { try { pauseWakeListener(); } catch (_) {} };
+  window.__bazWakeResume = function () {
+    try {
+      if (wakeEnabled && !document.hidden && !state.recording && !state.busy &&
+          !(_playback && _playback.speaking)) startWakeListener();
+    } catch (_) {}
+  };
   function pauseWakeListener() {
     wakePaused = true;
     if (hasNativeWake() && window.AndroidSystem.pauseWakeWord) {
@@ -3811,7 +3818,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     }
     let coords = null;
     try {
-      const saved = JSON.parse(localStorage.getItem("baz_last_coords") || "null");
+      const saved = JSON.parse(sessionStorage.getItem("baz_session_coords") || "null");
       if (saved && typeof saved.lat === "number" && typeof saved.lon === "number") coords = { lat: saved.lat, lon: saved.lon };
     } catch (_) {}
     if (window.AndroidSystem && typeof window.AndroidSystem.requestLocation === "function") {
@@ -3841,7 +3848,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     if (coords) {
       _cachedCoords = coords;
       _cachedCoordsAt = Date.now();
-      try { localStorage.setItem("baz_last_coords", JSON.stringify({ ...coords, at: Date.now() })); } catch (_) {}
+      try { localStorage.removeItem("baz_last_coords"); sessionStorage.setItem("baz_session_coords", JSON.stringify({ ...coords, at: Date.now() })); } catch (_) {}
     }
     return { timeZone, coords };
   }
@@ -4957,15 +4964,11 @@ console.log(data.backend, data.response, data.audio_url);`;
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       saveDraft();
-      try { if (typeof pauseWakeListener === "function") pauseWakeListener(); } catch (_) {}
+      try { if (window.__bazWakePause) window.__bazWakePause(); } catch (_) {}
       try { if (window.__bazWakeLock) window.__bazWakeLock(false); } catch (_) {}
     } else {
       try { if (window.__bazWakeLock) window.__bazWakeLock(true); } catch (_) {}
-      try {
-        if (typeof wakeEnabled !== "undefined" && wakeEnabled && !state.recording && !state.busy && !(_playback && _playback.speaking)) {
-          if (typeof startWakeListener === "function") startWakeListener();
-        }
-      } catch (_) {}
+      try { if (window.__bazWakeResume) window.__bazWakeResume(); } catch (_) {}
     }
   });
   var promptEl = document.getElementById("prompt-input");
@@ -7093,7 +7096,7 @@ console.log(data.backend, data.response, data.audio_url);`;
     var teams=String(ls("baz_sports_teams","")).split(",").map(function(s){return s.trim();}).filter(Boolean);
     var city=ls("baz_weather_city","");
     if(!city){try{var _st=JSON.parse(localStorage.getItem("baz_setup")||"{}");city=_st.city||"";}catch(_){}}
-    var _coords=null;try{var _sv=JSON.parse(localStorage.getItem("baz_last_coords")||"null");
+    var _coords=null;try{var _sv=JSON.parse(sessionStorage.getItem("baz_session_coords")||"null");
       if(_sv&&isFinite(_sv.lat)&&isFinite(_sv.lon)&&!(_sv.lat===0&&_sv.lon===0))_coords=_sv;}catch(_){}
     var post=function(path,body){return fetch(apiBase()+path,{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})})
@@ -7514,6 +7517,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}
 
 /* ===== A. UNIFIED PANEL MANAGER (one open at a time, 180ms slide-out, never under nav/composer) ===== */
 var activeNavKey="home", activePanelKey=null, scrimEl=null, closingTimer=null;
+var _backStack=[], _rootBackAt=0, _backNav=false;
 function setActiveNav(key){
   activeNavKey=key||"home";
   try{localStorage.setItem("baz_last_screen",activeNavKey);}catch(_){}
@@ -7561,7 +7565,12 @@ function closeAllPanels(resetNav,cb){
 }
 function close(){closeAllPanels(true);}
 function openView(key,html){
-  if(activePanelKey===key){closeAllPanels(true);return null;}
+  if(activePanelKey===key&&!_backNav){closeAllPanels(true);return null;}
+  if(activePanelKey&&activePanelKey!==key&&!_backNav){
+    _backStack.push(activePanelKey);
+    if(_backStack.length>20)_backStack.shift();
+  }
+  try{history.pushState({bazPanel:key},"");}catch(_){}
   syncLayoutBounds();
   var target=document.createElement("section");
   target.className="baz253-view";
@@ -7826,14 +7835,48 @@ var QUIZ_BANK=[
   {cat:"syans",q:"Konbyen jou latè pran pou l fè yon tounen konplè alantou solèy la?",opts:["30","180","365","400"],a:2},
   {cat:"syans",q:"Ki metal ki likid nan tanperati chanm?",opts:["Fè","Mèki","Kwiv","Lajan"],a:1}
 ];
-function nextQuizItem(){
+var QUIZ_SOURCES={
+  istwa:"Sous: Encyclopaedia Britannica — Haiti; UNESCO",
+  jewografi:"Sous: Encyclopaedia Britannica — Haiti (jewografi)",
+  kilti:"Sous: UNESCO — patrimwàn kiltirèl Ayiti",
+  lang:"Sous: Akademi Kreyòl Ayisyen; IPN",
+  matematik:"Sous: matematik debaz (verifye kalkil la)",
+  syans:"Sous: syans debaz — NASA / Britannica"
+};
+function nextQuizItem(cat){
   var seen=lsGet("baz_quiz_seen",[]);
-  var avail=QUIZ_BANK.map(function(_,i){return i}).filter(function(i){return seen.indexOf(i)<0});
-  if(!avail.length){seen=[];avail=QUIZ_BANK.map(function(_,i){return i});}
+  var pool=QUIZ_BANK.map(function(q,i){return i})
+    .filter(function(i){return !cat||cat==="tout"||QUIZ_BANK[i].cat===cat;});
+  if(!pool.length)pool=QUIZ_BANK.map(function(_,i){return i});
+  var avail=pool.filter(function(i){return seen.indexOf(i)<0});
+  if(!avail.length){
+    seen=seen.filter(function(i){return pool.indexOf(i)<0});
+    avail=pool;
+  }
   var pick=avail[Math.floor(Math.random()*avail.length)];
   seen.push(pick);lsSet("baz_quiz_seen",seen);
-  return QUIZ_BANK[pick];
+  var q=Object.assign({},QUIZ_BANK[pick]);
+  q.src=q.src||QUIZ_SOURCES[q.cat]||"Sous: BAZ Aprann";
+  return q;
 }
+function bazCelebrationSound(ok){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    var ctx=bazCelebrationSound._ctx||(bazCelebrationSound._ctx=new AC());
+    var vol=Number(localStorage.getItem("baz_sfx_volume")||40)/100*0.15;
+    var notes=ok?[523.25,659.25,783.99,1046.5]:[330,262];
+    notes.forEach(function(freq,i){
+      var o=ctx.createOscillator(),g=ctx.createGain();
+      o.type="sine";o.frequency.value=freq;
+      g.gain.setValueAtTime(vol,ctx.currentTime+i*0.12);
+      g.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+i*0.12+0.22);
+      o.connect(g);g.connect(ctx.destination);
+      o.start(ctx.currentTime+i*0.12);o.stop(ctx.currentTime+i*0.12+0.25);
+    });
+  }catch(_){}
+}
+window.__bazCelebrationSound=bazCelebrationSound;
 
 /* ===== F. METEYO (MAX 3 WORLD LOCATIONS, ADD/REMOVE/REORDER, SWIPE/DOTS, °F/°C) ===== */
 function getWxCities(){
@@ -7845,7 +7888,7 @@ function getWxCities(){
   return def?[def]:[];
 }
 function wxDeviceCoords(){
-  try{var sv=JSON.parse(localStorage.getItem("baz_last_coords")||"null");
+  try{var sv=JSON.parse(sessionStorage.getItem("baz_session_coords")||"null");
     if(sv&&isFinite(sv.lat)&&isFinite(sv.lon)&&!(sv.lat===0&&sv.lon===0))return{lat:+sv.lat,lon:+sv.lon};}catch(_){}
   try{if(window.AndroidSystem&&window.AndroidSystem.getLocation){
     var p=JSON.parse(window.AndroidSystem.getLocation()||"null");
@@ -7860,9 +7903,20 @@ function wxSvg(code){
  if(c===1||c===2)return '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="11" fill="#FFC24B"/><path d="M22 46h24a9 9 0 0 0 1-18 12 12 0 0 0-23-2 8 8 0 0 0-2 20z" fill="#e2e8f0"/></svg>';
  return '<svg viewBox="0 0 64 64"><path d="M18 44h28a10 10 0 0 0 1-20 14 14 0 0 0-27-3 9 9 0 0 0-2 23z" fill="#cbd5e1"/></svg>';
 }
+function wxBgKind(code){
+  var c=+code||0;
+  if(c>=95)return "storm";
+  if(c>=71&&c<=77||c===85||c===86)return "snow";
+  if(c>=51)return "rain";
+  if(c===45||c===48)return "fog";
+  if(c===0)return "clear";
+  return "cloud";
+}
 function loadWeatherCard(slot){
   if(!slot)return;
+  if(slot._bazWxTimer){clearInterval(slot._bazWxTimer);slot._bazWxTimer=null;}
   var cities=getWxCities(), idx=0, useF=localStorage.getItem("baz_wx_unit")==="F";
+  var wxPaused=false;
   var deviceCoords=cities.length?null:wxDeviceCoords();
   if(!cities.length&&!deviceCoords){
     slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Chwazi yon kote pou meteyo, oswa aktive lokalizasyon aparèy la.</small>'+
@@ -7878,8 +7932,8 @@ function loadWeatherCard(slot){
       var cur=w.current||{},days=Array.isArray(w.days)?w.days:[];
       var lows=days.map(function(d){return +d.low_c||0}),highs=days.map(function(d){return +d.high_c||0});
       var minT=lows.length?Math.min.apply(null,lows):20,maxT=highs.length?Math.max.apply(null,highs):34,span=Math.max(1,maxT-minT);
-      slot.innerHTML='<div class="baz-wx-card">'+
-       '<div class="baz255-wx-head"><div class="baz255-wx-dots">'+cities.map(function(c,i){return '<i data-wi="'+i+'" title="'+esc(c)+'" class="'+(i===idx?"on":"")+'"></i>'}).join("")+'</div>'+
+      slot.innerHTML='<div class="baz-wx-card" data-wx-bg="'+wxBgKind(cur.code)+'" role="button" tabindex="0" aria-label="Louvri detay meteyo">'+
+       '<div class="baz255-wx-head"><div class="baz255-wx-dots">'+cities.map(function(c,i){return '<button type="button" data-wi="'+i+'" title="'+esc(c)+'" aria-label="Meteyo '+esc(c)+'" class="'+(i===idx?"on":"")+'"></button>'}).join("")+'</div>'+
        '<button type="button" class="baz253-btn alt" id="b255-wx-mgr" style="padding:4px 10px;font-size:11.5px">+ Kote ('+cities.length+'/3)</button></div>'+
        '<div class="baz-wx-top"><div><div class="baz-wx-place">'+esc(w.place||city||"Kote w ye a")+'</div>'+
        '<div class="baz-wx-temp">'+fmt(cur.temp_c)+'<button class="baz-wx-unit-btn" type="button" id="b253-wxu">'+(useF?"°F":"°C")+'</button></div>'+
@@ -7896,9 +7950,41 @@ function loadWeatherCard(slot){
          var wPct=Math.max(12,Math.min(100-lPct,(((+d.high_c||maxT)-(+d.low_c||minT))/span*100)));
          return '<div class="baz-wx-day"><b>'+esc(lbl)+'</b>'+wxSvg(d.rain_pct>50?61:2)+'<span class="baz-wx-rain">'+(d.rain_pct!=null?d.rain_pct+"%":"")+'</span><span>'+fmt(d.low_c)+'</span><div class="baz-wx-bar"><i style="left:'+lPct+'%;width:'+wPct+'%"></i></div><b>'+fmt(d.high_c)+'</b></div>';
        }).join("")+'</div>':'')+'</div>';
-      slot.querySelectorAll("[data-wi]").forEach(function(dt){dt.onclick=function(){idx=+dt.dataset.wi;showCity()}});
-      var ub=slot.querySelector("#b253-wxu");if(ub)ub.onclick=function(){useF=!useF;localStorage.setItem("baz_wx_unit",useF?"F":"C");draw(w)};
-      var mg=slot.querySelector("#b255-wx-mgr");if(mg)mg.onclick=function(){openWxManager(function(){cities=getWxCities();idx=Math.min(idx,cities.length-1);showCity();})};
+      slot.querySelectorAll("[data-wi]").forEach(function(dt){dt.onclick=function(ev){ev.stopPropagation();idx=+dt.dataset.wi;showCity()}});
+      var wxCard=slot.querySelector(".baz-wx-card");
+      function openWxDetail(){
+        openModal('<div class="baz253-eyebrow"><span class="dot"></span>METEYO DETAYE</div>'+
+          '<h3 style="margin:6px 0 8px">'+esc(w.place||city||"Kote w ye a")+' — '+fmt(cur.temp_c)+(useF?"°F":"°C")+'</h3>'+
+          '<p class="baz253-sub">'+esc(cur.condition||"")+' · Santi tankou '+fmt(cur.feels_c)+
+          ' · Imidite '+(cur.humidity!=null?Math.round(cur.humidity)+"%":"—")+
+          ' · Van '+(cur.wind_kmh!=null?Math.round(cur.wind_kmh)+" km/h":"—")+'</p>'+
+          (days.length?'<div class="baz-wx-days">'+days.map(function(d){
+            return '<div class="baz-wx-day"><b>'+esc(String(d.date||"").slice(5))+'</b>'+wxSvg(d.rain_pct>50?61:2)+
+              '<span class="baz-wx-rain">'+(d.rain_pct!=null?d.rain_pct+"%":"")+'</span>'+
+              '<span>'+fmt(d.low_c)+'</span><span>'+esc(d.condition||"")+'</span><b>'+fmt(d.high_c)+'</b></div>';
+          }).join("")+'</div>':"")+
+          '<p class="baz253-sub" style="margin-top:10px">Sous: Open-Meteo</p>'+
+          '<div class="baz253-row" style="margin-top:8px"><button type="button" class="baz253-btn grad-warm" id="wx-detail-ask">Mande BAZ</button>'+
+          '<button type="button" class="baz253-btn alt" data-mclose="1">Fèmen</button></div>');
+        var askBtn=document.getElementById("wx-detail-ask");
+        if(askBtn)askBtn.onclick=function(){
+          var mw=document.querySelector(".baz255-modal-wrap");if(mw)mw.remove();
+          ask("Ban m rapò meteyo detaye pou "+(w.place||city||"kote m ye a")+" jodi a ak demen, ak sous.");};
+      }
+      if(wxCard){
+        wxCard.onclick=function(ev){
+          if(ev.target.closest("button"))return;
+          openWxDetail();
+        };
+        wxCard.onkeydown=function(ev){
+          if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openWxDetail();}
+        };
+        wxCard.addEventListener("pointerdown",function(){wxPaused=true;});
+        wxCard.addEventListener("pointerup",function(){wxPaused=false;});
+        wxCard.addEventListener("pointerleave",function(){wxPaused=false;});
+      }
+      var ub=slot.querySelector("#b253-wxu");if(ub)ub.onclick=function(ev){ev.stopPropagation();useF=!useF;localStorage.setItem("baz_wx_unit",useF?"F":"C");draw(w)};
+      var mg=slot.querySelector("#b255-wx-mgr");if(mg)mg.onclick=function(ev){ev.stopPropagation();openWxManager(function(){cities=getWxCities();idx=Math.min(idx,cities.length-1);showCity();})};
       var sx=0,card=slot.querySelector(".baz-wx-card");
       if(card&&cities.length>1){
         card.addEventListener("touchstart",function(e){sx=e.touches[0].clientX},{passive:true});
@@ -7911,15 +7997,22 @@ function loadWeatherCard(slot){
     fetch(_wxUrl).then(function(r){return r.ok?r.json():null}).then(function(d){
       if(d&&d.current){try{localStorage.setItem("baz_wx_cache_"+_wxKey,JSON.stringify({t:Date.now(),d:d}))}catch(_){}draw(d);}
       else{var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+_wxKey)||"null")}catch(_){}
-        if(c&&c.d){draw(c.d);var _st=window.BazMediaHooks?BazMediaHooks.cacheStateFor("weather",c):null;
+        if(c&&c.d){draw(c.d);var _st=window.BazMediaHooks?window.BazMediaHooks.cacheStateFor("weather",c):null;
           if(_st&&_st.state==="stale"){var _n=document.createElement("small");_n.className="baz253-sub baz261-stale";
-          _n.textContent=BazMediaHooks.staleLabel(_st);slot.appendChild(_n);}}else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';}
+          _n.textContent=window.BazMediaHooks.staleLabel(_st);slot.appendChild(_n);}}else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';}
     }).catch(function(){
       var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+_wxKey)||"null")}catch(_){}
       if(c&&c.d)draw(c.d);else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';
     });
   }
   showCity();
+  if(cities.length>1){
+    slot._bazWxTimer=setInterval(function(){
+      if(wxPaused||document.hidden||!document.body.contains(slot))return;
+      if(localStorage.getItem("baz_reduced_motion")==="true")return;
+      idx=(idx+1)%cities.length;showCity();
+    },6000);
+  }
 }
 function openWxManager(onChange){
   var list=getWxCities();
@@ -8052,7 +8145,40 @@ function renderPouGrid(slot){
 }
 
 /* ===== Dynamic Carousel & Social ===== */
+function bazCleanUrlClient(raw){
+  var u=String(raw||"").trim();
+  for(var i=0;i<3;i++){
+    var next=u.replace(/&#0?38;/g,"&").replace(/#038;/g,"&")
+      .replace(/&amp;/gi,"&").replace(/&quot;/gi,'"');
+    if(next===u)break;u=next;
+  }
+  try{
+    var parsed=new URL(u);
+    if(/(^|\.)bing\.com$/i.test(parsed.hostname)){
+      var inner=parsed.searchParams.get("url")||"";
+      if(!/^https?:\/\//i.test(inner))return "";
+      parsed=new URL(inner);
+      if(/(^|\.)bing\.com$/i.test(parsed.hostname))return "";
+    }
+    [].slice.call(parsed.searchParams.keys()).forEach(function(k){
+      if(/^utm_/i.test(k)||/^(fbclid|gclid|msclkid)$/i.test(k))
+        parsed.searchParams.delete(k);
+    });
+    return parsed.toString();
+  }catch(_){return "";}
+}
+function bazFrameBlocked(url){
+  try{
+    var h=new URL(url).hostname.toLowerCase().replace(/^www\./,"");
+    return h==="rezonodwes.com"||h.endsWith(".rezonodwes.com")||
+           h==="lenouvelliste.com"||h.endsWith(".lenouvelliste.com");
+  }catch(_){return false;}
+}
+window.__bazCleanUrl=bazCleanUrlClient;
+window.__bazFrameBlocked=bazFrameBlocked;
 function openInTabReader(slot,item,onBack){
+  item=Object.assign({},item,{url:bazCleanUrlClient(item.url||""),
+    image:bazCleanUrlClient(item.image||"")});
   if(!slot)return;
   var place=item.place||(item.source&&/haiti|ayiti|alterpresse|lenouvelliste|voa|juno7/i.test(item.source)?"Pòtoprens, Ayiti":"Miami, Etazini");
   var dt=fmtKreyolDate(item.published_at||new Date().toISOString());
@@ -8077,30 +8203,89 @@ function openInTabReader(slot,item,onBack){
   slot.querySelector("#r-fav").onclick=function(){this.classList.toggle("on");var s=lsGet("baz_favorites",[]);s.unshift({text:payload.slice(0,1200),at:new Date().toISOString()});lsSet("baz_favorites",s.slice(0,80));toast("Sove nan Pi Renmen");};
   slot.querySelector("#r-cp").onclick=function(){if(navigator.clipboard)navigator.clipboard.writeText(payload).catch(function(){});toast("Kopye");};
   slot.querySelector("#r-sh").onclick=function(){if(navigator.share)navigator.share({title:item.title||"BAZ",text:payload}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(payload).catch(function(){});};
+  /* Full article in-frame via server reader (blocked domains included);
+     never a blank frame. Summary stays if reader fails. */
+  if(item.url){
+    var bodyEl=slot.querySelector(".baz253-card p");
+    fetch(apiBase+"/api/reader?url="+encodeURIComponent(item.url))
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(d){
+        if(d&&d.text&&bodyEl&&document.body.contains(bodyEl)){
+          bodyEl.textContent=d.text;
+          full=d.text;
+        }
+      }).catch(function(){});
+  }
 }
-function loadDynCarousel(slot){
+function dynMatches(x,filter){
+  if(!filter||filter==="Tout")return true;
+  var cat=x.category||"",tags=x.tags||[];
+  if(cat===filter||tags.indexOf(filter)>=0)return true;
+  var hay=((x.title||"")+" "+(x.summary||x.snippet||"")+" "+(x.source||"")).toLowerCase();
+  var re={ "Nouvèl":/nouvèl|nouvel|news|ayiti|haiti/,
+    "Espò":/espò|match|grenadye|foutbòl|nba|nfl/,
+    "Meteyo":/meteyo|weather|lapli|tanperati/,
+    "Kilti":/konpa|mizik|kilti|sinema|festival|kanaval/,
+    "Dyaspora":/dyaspora|diaspora|miami|brooklyn|monreyal|boston/,
+    "Istwa":/istwa|1804|dessalines/, "Mizik":/konpa|mizik|chante/,
+    "Sinema":/sinema|film/, "Enfliyansè":/enfliyansè|tiktok|youtube/ }[filter];
+  return re?re.test(hay):true;
+}
+function loadDynCarousel(slot,filter){
   if(!slot)return;
+  slot._bazDynFilter=filter||slot._bazDynFilter||"Tout";
   var cached=null;try{cached=JSON.parse(localStorage.getItem("baz_discovery_cache")||"null")}catch(_){}
   var fallback=(cached&&cached.cards)||[];
   var curList=fallback;
-  function paint(items){
-    curList=items;
+  function paint(allItems){
+    curList=allItems;
+    var items=allItems.filter(function(x){return dynMatches(x,slot._bazDynFilter);});
+    if(!items.length){
+      slot.innerHTML='<small class="baz253-sub">Pa gen kat nan kategori '+
+        esc(slot._bazDynFilter)+' kounye a — eseye Tout.</small>';
+      return;
+    }
     var list=items.concat(items);
     slot.innerHTML='<div class="baz-dyn-wrap"><div class="baz-dyn-track">'+list.map(function(x,i){
       var img=x.image?'<img src="'+esc(x.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"/>':'';
-      return '<button type="button" class="baz-dyn-card" data-ci="'+(i%items.length)+'"><div class="baz-dyn-media">'+img+'<span class="baz-dyn-badge">'+esc(x.tag||x.category||"NOUVÒ")+'</span></div><div class="baz-dyn-body"><b>'+esc(x.title||"")+'</b><small>'+esc(x.source||"BAZ")+(x.published_at?" · "+esc(fmtKreyolDate(x.published_at)):"")+'</small></div></button>';
+      return '<button type="button" class="baz-dyn-card" data-ci="'+(i%items.length)+'" data-cat="'+esc(x.category||"")+'"><div class="baz-dyn-media">'+img+'<span class="baz-dyn-badge">'+esc(x.tag||x.category||"NOUVÒ")+'</span></div><div class="baz-dyn-body"><b>'+esc(x.title||"")+'</b><small>'+esc(x.source||"BAZ")+(x.published_at?" · "+esc(fmtKreyolDate(x.published_at)):"")+'</small></div></button>';
     }).join("")+'</div></div>';
     slot.querySelectorAll("[data-ci]").forEach(function(b){
       b.onclick=function(){
-        var it=curList[+b.dataset.ci]||curList[0];
-        openInTabReader(slot,it,function(){paint(curList);});
+        if(slot._bazDragged){slot._bazDragged=false;return;}
+        var shown=curList.filter(function(x){return dynMatches(x,slot._bazDynFilter);});
+        var it=shown[+b.dataset.ci]||shown[0];
+        if(it)openInTabReader(slot,it,function(){paint(curList);});
       };
     });
+    /* Touch-drag left/right: pause auto-slide on touch-down, resume on release */
+    var wrap=slot.querySelector(".baz-dyn-wrap"),track=slot.querySelector(".baz-dyn-track");
+    if(wrap&&track){
+      var startX=0,startScroll=0,dragging=false;
+      wrap.style.overflowX="auto";
+      wrap.addEventListener("pointerdown",function(ev){
+        dragging=true;startX=ev.clientX;startScroll=wrap.scrollLeft;
+        wrap.classList.add("is-paused");slot._bazDragged=false;
+      });
+      wrap.addEventListener("pointermove",function(ev){
+        if(!dragging)return;
+        var dx=ev.clientX-startX;
+        if(Math.abs(dx)>8)slot._bazDragged=true;
+        wrap.scrollLeft=startScroll-dx;
+      });
+      function endDrag(){
+        if(!dragging)return;dragging=false;
+        setTimeout(function(){wrap.classList.remove("is-paused");},1200);
+      }
+      wrap.addEventListener("pointerup",endDrag);
+      wrap.addEventListener("pointercancel",endDrag);
+      wrap.addEventListener("pointerleave",endDrag);
+    }
   }
   if(fallback.length>=2){paint(fallback);
-    var _ds=window.BazMediaHooks?BazMediaHooks.cacheStateFor("discovery",cached):null;
+    var _ds=window.BazMediaHooks?window.BazMediaHooks.cacheStateFor("discovery",cached):null;
     if(_ds&&_ds.state==="stale"){var _dn=document.createElement("small");
-      _dn.className="baz253-sub baz261-stale";_dn.textContent=BazMediaHooks.staleLabel(_ds);
+      _dn.className="baz253-sub baz261-stale";_dn.textContent=window.BazMediaHooks.staleLabel(_ds);
       slot.appendChild(_dn);}}
   else slot.innerHTML='<small class="baz253-sub">Ap chaje nouvèl an dirèk...</small>';
   fetch(apiBase+"/api/discovery").then(function(r){return r.ok?r.json():null}).then(function(d){
@@ -8184,7 +8369,7 @@ var V={
  bagay:function(){
   var d=openView("bagay",head("AN DIRÈK","Bagay Nèf","Nouvèl fre, sosyal, meteyo ak espò selon enterè w.")+
    '<div id="b253-tags-slot"></div>'+
-   '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button type="button" class="'+(i?"":"on")+'" data-tagtrack="'+t+'" data-q="Bagay Nèf '+t+': montre sa k nèf kounye a ak sous ak dat">'+t+"</button>"}).join("")+"</div>"+
+   '<div class="baz253-chips">'+["Tout","Nouvèl","Espò","Meteyo","Kilti","Dyaspora"].map(function(t,i){return '<button type="button" class="'+(i?"":"on")+'" data-tagtrack="'+t+'" data-dynfilter="'+t+'">'+t+"</button>"}).join("")+"</div>"+
    '<div id="b253-dyn-slot"></div>'+
    '<h2>Sosyal &amp; Videyo an dirèk</h2><div id="b253-soc-slot"></div>'+
    '<h2>Meteyo</h2><div id="b253-wx-slot"></div>'+
@@ -8193,7 +8378,12 @@ var V={
    '<div id="b255-pou-slot"></div>');
   if(!d)return;
   wire(d);
-  d.querySelectorAll("[data-tagtrack]").forEach(function(b){b.addEventListener("click",function(){trackTopic(b.dataset.tagtrack)})});
+  d.querySelectorAll("[data-tagtrack]").forEach(function(b){b.addEventListener("click",function(){
+    trackTopic(b.dataset.tagtrack);
+    d.querySelectorAll("[data-dynfilter]").forEach(function(x){x.classList.toggle("on",x===b)});
+    var dyn=d.querySelector("#b253-dyn-slot");
+    if(dyn)loadDynCarousel(dyn,b.dataset.dynfilter);
+  })});
   d.querySelector("#b255-pou-edit").onclick=function(){openPouPicker(function(){renderPouGrid(d.querySelector("#b255-pou-slot"))})};
   loadPersonalizedSocial(d.querySelector("#b253-tags-slot"),d.querySelector("#b253-soc-slot"));
   loadDynCarousel(d.querySelector("#b253-dyn-slot"));
@@ -8207,33 +8397,92 @@ var V={
   var lvl=score>=100?"Difisil":score>=40?"Mwayen":"Fasil";
   var d=openView("aprann",head("APRANN & DEVWA","Aprann jodi a","Quiz ki chanje chak fwa, devwa etap pa etap, mo ak blag.")+
    '<div class="baz253-row" style="margin-bottom:10px;justify-content:space-between"><span class="baz253-score-pill">★ Eskò: <b id="b253score">'+score+'</b> · '+lvl+'</span><button type="button" class="baz255-act-btn" id="b255-q-spk" aria-label="Li kesyon">'+ICO.sound+'</button></div>'+
+   '<div class="baz253-chips" id="b255-q-cats">'+
+     [["tout","Tout"],["istwa","Istwa"],["jewografi","Jewografi"],["kilti","Kilti"],
+      ["lang","Lang"],["matematik","Matematik"],["syans","Syans"]]
+     .map(function(c,i){return '<button type="button" data-qcat="'+c[0]+'" class="'+(i?"":"on")+'">'+c[1]+"</button>"}).join("")+"</div>"+
    '<div class="baz253-card baz253-quiz" id="b255-q-box"></div>'+
-   '<h2>Kontinye aprann</h2>'+
+   '<h2>Kontinye aprann</h2><div id="b255-learn-detail"></div>'+
    '<div class="baz253-grid">'+[
     ["Devwa etap pa etap","Matematik · syans · lang","Ede m ak devwa m etap pa etap, pa ban m repons la touswit.","book"],
     ["Mo etranje","Pwononsyasyon ak egzanp","Aprann mwen yon mo etranje ak egzanp.","star"],
     ["Blag Kreyòl","Pwòp pou tout fanmi","Di m yon blag Kreyòl pwòp.","spark"],
     ["Istòy Ayiti","Kilti & jewografi","Rakonte m yon ti istwa sou Ayiti.","globe"]
-   ].map(function(x){return '<button class="baz255-pou-card" type="button" data-q="'+esc(x[2])+'"><span class="baz255-pou-ic">'+ICO[x[3]]+'</span><span><b>'+x[0]+'</b><small>'+x[1]+'</small></span></button>'}).join("")+'</div>');
+   ].map(function(x){return '<button class="baz255-pou-card" type="button" data-learn="'+esc(x[0])+'" data-learn-q="'+esc(x[2])+'"><span class="baz255-pou-ic">'+ICO[x[3]]+'</span><span><b>'+x[0]+'</b><small>'+x[1]+'</small></span></button>'}).join("")+'</div>');
   if(!d)return;
+  var qCat="tout",speakerOn=false,answered=false;
+  function speakQ(qObj){
+    if(window.__bazSpeakBazText)window.__bazSpeakBazText(
+      qObj.q+" "+qObj.opts.map(function(o,i){
+        return String.fromCharCode(65+i)+", "+o;}).join(". "));
+  }
   function paintQ(qObj){
+    answered=false;
     var box=d.querySelector("#b255-q-box");if(!box)return;
     box.innerHTML='<small class="baz253-eyebrow" style="margin-bottom:4px">'+esc(qObj.cat.toUpperCase())+'</small><b>'+esc(qObj.q)+'</b>'+
       qObj.opts.map(function(o,i){return '<button type="button" data-a="'+i+'"><span>'+String.fromCharCode(65+i)+". "+esc(o)+'</span></button>'}).join("")+
       '<p class="baz253-sub" id="b253fb" style="margin:8px 0 0"></p>';
     box.querySelectorAll("[data-a]").forEach(function(b){
       b.onclick=function(){
+        if(answered)return;answered=true;
         var ok=+b.dataset.a===qObj.a;
         b.classList.add(ok?"good":"bad");
         if(ok){score+=10;localStorage.setItem("baz_quiz_score",score);d.querySelector("#b253score").textContent=score;}
-        d.querySelector("#b253fb").textContent=ok?"Bon Bagay! Se sa. Pwochen kesyon...":"Se pa sa — repons lan se "+qObj.opts[qObj.a]+".";
+        var praise=ok?["Bon Bagay! Se sa.","Bravo! Ou jwenn li.","Ekselan! Kontinye konsa."][Math.floor(Math.random()*3)]
+                     :"Se pa sa — repons lan se "+qObj.opts[qObj.a]+".";
+        d.querySelector("#b253fb").textContent=praise+" "+(qObj.src||"");
+        bazCelebrationSound(ok);
+        if(speakerOn&&window.__bazSpeakBazText)
+          window.__bazSpeakBazText(praise+" "+(qObj.src||""));
         box.querySelectorAll("[data-a]").forEach(function(x){x.disabled=true});
-        setTimeout(function(){paintQ(nextQuizItem())},1400);
+        setTimeout(function(){paintQ(nextQuizItem(qCat))},2600);
       };
     });
     var qs=d.querySelector("#b255-q-spk");
-    if(qs)qs.onclick=function(){if(window.__bazSpeakBazText)window.__bazSpeakBazText(qObj.q+" "+qObj.opts.map(function(o,i){return String.fromCharCode(65+i)+", "+o}).join(". "))};
+    if(qs){
+      qs.setAttribute("aria-pressed",String(speakerOn));
+      qs.onclick=function(){
+        speakerOn=!speakerOn;
+        qs.setAttribute("aria-pressed",String(speakerOn));
+        qs.classList.toggle("on",speakerOn);
+        if(speakerOn)speakQ(qObj);
+        else if(window.__bazClearPlayback)window.__bazClearPlayback();
+      };
+      if(speakerOn&&!answered)speakQ(qObj);
+    }
   }
+  d.querySelectorAll("[data-qcat]").forEach(function(b){
+    b.onclick=function(){
+      qCat=b.dataset.qcat;
+      d.querySelectorAll("[data-qcat]").forEach(function(x){
+        x.classList.toggle("on",x===b);});
+      paintQ(nextQuizItem(qCat));
+    };
+  });
+  var LEARN_INLINE={
+    "Devwa etap pa etap":"Ann fè devwa a etap pa etap: 1) Li kesyon an awotvwa. 2) Di sa w konprann. 3) Eseye premye etap la. BAZ ap gide w san l pa ba w repons la touswit.",
+    "Mo etranje":"Mo jodi a: schedule — pwononsyasyon Kreyòl: skèdjoul. Egzanp: M gen yon schedule chaje demen. Tape Koute pou tande l, apre repete l awotvwa.",
+    "Blag Kreyòl":"Poukisa pwason an pa janm ale lekòl? Paske li pè yo pran l nan filè devwa! Yon ti blag pwòp pou tout fanmi an.",
+    "Istòy Ayiti":"18 novanm 1803, Batay Vètyè: lame endijèn nan te bat lame franse a, sa ki te louvri chemen pou endepandans Ayiti 1ye janvye 1804. Sous: Encyclopaedia Britannica — Haiti."
+  };
+  d.querySelectorAll("[data-learn]").forEach(function(b){
+    b.onclick=function(){
+      var detail=d.querySelector("#b255-learn-detail");
+      var title=b.dataset.learn,text=LEARN_INLINE[title]||b.dataset.learnQ;
+      if(detail){
+        detail.innerHTML='<div class="baz253-card" style="padding:14px">'+
+          '<b>'+esc(title)+'</b><p class="baz253-sub" style="margin:8px 0">'+esc(text)+'</p>'+
+          '<div class="baz253-row"><button type="button" class="baz253-btn grad-warm" id="b255-learn-speak">Koute</button>'+
+          '<button type="button" class="baz253-btn alt" id="b255-learn-ask">Mande BAZ plis</button></div></div>';
+        var sp=detail.querySelector("#b255-learn-speak");
+        if(sp)sp.onclick=function(){
+          if(window.__bazSpeakBazText)window.__bazSpeakBazText(text);};
+        var ak=detail.querySelector("#b255-learn-ask");
+        if(ak)ak.onclick=function(){ask(b.dataset.learnQ);};
+        detail.scrollIntoView({behavior:"smooth",block:"nearest"});
+      }
+    };
+  });
   paintQ(item);
   wire(d);
  },
@@ -8394,6 +8643,17 @@ function initFloatPP(){
   function draw(){btn.classList.toggle("paused",paused);btn.innerHTML='<span class="pp-dot"></span>'+(paused?'<svg viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg><span>Rekòmanse</span>':'<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg><span>Poz</span>');}
   draw();
   btn.onclick=function(){
+    if(window.__bazTogglePlayback){
+      var r=window.__bazTogglePlayback();
+      if(r==="paused"){paused=true;draw();return;}
+      if(r==="resumed"){paused=false;draw();return;}
+    }
+    var aud=document.querySelector("audio");
+    if(aud&&!aud.paused){aud.pause();paused=true;draw();return;}
+    if(aud&&aud.paused&&aud.currentTime>0){
+      aud.currentTime=Math.max(0,aud.currentTime-1);
+      aud.play().catch(function(){});paused=false;draw();return;
+    }
     if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.paused)){
       if(speechSynthesis.paused){speechSynthesis.resume();paused=false;}else{speechSynthesis.pause();paused=true;}draw();return;
     }
@@ -8439,7 +8699,7 @@ function side(){
     b.onclick=function(){
       var s=b.dataset.sl;
       if(s==="Bagay Nèf")V.bagay();
-      else if(s==="Paramèt")V.paramet();
+      else if(s==="Paramèt"||s==="Koleksyon"||s==="Pi Renmen")V.paramet();
       else ask("Montre "+s+" mwen yo");
     };
   });
@@ -8536,6 +8796,37 @@ function init(){
   }catch(_){}
 }
 window.__baz253.open=function(k){if(V[k])V[k]()};
+window.__baz253.backStack=function(){return _backStack.slice();};
+window.__bazBack=function(){
+  var frame=document.querySelector(".baz258-frame-wrap");
+  if(frame){frame.remove();return "frame";}
+  var modal=document.querySelector(".baz255-modal-wrap");
+  if(modal){modal.remove();return "modal";}
+  var drawer=document.getElementById("settings-drawer");
+  if(drawer&&!drawer.hidden){drawer.hidden=true;return "drawer";}
+  if(activePanelKey){
+    var prev=_backStack.pop();
+    if(prev&&V[prev]){
+      _backNav=true;
+      try{V[prev]();}finally{_backNav=false;}
+      return "panel:"+prev;
+    }
+    _backStack.length=0;
+    closeAllPanels(true);
+    return "home";
+  }
+  var now=Date.now();
+  if(now-_rootBackAt<2500){_rootBackAt=0;return "exit";}
+  _rootBackAt=now;
+  toast("Glise ankò pou fèmen BAZ");
+  return "toast";
+};
+window.addEventListener("popstate",function(){
+  var r=window.__bazBack();
+  if(r!=="exit"){
+    try{history.pushState({bazPanel:activePanelKey||"home"},"");}catch(_){}
+  }
+});
 window.__baz253.ask=ask;
 window.__baz253.close=function(){closeAllPanels(true)};
 window.__baz253.loadWeather=loadWeatherCard;
@@ -8748,10 +9039,12 @@ function loadMoun(row,cat){
 function ytId(url){var m=String(url||"").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);return m?m[1]:null}
 function openMediaFrame(item){
   if(!item)return;
-  var url=item.url||item.link||"",id=ytId(url);
+  var url=bazCleanUrlClient(item.url||item.link||""),id=ytId(url);
+  var frameBlocked=!id&&url&&(item.frame_blocked||bazFrameBlocked(url));
   var old=document.querySelector(".baz258-frame-wrap");if(old)old.remove();
   var w=document.createElement("div");w.className="baz258-frame-wrap";
   var body=id?'<div class="baz258-yt"><iframe src="https://www.youtube-nocookie.com/embed/'+id+'?rel=0" title="Videyo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>'
+    :frameBlocked?'<div class="baz258-reader" data-reader-url="'+esc(url)+'"><p class="baz253-sub">Ap chaje tèks atik la anndan BAZ...</p></div>'
     :url?'<iframe class="baz258-webframe" src="'+esc(url)+'" title="'+esc(item.title||"Sous")+'" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>'
     :'<p class="baz253-sub">'+esc(item.snippet||item.summary||"")+'</p>';
   w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head"><span><b>'+esc(item.title||"Sous")+'</b>'+
@@ -8767,6 +9060,23 @@ function openMediaFrame(item){
   document.body.appendChild(w);
   w.querySelector(".baz258-x").onclick=function(){w.remove()};
   w.addEventListener("click",function(e){if(e.target===w)w.remove()});
+  if(frameBlocked){
+    var readerEl=w.querySelector(".baz258-reader");
+    fetch(((document.getElementById("api-url-input")||{}).value||
+      "https://kreyol-hybrid-ai.fjtrealestate.workers.dev")+
+      "/api/reader?url="+encodeURIComponent(url))
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(d){
+        if(!readerEl||!document.body.contains(readerEl))return;
+        readerEl.innerHTML=d&&d.text?
+          '<p class="baz253-sub" style="white-space:pre-wrap">'+esc(d.text)+'</p>':
+          '<p class="baz253-sub">'+esc(item.snippet||item.summary||
+            "M pa ka li atik la anndan BAZ kounye a — sèvi ak Louvri deyò.")+'</p>';
+      }).catch(function(){
+        if(readerEl)readerEl.innerHTML='<p class="baz253-sub">'+
+          esc(item.snippet||item.summary||"M pa ka li atik la kounye a.")+'</p>';
+      });
+  }
   w.querySelector("#b258-listen").onclick=function(){
     if(window.__bazSpeakBazText)window.__bazSpeakBazText((item.title||"")+". "+(item.snippet||item.summary||""));};
   w.querySelector("#b258-fav").onclick=function(){
@@ -8869,10 +9179,10 @@ function baz261OpenRecaps(items){
   w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head"><span><b>Rezime match</b></span>'+
     '<button type="button" class="baz258-x" aria-label="Fèmen">✕</button></div>'+
     '<div class="baz258-frame-body">'+items.map(function(it){
-      var url=it.url||it.link||"";
+      var url=bazCleanUrlClient(it.url||it.link||"");
       var m=String(url).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
       var body=m?'<div class="baz258-yt"><iframe src="https://www.youtube-nocookie.com/embed/'+m[1]+'?rel=0" title="Videyo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>'
-        :url?'<iframe class="baz258-webframe" src="'+esc(url)+'" title="'+esc(it.title||"Sous")+'" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>'
+        :url&&!(it.frame_blocked||bazFrameBlocked(url))?'<iframe class="baz258-webframe" src="'+esc(url)+'" title="'+esc(it.title||"Sous")+'" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>'
         :'<p class="baz253-sub">'+esc(it.snippet||it.summary||"")+'</p>';
       return '<section class="baz261-recap" data-tier="'+it._tier+'"><b>'+esc(it.title||"Sous")+'</b>'+
         '<small class="baz253-sub" style="display:block">'+esc(it.source||"")+'</small>'+body+
@@ -8892,7 +9202,7 @@ document.addEventListener("click",function(e){
     .then(function(r){return r.ok?r.json():null})
     .then(function(d){return (d&&(d.results||d.items))||[]}).catch(function(){return[]})};
   Promise.all([q("videyo"," highlights video"),q("tout"," stats recap")]).then(function(lists){
-    var ranked=window.BazMediaHooks?BazMediaHooks.rankRecaps(lists[0].concat(lists[1]),{title:title})
+    var ranked=window.BazMediaHooks?window.BazMediaHooks.rankRecaps(lists[0].concat(lists[1]),{title:title})
       :lists[0].concat(lists[1]).slice(0,2);
     if(ranked.length)baz261OpenRecaps(ranked);
     else if(window.__baz253&&window.__baz253.ask)window.__baz253.ask("Ban m rezime match "+title+" ak sous");
@@ -8909,7 +9219,7 @@ new MutationObserver(function(){
         var note=document.createElement("p");note.className="baz253-sub baz261-embed-fallback";
         note.textContent="Sous la pa kite l parèt anndan app la — sèvi ak Louvri deyò oswa Koute.";
         f.parentNode.insertBefore(note,f.nextSibling);}};
-    if(window.BazMediaHooks&&BazMediaHooks.embedWatcher)BazMediaHooks.embedWatcher(f,onState);
+    if(window.BazMediaHooks&&window.BazMediaHooks.embedWatcher)window.BazMediaHooks.embedWatcher(f,onState);
     else{var loaded=false;f.addEventListener("load",function(){loaded=true});
       setTimeout(function(){if(!loaded)onState("fallback")},6000);}
   });
@@ -8928,14 +9238,14 @@ window.__baz259={diag:function(){
    Delegation: [data-baz-lightbox] JSON list, [data-baz-miniplayer] JSON item,
    [data-baz-plis] JSON [{label,action}] -> window.__baz260.onAction(action,item). */
 (function baz260(){"use strict";if(window.__baz260||!window.BazMediaHooks)return;
-var mp=BazMediaHooks.miniPlayer(document),lb=BazMediaHooks.lightbox(document),
-    pl=BazMediaHooks.plisOpsyon(document);
+var mp=window.BazMediaHooks.miniPlayer(document),lb=window.BazMediaHooks.lightbox(document),
+    pl=window.BazMediaHooks.plisOpsyon(document);
 window.__baz260={miniPlayer:mp,lightbox:lb,plisOpsyon:pl,
-  cacheState:BazMediaHooks.cacheState,embedBlocked:BazMediaHooks.embedBlocked,
-  rankSports:BazMediaHooks.rankSports,rankRecaps:BazMediaHooks.rankRecaps,
-  CACHE_TTLS:BazMediaHooks.CACHE_TTLS,cacheStateFor:BazMediaHooks.cacheStateFor,
-  staleLabel:BazMediaHooks.staleLabel,embedState:BazMediaHooks.embedState,
-  embedWatcher:BazMediaHooks.embedWatcher,onAction:null};
+  cacheState:window.BazMediaHooks.cacheState,embedBlocked:window.BazMediaHooks.embedBlocked,
+  rankSports:window.BazMediaHooks.rankSports,rankRecaps:window.BazMediaHooks.rankRecaps,
+  CACHE_TTLS:window.BazMediaHooks.CACHE_TTLS,cacheStateFor:window.BazMediaHooks.cacheStateFor,
+  staleLabel:window.BazMediaHooks.staleLabel,embedState:window.BazMediaHooks.embedState,
+  embedWatcher:window.BazMediaHooks.embedWatcher,onAction:null};
 document.addEventListener("click",function(e){
   var t=e.target.closest&&e.target.closest("[data-baz-lightbox],[data-baz-miniplayer],[data-baz-plis]");
   if(!t)return;
@@ -9069,10 +9379,113 @@ setTimeout(attachBaz260Triggers,800);
         '<p class="baz269-ws-sub">'+subTxt+'</p>'+
         '<button type="button" class="baz269-ws-btn" id="b269-ws-connect">'+(st.connected?"Dekonekte Google":"Konekte Google Calendar + Tasks")+'</button>';
       updRow.parentNode.appendChild(card);
-      card.querySelector("#b269-ws-connect").onclick=function(){
-        if(!window.BazWorkspace)return;
-        if(st.connected&&BazWorkspace.instance&&BazWorkspace.instance().disconnect)BazWorkspace.instance().disconnect();
-        else if(BazWorkspace.connect)Promise.resolve(BazWorkspace.connect()).catch(function(){});
+      var wsBtn=card.querySelector("#b269-ws-connect");
+      var wsSub=card.querySelector(".baz269-ws-sub");
+      var wsBadge=card.querySelector(".baz269-ws-badge");
+      function paintWs(st2,msg){
+        st=st2||st;
+        if(wsBadge){wsBadge.textContent=st.connected?"Konekte":"Pa konekte";
+          wsBadge.className="baz269-ws-badge "+(st.connected?"connected":"missing");}
+        if(wsBtn)wsBtn.textContent=st.connected?"Dekonekte Google":"Konekte Google Calendar + Tasks";
+        if(wsSub&&msg)wsSub.textContent=msg;
+      }
+      wsBtn.onclick=function(){
+        if(!window.BazWorkspace){
+          paintWs(st,"Modil Google la pokò chaje — peze Rechaje nan Paramèt, apre eseye ankò.");
+          return;
+        }
+        var cur={configured:true,connected:false};
+        try{cur=window.BazWorkspace.instance().status()||cur;}catch(_){}
+        if(cur.connected){
+          wsBtn.disabled=true;
+          Promise.resolve(window.BazWorkspace.instance().disconnect())
+            .then(function(){paintWs({configured:true,connected:false},
+              "Google dekonekte. Token yo efase sou aparèy la.");})
+            .catch(function(){paintWs(cur,"Dekoneksyon an echwe — eseye ankò.");})
+            .then(function(){wsBtn.disabled=false;});
+          return;
+        }
+        wsBtn.disabled=true;
+        paintWs(cur,"Ap louvri koneksyon Google an lekti sèlman (Calendar + Tasks)...");
+        Promise.resolve(window.BazWorkspace.connect())
+          .catch(function(e){
+            paintWs(cur,"Koneksyon Google la echwe: "+
+              String(e&&e.message||e||"erè enkoni").slice(0,140)+
+              " — eseye ankò.");
+          })
+          .then(function(){wsBtn.disabled=false;});
+      };
+      window.addEventListener("baz-workspace",function(ev){
+        var d=(ev&&ev.detail)||{};
+        var cur={configured:true,connected:Boolean(d.connected)};
+        try{cur=window.BazWorkspace.instance().status()||cur;}catch(_){}
+        paintWs(cur,d.connected?
+          "Lekti Kalandriye ak Tach Google aktif (konfimasyon anvan ekri).":
+          "Koneksyon Google la pa fini"+(d.error?": "+String(d.error).slice(0,120):"."));
+      });
+    }
+    /* 2b. Reload / Rechaje (visible, one tap) */
+    if(updRow&&updRow.parentNode&&!pv.querySelector("#b269-reload")){
+      var rl=document.createElement("button");
+      rl.type="button";rl.className="baz255-row";rl.id="b269-reload";
+      rl.innerHTML='<span class="lbl">Rechaje BAZ</span><span class="val">↻ Rechaje</span>';
+      rl.onclick=function(){
+        try{
+          if(typeof window.__bazSafeReload==="function"){window.__bazSafeReload();return;}
+        }catch(_){}
+        location.reload();
+      };
+      updRow.parentNode.appendChild(rl);
+    }
+    /* 2c. Connector registry toggles + collections path (opt-in only) */
+    if(updRow&&updRow.parentNode&&window.BazConnectors&&
+       !pv.querySelector(".baz269-connectors")){
+      var host=document.createElement("div");
+      host.className="baz269-connectors";
+      host.innerHTML='<div class="baz255-grp-title">Konektè ak Koleksyon</div>'+
+        window.BazConnectors.CONNECTORS.map(function(c){
+          var on=window.BazConnectors.isEnabled(c.id);
+          return '<button type="button" class="baz255-row" data-conn="'+c.id+'" '+
+            'aria-pressed="'+on+'" title="'+String(c.rationale_ht).replace(/"/g,"&quot;")+'">'+
+            '<span class="lbl">'+c.name+'<br><small style="opacity:.75">'+
+            c.category+" · "+c.auth_type+" · "+c.privacy_scope+'</small></span>'+
+            '<span class="baz255-switch'+(on?" on":"")+'"></span></button>';
+        }).join("")+
+        '<div class="baz255-row"><span class="lbl">Koleksyon lokal (Drive/Photos/iCloud/OneDrive: chwazi fichye)</span>'+
+        '<label class="baz253-btn alt" style="padding:5px 10px;font-size:12px;cursor:pointer">Chwazi'+
+        '<input type="file" id="b269-col-files" multiple hidden></label></div>'+
+        '<p class="baz253-sub" id="b269-col-status" style="margin:6px 2px"></p>';
+      updRow.parentNode.appendChild(host);
+      host.querySelectorAll("[data-conn]").forEach(function(b){
+        b.onclick=function(){
+          var id=b.dataset.conn;
+          var next=!window.BazConnectors.isEnabled(id);
+          var rationale=window.BazConnectors.rationale(id);
+          if(next&&rationale&&!window.confirm(rationale))return;
+          window.BazConnectors.setEnabled(id,next);
+          b.setAttribute("aria-pressed",String(next));
+          var sw=b.querySelector(".baz255-switch");
+          if(sw)sw.classList.toggle("on",next);
+          if(next&&id==="google_calendar_tasks"){
+            var gb=pv.querySelector("#b269-ws-connect");if(gb)gb.click();
+          }
+          if(next&&id==="gps_location"&&window.BazDeviceBridge){
+            window.BazDeviceBridge.requestLocation({
+              confirm:function(){return true;}});
+          }
+        };
+      });
+      var fileIn=host.querySelector("#b269-col-files");
+      if(fileIn)fileIn.onchange=function(){
+        var names=[].slice.call(fileIn.files||[]).map(function(f){return f.name;});
+        var cols=[];
+        try{cols=JSON.parse(localStorage.getItem("baz_collections_v1")||"[]");}catch(_){}
+        names.forEach(function(n){if(cols.indexOf(n)<0)cols.push(n);});
+        try{localStorage.setItem("baz_collections_v1",JSON.stringify(cols.slice(0,200)));}catch(_){}
+        var stEl=host.querySelector("#b269-col-status");
+        if(stEl)stEl.textContent=names.length?
+          names.length+" fichye ajoute nan Koleksyon (non sèlman, sou aparèy la).":
+          "Pa gen fichye chwazi.";
       };
     }
     /* 3. Move OpenRouter BYOK card inside Koneksyon (no duplicate IDs) */
@@ -9099,20 +9512,50 @@ setTimeout(attachBaz260Triggers,800);
         status=document.getElementById("baz270-or-status");
     if(!mode||!key) return;
     mode.value=localStorage.getItem("baz_openrouter_mode")||"auto";
+    function paintOr(txt,ok){
+      if(!status)return;
+      status.textContent=txt;
+      status.className="baz270-or-badge "+(ok===true?"ok":ok===false?"bad":"pending");
+      status.setAttribute("data-or-verified",ok===true?"1":ok===false?"0":"");
+    }
+    function verifyOr(k){
+      if(!k){paintOr("",null);return Promise.resolve(false);}
+      paintOr("Ap verifye kle a...",null);
+      var base="";
+      try{base=(document.getElementById("api-url-input")||{}).value||"";}catch(_){}
+      if(!base)base="https://kreyol-hybrid-ai.fjtrealestate.workers.dev";
+      return fetch(base.replace(/\/+$/,"")+"/api/openrouter/verify",{
+        method:"POST",headers:{"x-baz-openrouter-key":k}})
+        .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+        .then(function(x){
+          if(x.ok&&x.d&&x.d.valid){
+            paintOr("Konekte · Kle valid"+(x.d.is_free_tier?" · gratis":""),true);
+            return true;
+          }
+          paintOr((x.d&&x.d.message_ht)||"Kle a pa valid — verifye l epi eseye ankò.",false);
+          return false;
+        })
+        .catch(function(){
+          paintOr("M pa ka verifye kle a kounye a — verifye koneksyon w.",false);
+          return false;
+        });
+    }
+    window.__bazVerifyOpenRouterKey=verifyOr;
     var saved=localStorage.getItem("baz_openrouter_key")||"";
-    if(saved){ key.placeholder="•••••••• (kle sove sou aparèy la)"; if(status)status.textContent="Kle aktif"; }
+    if(saved){ key.placeholder="•••••••• (kle sove sou aparèy la)"; verifyOr(saved); }
     mode.addEventListener("change",function(){localStorage.setItem("baz_openrouter_mode",mode.value);});
     key.addEventListener("change",function(){
       var v=key.value.trim();
       if(!v) return;
-      if(!/^sk-or-[A-Za-z0-9_-]{16,}$/.test(v)){ if(status)status.textContent="Kle a pa valid (dwe kòmanse sk-or-)"; return; }
+      if(!/^sk-or-[A-Za-z0-9_-]{16,}$/.test(v)){
+        paintOr("Kle a pa valid (li dwe kòmanse ak sk-or-).",false); return; }
       localStorage.setItem("baz_openrouter_key",v); key.value="";
       key.placeholder="•••••••• (kle sove sou aparèy la)";
-      if(status)status.textContent="Kle sove sou aparèy la sèlman";
+      verifyOr(v);
     });
     if(clear)clear.addEventListener("click",function(){
       localStorage.removeItem("baz_openrouter_key"); key.value="";
-      key.placeholder="sk-or-..."; if(status)status.textContent="Kle efase";
+      key.placeholder="sk-or-..."; paintOr("Kle efase",null);
     });
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wire); else wire();

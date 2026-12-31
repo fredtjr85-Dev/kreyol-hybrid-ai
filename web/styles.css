@@ -5310,3 +5310,21 @@ textarea.baz269-edit:focus{
 
 
 
+
+/* Master spec: OR verify badge + weather animated bg hooks (Antigravity may restyle) */
+.baz270-or-badge{font-weight:700}
+.baz270-or-badge.ok{color:#34d399}
+.baz270-or-badge.bad{color:#fb7185}
+.baz270-or-badge.pending{color:#fbbf24}
+.baz-wx-card{position:relative;overflow:hidden}
+.baz-wx-card[data-wx-bg="clear"]{background:linear-gradient(160deg,rgba(56,150,220,.35),rgba(255,194,75,.18))}
+.baz-wx-card[data-wx-bg="cloud"]{background:linear-gradient(160deg,rgba(100,116,139,.45),rgba(56,150,220,.18))}
+.baz-wx-card[data-wx-bg="rain"]{background:linear-gradient(160deg,rgba(30,64,175,.5),rgba(56,189,248,.22))}
+.baz-wx-card[data-wx-bg="storm"]{background:linear-gradient(160deg,rgba(49,46,129,.6),rgba(245,158,11,.2))}
+.baz-wx-card[data-wx-bg="snow"]{background:linear-gradient(160deg,rgba(226,232,240,.4),rgba(147,197,253,.25))}
+.baz-wx-card[data-wx-bg="fog"]{background:linear-gradient(160deg,rgba(148,163,184,.45),rgba(203,213,225,.2))}
+@keyframes bazWxDrift{from{background-position:0% 0%}to{background-position:100% 60%}}
+.baz-wx-card[data-wx-bg]{background-size:180% 180%;animation:bazWxDrift 14s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){.baz-wx-card[data-wx-bg]{animation:none}}
+.baz255-wx-dots button{width:9px;height:9px;border-radius:50%;border:0;padding:0;margin:0 3px;background:rgba(255,255,255,.35);cursor:pointer}
+.baz255-wx-dots button.on{background:#fff}

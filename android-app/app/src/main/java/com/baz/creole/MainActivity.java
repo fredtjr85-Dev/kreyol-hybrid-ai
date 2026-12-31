@@ -85,7 +85,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private static final int REQ_RECORD_AUDIO = 1001;
     private static final int REQ_FILE_CHOOSER = 1002;
     private ValueCallback<Uri[]> filePathCallback;
-    private static final int REQ_LOCATION = 1002;
+    private static final int REQ_LOCATION = 1003;
+    private static final int REQ_CAMERA = 1004;
+    private static final int REQ_CALENDAR = 1005;
+    private volatile String sessionCoordsJson = "";
     private FatimanNativeEngine fatiman;
     private SpeechRecognizer wakeRecognizer;
     // 1.6.8 on-device-first STT turn (streaming partials, ht-HT)
@@ -764,24 +767,39 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 if (loc == null) {
                     loc = lm.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER);
                 }
-                if (loc == null) {
-                    android.content.SharedPreferences lp = getSharedPreferences("baz_location", Context.MODE_PRIVATE);
-                    String saved = lp.getString("coords_json", "");
-                    return saved != null ? saved : "";
-                }
+                if (loc == null) return sessionCoordsJson;
                 persistLocation(loc);
                 JSONObject obj = new JSONObject();
                 obj.put("lat", loc.getLatitude());
                 obj.put("lon", loc.getLongitude());
                 return obj.toString();
             } catch (Exception e) {
-                android.content.SharedPreferences lp = getSharedPreferences("baz_location", Context.MODE_PRIVATE);
-                String saved = lp.getString("coords_json", "");
-                return saved != null ? saved : "";
+                return sessionCoordsJson;
             }
         }
 
         @JavascriptInterface public void requestLocation() { runOnUiThread(() -> requestLocationUpdate()); }
+        @JavascriptInterface public boolean hasPermission(String name) {
+            String perm = permissionFor(name);
+            return perm != null && checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
+        }
+        @JavascriptInterface public void requestPermission(String name) {
+            String perm = permissionFor(name);
+            if (perm == null) return;
+            int code = Manifest.permission.CAMERA.equals(perm) ? REQ_CAMERA
+                : Manifest.permission.READ_CALENDAR.equals(perm) ? REQ_CALENDAR
+                : Manifest.permission.RECORD_AUDIO.equals(perm) ? REQ_RECORD_AUDIO
+                : REQ_LOCATION;
+            runOnUiThread(() -> requestPermissions(new String[]{perm}, code));
+        }
+        @JavascriptInterface public void openAppSettings() {
+            try {
+                android.content.Intent i = new android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception ignored) {}
+        }
         @JavascriptInterface public void setWakeWordEnabled(boolean enabled) {
             runOnUiThread(() -> setNativeWakeEnabled(enabled));
         }
@@ -1076,22 +1094,38 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         } catch (Exception e) { Log.w(FatimanNativeEngine.TAG, "dispatchTtsEvent: " + e); }
     }
 
-    // ---- Bug 2: native location, persisted, pushed to localStorage ----
+    private String permissionFor(String name) {
+        if (name == null) return null;
+        switch (name) {
+            case "camera": case "CAMERA": return Manifest.permission.CAMERA;
+            case "calendar": case "READ_CALENDAR": return Manifest.permission.READ_CALENDAR;
+            case "mic": case "microphone": case "RECORD_AUDIO":
+                return Manifest.permission.RECORD_AUDIO;
+            case "location": case "gps":
+                return Manifest.permission.ACCESS_FINE_LOCATION;
+            default: return null;
+        }
+    }
+    // Session-only GPS: in-memory + sessionStorage, never persisted/logged.
+    // Legacy SharedPreferences coords are purged, never read back.
     private void persistLocation(Location loc) {
         try {
             JSONObject o = new JSONObject();
             o.put("lat", loc.getLatitude()); o.put("lon", loc.getLongitude());
             o.put("at", System.currentTimeMillis());
+            sessionCoordsJson = o.toString();
             getSharedPreferences("baz_location", Context.MODE_PRIVATE).edit()
-                .putString("coords_json", o.toString()).apply();
+                .remove("coords_json").apply();
             pushPersistedLocationToWeb();
-        } catch (Exception e) { Log.w("BAZ_LOC", "persist: " + e); }
+        } catch (Exception e) { Log.w("BAZ_LOC", "session: " + e); }
     }
     private void pushPersistedLocationToWeb() {
-        String saved = getSharedPreferences("baz_location", Context.MODE_PRIVATE)
-            .getString("coords_json", "");
-        if (saved == null || saved.isEmpty() || webView == null) return;
-        String js = "try{localStorage.setItem('baz_last_coords'," + JSONObject.quote(saved) + ");}catch(e){}";
+        getSharedPreferences("baz_location", Context.MODE_PRIVATE).edit()
+            .remove("coords_json").apply();
+        if (sessionCoordsJson == null || sessionCoordsJson.isEmpty() || webView == null) return;
+        String js = "try{localStorage.removeItem('baz_last_coords');"
+            + "sessionStorage.setItem('baz_session_coords',"
+            + JSONObject.quote(sessionCoordsJson) + ");}catch(e){}";
         runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
     }
     private void requestLocationUpdate() {
@@ -1526,10 +1560,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        if (webView == null) { super.onBackPressed(); return; }
+        // In-app history stack first (panel/modal/frame, root double-toast);
+        // only a JS "exit" verdict closes the app.
+        webView.evaluateJavascript(
+            "(window.__bazBack ? window.__bazBack() : 'exit')",
+            value -> {
+                if (value != null && value.contains("exit")) {
+                    MainActivity.super.onBackPressed();
+                }
+            });
     }
 }
