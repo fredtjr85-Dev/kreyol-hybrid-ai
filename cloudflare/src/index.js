@@ -2087,6 +2087,77 @@ function _edgePut(key, entry, ctx) {
   try { if (ctx && ctx.waitUntil) ctx.waitUntil(put); } catch {}
   return put;
 }
+// 2.5.17 KV L2 (Fred decision B, 2026-12-31): Cache API is inert on
+// workers.dev, KV works there. Edge-cache code above stays dormant:
+// handler enables it only on custom-domain hosts. KV binding
+// SEARCH_CACHE_KV declared in wrangler.jsonc (namespace creation +
+// id fill-in held until Fred approves deploy; code no-ops unbound).
+const SEARCH_KV_TTL_S = 900;                     // fresh TTL 15m
+const SEARCH_KV_SWR_AFTER_MS = 12 * 60 * 1000;   // serve stale + revalidate in last 3m
+const SEARCH_KV_MAX_VALUE_BYTES = 256 * 1024;    // write-limit guard
+const _kvStats = { gets: 0, getHits: 0, puts: 0, putErrors: 0,
+  getErrors: 0, skippedEmpty: 0, skippedThin: 0, skippedLarge: 0, lastError: "" };
+let _kvOverride = null;
+function _kvBinding(opts) {
+  if (_kvOverride) return _kvOverride;
+  const kv = opts && opts.kv;
+  return kv && typeof kv.get === "function" && typeof kv.put === "function" ? kv : null;
+}
+// KV key = sha256 hex of the normalized composite key
+// (query|tab|region|city|lang, all folded; city retained because
+// results are city-scoped -- dropping it would cross-serve cities).
+async function _kvKey(key) {
+  const data = new TextEncoder().encode(String(key));
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return "search:v1:" + [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function _kvGet(key, opts) {
+  const kv = _kvBinding(opts); if (!kv) return null;
+  _kvStats.gets++;
+  try {
+    const d = await kv.get(await _kvKey(key), { type: "json" });
+    if (d && d.t && d.value) { _kvStats.getHits++; return d; }
+    return null;
+  } catch (e) { _kvStats.getErrors++;
+    _kvStats.lastError = String(e && e.message || e).slice(0, 120); return null; }
+}
+// Write-limit guard: KV free tier writes are the scarce op, so only
+// successful populated results are written -- never empty, never
+// thin-partial (<3 results from a partial run), never oversized.
+// Coalescing upstream already collapses concurrent same-key writes.
+function _kvWritable(value) {
+  const results = value && Array.isArray(value.results) ? value.results : [];
+  if (!results.length) { _kvStats.skippedEmpty++; return false; }
+  if (value.metrics && value.metrics.partial && results.length < 3) {
+    _kvStats.skippedThin++; return false; }
+  return true;
+}
+function _kvPut(key, entry, ctx, opts) {
+  const kv = _kvBinding(opts); if (!kv) return Promise.resolve(false);
+  if (!_kvWritable(entry.value)) return Promise.resolve(false);
+  const body = JSON.stringify(entry);
+  if (body.length > SEARCH_KV_MAX_VALUE_BYTES) {
+    _kvStats.skippedLarge++; return Promise.resolve(false); }
+  const put = _kvKey(key)
+    .then((k) => kv.put(k, body, { expirationTtl: SEARCH_KV_TTL_S }))
+    .then(() => { _kvStats.puts++; return true; })
+    .catch((e) => { _kvStats.putErrors++;
+      _kvStats.lastError = String(e && e.message || e).slice(0, 120); return false; });
+  try { if (ctx && ctx.waitUntil) ctx.waitUntil(put); } catch {}
+  return put;
+}
+// Store everywhere appropriate; empty results cached nowhere (a
+// transient upstream outage must not pin "no results" for 15m).
+function _storeSearch(key, entry, ctx, opts) {
+  const results = entry.value && Array.isArray(entry.value.results)
+    ? entry.value.results : null;
+  if (results && !results.length) { _kvStats.skippedEmpty++; return false; }
+  _searchCache.set(key, entry);
+  _kvPut(key, entry, ctx, opts);
+  if (!opts || opts.edgeEnabled !== false) _edgePut(key, entry, ctx);
+  return true;
+}
 const _searchInflight = new Map();               // key -> Promise (coalescing)
 function _normSearchBody(body) {
   const b = body || {};
@@ -2108,28 +2179,44 @@ function _searchCacheKey(query, tab, body) {
 }
 // Cache 15m fresh; stale up to 60m served immediately while one
 // background revalidate refreshes it (SWR). Concurrent same-key
-// callers coalesce onto one producer run.
-async function _cachedSearch(key, producer, now = Date.now(), ctx = null) {
+// callers coalesce onto one producer run. Layers: L1 per-isolate
+// Map -> KV (workers.dev-safe) -> edge Cache API (custom domain
+// only; handler passes edgeEnabled=false on workers.dev = dormant).
+async function _cachedSearch(key, producer, now = Date.now(), ctx = null, opts = {}) {
+  const edgeOn = !opts || opts.edgeEnabled !== false;
   let hit = _searchCache.get(key), layer = hit ? "l1" : "miss";
   if (!hit || now - hit.t >= SEARCH_CACHE_STALE_MS) {
-    const edge = await _edgeGet(key);           // L2: survives isolate churn
-    if (edge && (!hit || edge.t > hit.t)) { hit = edge; layer = "edge"; _searchCache.set(key, edge); }
-  }
-  if (hit && now - hit.t < SEARCH_CACHE_TTL_MS)
-    return { value: hit.value, cache_hit: true, cache_stale: false, cache_layer: layer };
-  if (hit && now - hit.t < SEARCH_CACHE_STALE_MS) {
-    if (!_searchInflight.has(key)) {
-      const p = Promise.resolve().then(producer)
-        .then((v) => { const e = { t: now, value: v }; _searchCache.set(key, e); _edgePut(key, e, ctx); return v; })
-        .catch(() => hit.value).finally(() => _searchInflight.delete(key));
-      _searchInflight.set(key, p);
+    const kvHit = await _kvGet(key, opts);       // L2: survives isolate churn
+    if (kvHit && (!hit || kvHit.t > hit.t)) {
+      hit = kvHit; layer = "kv"; _searchCache.set(key, kvHit); }
+    if (edgeOn && (!hit || now - hit.t >= SEARCH_CACHE_STALE_MS)) {
+      const edge = await _edgeGet(key);          // dormant on workers.dev
+      if (edge && (!hit || edge.t > hit.t)) {
+        hit = edge; layer = "edge"; _searchCache.set(key, edge); }
     }
+  }
+  const revalidate = () => {
+    if (_searchInflight.has(key)) return;
+    const p = Promise.resolve().then(producer)
+      .then((v) => { _storeSearch(key, { t: now, value: v }, ctx, opts); return v; })
+      .catch(() => hit.value).finally(() => _searchInflight.delete(key));
+    _searchInflight.set(key, p);
+  };
+  if (hit && now - hit.t < SEARCH_CACHE_TTL_MS) {
+    // KV SWR: inside fresh TTL but past 12m, serve now and refresh
+    // in background so the entry never lapses under traffic.
+    const swr = layer === "kv" && now - hit.t >= SEARCH_KV_SWR_AFTER_MS;
+    if (swr) revalidate();
+    return { value: hit.value, cache_hit: true, cache_stale: swr, cache_layer: layer };
+  }
+  if (hit && now - hit.t < SEARCH_CACHE_STALE_MS) {
+    revalidate();
     return { value: hit.value, cache_hit: true, cache_stale: true, cache_layer: layer };
   }
   if (_searchInflight.has(key))
     return { value: await _searchInflight.get(key), cache_hit: true, cache_stale: false, coalesced: true, cache_layer: "coalesced" };
   const p = Promise.resolve().then(producer)
-    .then((v) => { const e = { t: now, value: v }; _searchCache.set(key, e); _edgePut(key, e, ctx); return v; })
+    .then((v) => { _storeSearch(key, { t: now, value: v }, ctx, opts); return v; })
     .finally(() => _searchInflight.delete(key));
   _searchInflight.set(key, p);
   return { value: await p, cache_hit: false, cache_stale: false, cache_layer: "miss" };
@@ -2196,11 +2283,16 @@ function _gdeltQueued(url, signal) {
 export const __bazSearch = { normBody: _normSearchBody, cacheKey: _searchCacheKey,
   cached: _cachedSearch, runJobs: _runSearchJobs, gdeltQueued: _gdeltQueued,
   setEdgeCache: (c) => { _edgeCacheOverride = c; }, edgeGet: _edgeGet,
+  setKv: (kv) => { _kvOverride = kv; }, kvGet: _kvGet, kvPut: _kvPut,
+  kvKey: _kvKey, kvStats: _kvStats, kvTtlS: SEARCH_KV_TTL_S,
   edgePut: _edgePut, edgeKey: _edgeKey, edgeStats: _edgeStats,
   gdeltStats: _gdeltStats, setGdeltSpacing: (ms) => { _gdeltSpacingMs = ms; },
   reset: () => { _searchCache.clear(); _searchInflight.clear(); _gdeltCache.clear();
     _edgeStats.puts = 0; _edgeStats.putErrors = 0; _edgeStats.gets = 0;
     _edgeStats.getHits = 0; _edgeStats.getErrors = 0; _edgeStats.lastError = "";
+    _kvStats.gets = 0; _kvStats.getHits = 0; _kvStats.puts = 0;
+    _kvStats.putErrors = 0; _kvStats.getErrors = 0; _kvStats.skippedEmpty = 0;
+    _kvStats.skippedThin = 0; _kvStats.skippedLarge = 0; _kvStats.lastError = "";
     _gdeltInflight.clear(); _gdeltLastStart = 0; _gdeltChain = Promise.resolve();
     _gdeltStats.waits = 0; _gdeltStats.waitMs = 0; _gdeltStats.calls = 0; _gdeltStats.cacheHits = 0; } };
 
@@ -3342,7 +3434,10 @@ export default {
         return { results: (byTab[tab] || all).slice(0, 24),
           metrics: gatherConnectedSources.lastMetrics || {} };
       };
-      const cached = await _cachedSearch(_searchCacheKey(query, tab, body), produce, Date.now(), ctx);
+      const host = new URL(request.url).hostname;
+      const cached = await _cachedSearch(_searchCacheKey(query, tab, body), produce,
+        Date.now(), ctx, { kv: env.SEARCH_CACHE_KV || null,
+          edgeEnabled: !host.endsWith(".workers.dev") });
       const m = cached.value.metrics || {};
       return json({ query, tab, results: cached.value.results,
         diag: { search_ms: Date.now() - t0,
@@ -3351,7 +3446,13 @@ export default {
           timed_out: m.timed_out || 0, partial: !!m.partial,
           cache_hit: cached.cache_hit, cache_stale: cached.cache_stale,
           cache_layer: cached.cache_layer || "miss",
-          edge_cache_host: new URL(request.url).hostname.endsWith(".workers.dev")
+          cache_source: cached.cache_layer || "miss",
+          kv_bound: !!env.SEARCH_CACHE_KV, kv_gets: _kvStats.gets,
+          kv_get_hits: _kvStats.getHits, kv_puts: _kvStats.puts,
+          kv_put_errors: _kvStats.putErrors, kv_get_errors: _kvStats.getErrors,
+          kv_skipped_empty: _kvStats.skippedEmpty,
+          kv_skipped_thin: _kvStats.skippedThin, kv_last_error: _kvStats.lastError,
+          edge_cache_host: host.endsWith(".workers.dev")
             ? "workers.dev-inert" : "custom-domain",
           edge_puts: _edgeStats.puts, edge_put_errors: _edgeStats.putErrors,
           edge_get_hits: _edgeStats.getHits, edge_last_error: _edgeStats.lastError,
