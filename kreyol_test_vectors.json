@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots. bug18=1.8.0 large/money, bug19=loanwords, bug20=markup-skip. bug21=2.0.3 Juno7/konpa/brands + vent- liaison tts respell vanteyen/vantde.",
+  "note": "tts_text vectors; MD NUMBERS fused NO hyphen (venteyen ventde swasannonz katrevenen); compare lowercased whitespace-collapsed. Run node tests/run_kreyol_vectors.mjs ; python3 tests/run_kreyol_vectors.py ; Java Antigravity harness same JSON. bug17 = 1.6.7 numbers 0-100 + spots. bug18=1.8.0 large/money, bug19=loanwords, bug20=markup-skip. bug21=2.0.3 Juno7/konpa/brands + vent- liaison tts respell vanteyen/vantde. bug23=initials expand-first+letter-spell (IPN/CEP/BRH/RRH/PNH/ESPN/FL), unknown all-caps 2-5 French letter-spell (lexicon/headline preserved), years unfused/no-elision (1804 mil uit san kat, 2026 de mil vent sis, 1492 mil kat san katrevendis de; quantity context keeps counting form), historic names respelled, Cap-Haïtien kap ayisyen; bug17 year vectors updated to year form.",
   "vectors": [
     {
       "bug": 1,
@@ -715,7 +715,7 @@
     {
       "bug": 17,
       "input": "2026",
-      "expected": "de mil vantsis"
+      "expected": "de mil vent sis"
     },
     {
       "bug": 17,
@@ -825,12 +825,12 @@
     {
       "bug": 17,
       "input": "21 janvye 2026",
-      "expected": "vanteyen janvye de mil vantsis"
+      "expected": "vanteyen janvye de mil vent sis"
     },
     {
       "bug": 17,
       "input": "31 desanm 1999",
-      "expected": "tranteyen desanm mil nèf san katrevendiznef"
+      "expected": "tranteyen desanm mil nèf san katrevendis nèf"
     },
     {
       "bug": 17,
@@ -1131,6 +1131,191 @@
       "bug": 22,
       "input": "29 moun ak $3 000",
       "expected": "vantnef moun ak twa mil dola"
+    },
+    {
+      "bug": 23,
+      "input": "IPN anonse nouvèl la",
+      "expected": "enstiti pedagojik nasyonal, i pe èn anonse nouvèl la"
+    },
+    {
+      "bug": 23,
+      "input": "CEP",
+      "expected": "konsèy elektoral pwovizwa, se e pe"
+    },
+    {
+      "bug": 23,
+      "input": "BRH",
+      "expected": "bank repiblik dayiti, be èr ach"
+    },
+    {
+      "bug": 23,
+      "input": "PNH",
+      "expected": "polis nasyonal dayiti, pe èn ach"
+    },
+    {
+      "bug": 23,
+      "input": "RRH",
+      "expected": "bank repiblik dayiti, be èr ach"
+    },
+    {
+      "bug": 23,
+      "input": "ESPN",
+      "expected": "i ès pi èn"
+    },
+    {
+      "bug": 23,
+      "input": "FL",
+      "expected": "èf èl"
+    },
+    {
+      "bug": 23,
+      "input": "moun de FL",
+      "expected": "moun de èf èl"
+    },
+    {
+      "bug": 23,
+      "input": "I.P.N.",
+      "expected": "enstiti pedagojik nasyonal, i pe èn"
+    },
+    {
+      "bug": 23,
+      "input": "ipn anonse",
+      "expected": "enstiti pedagojik nasyonal, i pe èn anonse"
+    },
+    {
+      "bug": 23,
+      "input": "XYZ",
+      "expected": "iks i grèk zèd"
+    },
+    {
+      "bug": 23,
+      "input": "ABCD",
+      "expected": "a be se de"
+    },
+    {
+      "bug": 23,
+      "input": "ABCDE",
+      "expected": "a be se de e"
+    },
+    {
+      "bug": 23,
+      "input": "BAZ",
+      "expected": "baz"
+    },
+    {
+      "bug": 23,
+      "input": "OK",
+      "expected": "oke"
+    },
+    {
+      "bug": 23,
+      "input": "TV",
+      "expected": "te ve"
+    },
+    {
+      "bug": 23,
+      "input": "USA",
+      "expected": "etazini"
+    },
+    {
+      "bug": 23,
+      "input": "PDF",
+      "expected": "pe de èf"
+    },
+    {
+      "bug": 23,
+      "input": "SMS",
+      "expected": "ès èm ès"
+    },
+    {
+      "bug": 23,
+      "input": "GPS",
+      "expected": "je pe ès"
+    },
+    {
+      "bug": 23,
+      "input": "API",
+      "expected": "a pe i"
+    },
+    {
+      "bug": 23,
+      "input": "1804",
+      "expected": "mil uit san kat"
+    },
+    {
+      "bug": 23,
+      "input": "1492",
+      "expected": "mil kat san katrevendis de"
+    },
+    {
+      "bug": 23,
+      "input": "1900",
+      "expected": "mil nèf san"
+    },
+    {
+      "bug": 23,
+      "input": "1ye janvye 1804",
+      "expected": "premye janvye mil uit san kat"
+    },
+    {
+      "bug": 23,
+      "input": "an 2026",
+      "expected": "an de mil vent sis"
+    },
+    {
+      "bug": 23,
+      "input": "2020-2026",
+      "expected": "de mil vent a de mil vent sis"
+    },
+    {
+      "bug": 23,
+      "input": "2026 moun",
+      "expected": "de mil ventsi moun"
+    },
+    {
+      "bug": 23,
+      "input": "Dessalines",
+      "expected": "desalin"
+    },
+    {
+      "bug": 23,
+      "input": "Jean-Jacques Dessalines",
+      "expected": "jan jak desalin"
+    },
+    {
+      "bug": 23,
+      "input": "Toussaint Louverture",
+      "expected": "tousen louvèti"
+    },
+    {
+      "bug": 23,
+      "input": "Pétion",
+      "expected": "pesyon"
+    },
+    {
+      "bug": 23,
+      "input": "Christophe",
+      "expected": "kristòf"
+    },
+    {
+      "bug": 23,
+      "input": "Cap-Haïtien",
+      "expected": "kap ayisyen"
+    },
+    {
+      "bug": 23,
+      "input": "Dessalines ak Christophe te nan Cap-Haïtien an 1804",
+      "expected": "desalin ak kristòf te nan kap ayisyen an mil uit san kat"
+    },
+    {
+      "bug": 23,
+      "input": "Nouvèl la [1]",
+      "expected": "nouvèl la"
+    },
+    {
+      "bug": 23,
+      "input": "PNH ARETE YON MOUN",
+      "expected": "polis nasyonal dayiti, pe èn ach arete yon moun"
     }
   ]
 }

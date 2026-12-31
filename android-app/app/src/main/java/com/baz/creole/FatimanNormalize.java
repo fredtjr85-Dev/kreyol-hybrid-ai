@@ -50,6 +50,17 @@ public final class FatimanNormalize {
         String bs = (b == 1 ? "yon" : elide(intWords(b))) + " milya";
         return r == 0 ? bs : bs + " " + intWords(r);
     }
+    // bug23 year reading: unfused tens, no elision (2026 de mil vent sis,
+    // 1804 mil uit san kat, 1492 mil kat san katrevendis de).
+    private static String yearWords(int y) {
+        String[] tens = {"","","vent","trant","karant","senkant","swasant","swasanndis","katreven","katrevendis"};
+        StringBuilder b = new StringBuilder(y < 2000 ? "mil" : ONES[y / 1000] + " mil");
+        int h = (y / 100) % 10, r = y % 100;
+        if (h > 0) b.append(' ').append(h == 1 ? "san" : ONES[h] + " san");
+        if (r > 0) b.append(' ').append(r < 20 ? ONES[r]
+            : tens[r / 10] + (r % 10 > 0 ? " " + ONES[r % 10] : ""));
+        return b.toString();
+    }
     private static String pair(String p) {
         if (p.equals("00")) return "zewo zewo";
         if (p.charAt(0) == '0') return "zewo " + ONES[p.charAt(1) - '0'];
@@ -162,15 +173,15 @@ public final class FatimanNormalize {
             intWords(Long.parseLong(m.group(1) + m.group(2).replace(" ", ""))));
         out = sub(out, "\\b(\\d+),(\\d{1,2})(?!\\d)", m ->
             intWords(Long.parseLong(m.group(1))) + " vigil " + digitsWord(m.group(2)));
-        String[][] BRAND = {{"Deep Earth Charcoal","dip èrt tcharkol"},{"Subterra Navy","sabtera nevi"},{"Radiant Light Amber","redyant layt anmbè"},{"Electric Conduit Gold","elektrik kondwit gold"},{"Safety Industrial White","seyfti endistriyèl wayt"},{"Mockup","mokap"},{"ON","on"},{"Juno7","jino sèt"},{"Juno 7","jino sèt"},{"HaitiLibre","ayiti lib"},
+        String[][] BRAND = {{"Jean-Jacques Dessalines","jan jak desalin"},{"Jean Jacques Dessalines","jan jak desalin"},{"Toussaint Louverture","tousen louvèti"},{"Cap-Haïtien","kap ayisyen"},{"Cap Haitien","kap ayisyen"},{"Dessalines","desalin"},{"Jean-Jacques","jan jak"},{"Toussaint","tousen"},{"Louverture","louvèti"},{"Pétion","pesyon"},{"Petion","pesyon"},{"Christophe","kristòf"},{"Deep Earth Charcoal","dip èrt tcharkol"},{"Subterra Navy","sabtera nevi"},{"Radiant Light Amber","redyant layt anmbè"},{"Electric Conduit Gold","elektrik kondwit gold"},{"Safety Industrial White","seyfti endistriyèl wayt"},{"Mockup","mokap"},{"ON","on"},{"Juno7","jino sèt"},{"Juno 7","jino sèt"},{"HaitiLibre","ayiti lib"},
             {"AlterPresse","altè près"},{"Le Nouvelliste","nouvèlis"},{"Haitian Times","ayichyen taymz"},
             {"Radio Métropole","radyo metwopòl"},{"Faces of Haiti","feyses òf ayiti"},{"VOA","ve o a"},
             {"compas","konnpa"},{"kompa","konnpa"},{"konpa","konnpa"},{"raboday","rabòday"},
             {"WhatsApp","watsap"},{"TikTok","tiktòk"},{"MonCash","monn kach"},{"Natcash","nat kach"},
             {"Facebook","fesbouk"},{"YouTube","youtoub"},{"Grenadiers","grenadye"},
-            {"Port-au-Prince","pòtoprens"},{"Cap-Haïtien","okap"},{"Gonaïves","gonayiv"},
+            {"Port-au-Prince","pòtoprens"},{"Cap-Haïtien","kap ayisyen"},{"Gonaïves","gonayiv"},
             {"Les Cayes","okay"},{"Saint-Marc","sen mak"},{"Petit-Goâve","tigwav"},
-            {"Croix-des-Bouquets","kwadèboukè"},{"Little Haiti","litèl ayiti"},{"Fort Lauderdale","fòt lòdèdèl"},{"West Palm Beach","wès pam bitch"},{"Port St. Lucie","pòt sen lisi"},{"Flatbush","flatbouch"},{"Brooklyn","brouklin"},{"Montréal","monreyal"},{"Montreal","monreyal"},{"Santo Domingo","seng domeng"},{"São Paulo","saw palo"},{"Cash App","kach ap"},{"Zelle","zèl"},{"Instagram","enstagram"},{"Spotify","spotifay"},{"Google Maps","gougèl maps"},{"ChatGPT","tchat ji pi ti"},{"Rezo Nodwes","rezo nòdwès"}};
+            {"Croix-des-Bouquets","kwadèboukè"},{"Rezo Nodwes","rezo nòdwès"}};
         for (String[] pair : BRAND)
             out = out.replaceAll("(?i)(?<![A-Za-zÀ-ÿ0-9])" + Pattern.quote(pair[0]) + "(?![A-Za-zÀ-ÿ0-9])",
                                  Matcher.quoteReplacement(pair[1]));
@@ -184,7 +195,7 @@ public final class FatimanNormalize {
             {"password","paswòd"},{"account","akawnt"},{"business","biznis"},{"cash","kach"},{"check","tchèk"},
             {"loan","lòn"},{"offer","ofè"},{"buyer","bayè"},{"seller","selè"},{"money","mani"},
             {"thanks","tanks"},{"please","pliz"},{"sorry","sori"},{"hello","elo"},{"gracias","grasyas"},
-            {"hola","ola"},{"trabajo","trabaho"},{"bonjour","bonjou"},{"merci","mèsi"},{"license","laysans"},{"airport","èpòt"},{"flight","flayt"},{"ticket","tikè"},{"groceries","groseri"},{"receipt","risit"},{"delivery","delivrè"},{"wifi","wayfay"},{"bluetooth","bloutout"},{"charger","tchadjè"},{"laptop","laptòp"},{"email","imèl"},{"update","apdeyt"},{"forecast","fòkas"},{"highlight","aylayt"},{"podcast","pòdkas"},{"mañana","manyana"},{"buenas noches","bwenas notches"},{"s'il vous plaît","silvouplè"},{"au revoir","orevwa"},{"bienvenue","byenveni"},{"voilà","vwala"},
+            {"hola","ola"},{"trabajo","trabaho"},{"bonjour","bonjou"},{"merci","mèsi"},{"voilà","vwala"},
             {"toujours","toujou"},{"déjà","deja"}};
         out = out.replaceAll("\\bUSD\\b", "dola ameriken").replaceAll("\\bHTG\\b", "goud");
         for (String[] pair : LOAN)
@@ -244,9 +255,58 @@ public final class FatimanNormalize {
         });
         out = sub(out, "(?<![\\d\\w])-\\s*(\\d[\\d,]*(?:\\.\\d+)?)",
             m -> "mwens " + intWords((long) Double.parseDouble(m.group(1).replace(",", ""))));
+        out = sub(out, "(?<![\\d-])(1\\d{3}|2\\d{3})\\s*-\\s*(1\\d{3}|2\\d{3})(?![\\d-])",
+            m -> yearWords(Integer.parseInt(m.group(1))) + " a " + yearWords(Integer.parseInt(m.group(2)))); // bug23 year range
         out = sub(out, "(?<![\\d-])\\b(\\d{1,4})\\s*-\\s*(\\d{1,4})\\b(?!\\s*-\\s*\\d)",
             m -> intWords(Integer.parseInt(m.group(1))) + " a " + intWords(Integer.parseInt(m.group(2))));
         out = out.replaceAll("\\bMme\\.?(?=\\s|$)", "madanm").replaceAll("\\bM\\.(?=\\s|$)", "mesye");
+        // --- bug23: initials/acronyms + years (historic names in BRAND) ---
+        // Known initials expand first, then letter-spell, never read as a
+        // word. RRH = BRH garble -> BRH expansion + BRH letters. ESPN/FL
+        // letter-spell. Headline guard counted before expansion.
+        java.util.List<String> b23words = new java.util.ArrayList<>();
+        Matcher b23wm = Pattern.compile("[A-Za-zÀ-ÿ]+").matcher(out);
+        while (b23wm.find()) b23words.add(b23wm.group());
+        long b23caps = b23words.stream().filter(w -> w.matches("[A-Z]{2,}")).count();
+        boolean b23headline = b23caps >= 3 && (double) b23caps / Math.max(b23words.size(), 1) > 0.7;
+        java.util.Map<String, String> INITIALS = new java.util.HashMap<>();
+        INITIALS.put("IPN", "enstiti pedagojik nasyonal, i pe èn");
+        INITIALS.put("CEP", "konsèy elektoral pwovizwa, se e pe");
+        INITIALS.put("BRH", "bank repiblik dayiti, be èr ach");
+        INITIALS.put("RRH", "bank repiblik dayiti, be èr ach");
+        INITIALS.put("PNH", "polis nasyonal dayiti, pe èn ach");
+        INITIALS.put("ESPN", "i ès pi èn"); INITIALS.put("FL", "èf èl");
+        INITIALS.put("BAZ", "baz"); INITIALS.put("OK", "oke"); INITIALS.put("TV", "te ve");
+        INITIALS.put("USA", "etazini"); INITIALS.put("ONU", "onu");
+        INITIALS.put("CAD", "dola kanadyen"); INITIALS.put("EUR", "ewo"); INITIALS.put("BRL", "reyal");
+        out = sub(out, "(?<![A-Za-zÀ-ÿ0-9])(?:[A-Za-z]\\.){1,4}[A-Za-z]\\.(?![A-Za-zÀ-ÿ0-9])",
+            m -> INITIALS.getOrDefault(m.group().replace(".", "").toUpperCase(Locale.ROOT), m.group()));
+        out = sub(out, "(?<![A-Za-zÀ-ÿ0-9])(IPN|CEP|BRH|RRH|PNH|ESPN|FL|BAZ|OK|TV|USA|ONU|CAD|EUR|BRL)(?![A-Za-zÀ-ÿ0-9])",
+            m -> INITIALS.get(m.group().toUpperCase(Locale.ROOT)));
+        // Years 1000-2999 unfused/no elision; quantity context keeps
+        // counting form; money/percent consumed, invalid dates protected.
+        out = sub(out, "(?<![\\d.,-])(1\\d{3}|2\\d{3})(?![\\d.,-])(?!\\s+(?:moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè|an|èdtan|òm|èktar|dola|goud|ewo|eur|cad|brl|pousan)\\b)",
+            m -> yearWords(Integer.parseInt(m.group())));
+        // Unknown all-caps 2-5 letters: French-style letter names; existing
+        // lexicon + common words preserved. Case-SENSITIVE patterns here
+        // (sub() is case-insensitive, would match lowercase words).
+        String[] LETTER = {"a","be","se","de","e","èf","je","ach","i","ji","ka","èl","èm","èn","o","pe","ki","èr","ès","te","u","ve","doub ve","iks","i grèk","zèd"};
+        java.util.Set<String> KEEP_CAPS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "ON AI UTC GMT EST EDT AM PM KM KG CM MIN SEC ZIP WIFI EMAIL FAQ AYITI HAITI RADIO POLIS MOUN FANM GASON DEMEN MATEN ASWE ANPIL POUKI BYEN FASIL NOUVO GRAN PITI TOUT KOTE PEYI LETA VIL NON WI LA LE DE AN AK POU SOU NAN KI SE PA GEN MWEN OU LI NOU YO SA TA TE AP FIN SOT VIN ALE RETE DI FE WE MACHE WOUT KAY LIV TAB MAS AVRIL ME JEN OUT LENDI MADI JEDI SAMDI NEWS LIVE FREE BEST SALE OPEN JUNO THE AND FOR WITH FROM THIS THAT YOUR YOU ARE NOT BUT ALL CAN WAS ONE OUR DAY HAS HIS HOW MAN NEW NOW OLD SEE TWO WAY WHO DID ITS LET PUT SAY SHE TOO USE LES DES UNE EST DANS POUR AVEC SUR PAR PLUS NOUS VOUS ILS ELLE DIRE VOIR VENIR ALLER TENIR AIMER VIVRE LIRE JOUER VILLE PAYS JOUR NUIT HOMME FEMME ECOLE TEMPS MONDE VIE MORT AMOUR PAIX TERRE CIEL LUNE EAU FEU AIR VENT PLUIE NEIGE FROID CHAUD GRAND PETIT BEAU JOLI BON JEUNE VIEUX AUTRE MEME TRES PEU TROP BIEN MAL VITE FORT FAIBLE PLEIN VIDE HAUT BAS LONG COURT LARGE CHER RICHE TRISTE LEKOL PALE MANJE BWE DORMI LEVE CHITA KANPE KOURI JWENN PRAN BAY METE WETE RIVE PATI ANTRE SOTI MONTE TONBE VOYE MANDE TANDE GADE KOUTE SONJE BLIYE PANSE KWE VLE KAPAB DWE SEL LOT MENM CHAK GWO TI KOUT WO BA CHO DOUS PWOP SAL NEF VEN SAN MIL DIS ONZ DOUZ TREZ KATOZ KENZ SEZ SI UI EN TWA KAT SENK SIS SET UIT OKAP OKAY BIB PASTE JEZI KRIS SEN GOL BALON EKIP MATCH JWE LAJAN KOB DOLA GOUD PRI VANN ACHTE PEYE YON ARETE".split(" ")));
+        Matcher b23m = Pattern.compile(b23headline
+            ? "(?<![A-Za-zÀ-ÿ0-9])[A-Z]{2,}(?![A-Za-zÀ-ÿ0-9])"
+            : "(?<![A-Za-zÀ-ÿ0-9])[A-Z]{2,5}(?![A-Za-zÀ-ÿ0-9])").matcher(out);
+        StringBuffer b23sb = new StringBuffer();
+        while (b23m.find()) {
+            String w = b23m.group(), r;
+            if (KEEP_CAPS.contains(w)) r = w;
+            else if (b23headline) r = w.toLowerCase(Locale.ROOT);
+            else { StringBuilder lb = new StringBuilder();
+                   for (char c : w.toCharArray()) { if (lb.length() > 0) lb.append(' '); lb.append(LETTER[c - 'A']); }
+                   r = lb.toString(); }
+            b23m.appendReplacement(b23sb, Matcher.quoteReplacement(r));
+        }
+        b23m.appendTail(b23sb); out = b23sb.toString();
         return out;
     }
 

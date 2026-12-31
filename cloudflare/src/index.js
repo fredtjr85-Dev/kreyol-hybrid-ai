@@ -167,7 +167,7 @@ function htDateToWords(day, month, year) {
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
   const dWord = d === 1 ? "premye" : htIntToWords(d);
   const mWord = HT_MONTHS[m];
-  const yWord = y >= 1000 ? htIntToWords(y) : htIntToWords(2000 + y);
+  const yWord = _v2YearWords(y >= 1000 ? y : 2000 + y); // bug23 year form
   return `${dWord} ${mWord} ${yWord}`;
 }
 
@@ -244,6 +244,16 @@ function _v2IntToKreyol(nRaw) {
   return parts.join(" ");
 }
 
+// bug23 year reading: unfused tens, no elision (2026 de mil vent sis,
+// 1804 mil uit san kat, 1492 mil kat san katrevendis de).
+function _v2YearWords(y) {
+  const tens = ["","","vent","trant","karant","senkant","swasant","swasanndis","katreven","katrevendis"];
+  const parts = [y < 2000 ? "mil" : V2_ONES[Math.floor(y / 1000)] + " mil"];
+  const h = Math.floor(y / 100) % 10, r = y % 100;
+  if (h) parts.push(h === 1 ? "san" : V2_ONES[h] + " san");
+  if (r) parts.push(r < 20 ? V2_ONES[r] : tens[Math.floor(r / 10)] + (r % 10 ? " " + V2_ONES[r % 10] : ""));
+  return parts.join(" ");
+}
 function _v2FormatVowelUnit(numStr, unitBase) {
   const n = parseInt(String(numStr).replace(/,/g, ""), 10);
   if (!Number.isFinite(n)) return `${numStr} ${unitBase}`;
@@ -372,13 +382,13 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   // wrong-language phonetics. Phrases first. Fred ear approves via Teste vwa.
   // 2.0.3 bug21 nuance audit: brands/genre/places spoken Haitian-style.
   // Juno7 digit must be heard (jino sèt); konpa never compas/konpas.
-  const _BRAND = [["Deep Earth Charcoal","dip èrt tcharkol"],["Subterra Navy","sabtera nevi"],["Radiant Light Amber","redyant layt anmbè"],["Electric Conduit Gold","elektrik kondwit gold"],["Safety Industrial White","seyfti endistriyèl wayt"],["Mockup","mokap"],["ON","on"],["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
+  const _BRAND = [["Jean-Jacques Dessalines","jan jak desalin"],["Jean Jacques Dessalines","jan jak desalin"],["Toussaint Louverture","tousen louvèti"],["Cap-Haïtien","kap ayisyen"],["Cap Haitien","kap ayisyen"],["Dessalines","desalin"],["Jean-Jacques","jan jak"],["Toussaint","tousen"],["Louverture","louvèti"],["Pétion","pesyon"],["Petion","pesyon"],["Christophe","kristòf"],["Deep Earth Charcoal","dip èrt tcharkol"],["Subterra Navy","sabtera nevi"],["Radiant Light Amber","redyant layt anmbè"],["Electric Conduit Gold","elektrik kondwit gold"],["Safety Industrial White","seyfti endistriyèl wayt"],["Mockup","mokap"],["ON","on"],["Juno7","jino sèt"],["Juno 7","jino sèt"],["HaitiLibre","ayiti lib"],
     ["AlterPresse","altè près"],["Le Nouvelliste","nouvèlis"],["Haitian Times","ayichyen taymz"],
     ["Radio Métropole","radyo metwopòl"],["Faces of Haiti","feyses òf ayiti"],["VOA","ve o a"],
     ["compas","konnpa"],["kompa","konnpa"],["konpa","konnpa"],["raboday","rabòday"],
     ["WhatsApp","watsap"],["TikTok","tiktòk"],["MonCash","monn kach"],["Natcash","nat kach"],
     ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
-    ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","okap"],["Gonaïves","gonayiv"],
+    ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","kap ayisyen"],["Gonaïves","gonayiv"],
     ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
     ["Croix-des-Bouquets","kwadèboukè"],["Little Haiti","litèl ayiti"],["Fort Lauderdale","fòt lòdèdèl"],["West Palm Beach","wès pam bitch"],["Port St. Lucie","pòt sen lisi"],["Flatbush","flatbouch"],["Brooklyn","brouklin"],["Montréal","monreyal"],["Montreal","monreyal"],["Santo Domingo","seng domeng"],["São Paulo","saw palo"],["Cash App","kach ap"],["Zelle","zèl"],["Instagram","enstagram"],["Spotify","spotifay"],["Google Maps","gougèl maps"],["ChatGPT","tchat ji pi ti"],["Rezo Nodwes","rezo nòdwès"]];
   for (const [w, s] of _BRAND)
@@ -436,9 +446,46 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
   out = out.replace(/€\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `${Number(n.replace(/,/g, "")) === 1 ? "yon" : elideFn(intFn(Math.trunc(Number(n.replace(/,/g, "")))))} ewo`);
   // Negative + ranges, not phone/date dash chains (bug 4)
   out = out.replace(/(?<![\d\w])-\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `mwens ${intFn(Math.trunc(Number(n.replace(/,/g, ""))))}`);
+  out = out.replace(/(?<![\d-])(1\d{3}|2\d{3})\s*-\s*(1\d{3}|2\d{3})(?![\d-])/g,
+    (_, a, b) => `${_v2YearWords(Number(a))} a ${_v2YearWords(Number(b))}`); // bug23 year range
   out = out.replace(/(?<![\d-])\b(\d{1,4})\s*-\s*(\d{1,4})\b(?!\s*-\s*\d)/g, (_, a, b) => `${intFn(Number(a))} a ${intFn(Number(b))}`);
   // Abbreviations (bug 13)
   out = out.replace(/\bMme\.?(?=\s|$)/g, "madanm").replace(/\bM\.(?=\s|$)/g, "mesye");
+  // --- bug23: initials/acronyms + years (historic names in _BRAND) ---
+  // Known initials expand first, then letter-spell, never read as a word.
+  // RRH = BRH garble -> BRH expansion + BRH letters. ESPN/FL letter-spell.
+  // Headline guard counted before expansion (all-caps line = words, not
+  // acronyms); known initials still expand there.
+  const _b23words = out.match(/[A-Za-zÀ-ÿ]+/g) || [];
+  const _b23caps = _b23words.filter((w) => /^[A-Z]{2,}$/.test(w));
+  const _b23headline = _b23caps.length >= 3 && _b23caps.length / Math.max(_b23words.length, 1) > 0.7;
+  const _INITIALS = { IPN: "enstiti pedagojik nasyonal, i pe èn",
+    CEP: "konsèy elektoral pwovizwa, se e pe",
+    BRH: "bank repiblik dayiti, be èr ach", RRH: "bank repiblik dayiti, be èr ach",
+    PNH: "polis nasyonal dayiti, pe èn ach", ESPN: "i ès pi èn", FL: "èf èl",
+    BAZ: "baz", OK: "oke", TV: "te ve", USA: "etazini", ONU: "onu",
+    CAD: "dola kanadyen", EUR: "ewo", BRL: "reyal" };
+  out = out.replace(/(?<![A-Za-zÀ-ÿ0-9])(?:[A-Za-z]\.){1,4}[A-Za-z]\.(?![A-Za-zÀ-ÿ0-9])/g,
+    (m) => _INITIALS[m.replace(/\./g, "").toUpperCase()] || m);
+  out = out.replace(/(?<![A-Za-zÀ-ÿ0-9])(IPN|CEP|BRH|RRH|PNH|ESPN|FL|BAZ|OK|TV|USA|ONU|CAD|EUR|BRL)(?![A-Za-zÀ-ÿ0-9])/gi,
+    (m) => _INITIALS[m.toUpperCase()]);
+  // Years 1000-2999: unfused tens, no elision (1804 mil uit san kat,
+  // 2026 de mil vent sis, 1492 mil kat san katrevendis de). Quantity
+  // context (2026 moun/an/dola...) keeps counting form; money/percent
+  // already consumed above, invalid dates already protected above.
+  out = out.replace(/(?<![\d.,-])(1\d{3}|2\d{3})(?![\d.,-])(?!\s+(?:moun|mwa|jou|fwa|liv|pye|kòb|minit|segonn|segond|kilomèt|mèt|santimèt|kay|machin|timoun|fi|gason|bagay|paj|chapit|semèn|ane|lit|kilo|degre|vesè|an|èdtan|òm|èktar|dola|goud|ewo|eur|cad|brl|pousan)\b)/gi,
+    (m) => _v2YearWords(Number(m)));
+  // Unknown all-caps 2-5 letter acronyms: French-style letter names.
+  // Existing lexicon + common words preserved (see _KEEP_CAPS).
+  const _LETTER = {A:"a",B:"be",C:"se",D:"de",E:"e",F:"èf",G:"je",H:"ach",I:"i",J:"ji",K:"ka",L:"èl",M:"èm",N:"èn",O:"o",P:"pe",Q:"ki",R:"èr",S:"ès",T:"te",U:"u",V:"ve",W:"doub ve",X:"iks",Y:"i grèk",Z:"zèd"};
+  const _KEEP_CAPS = new Set("ON AI UTC GMT EST EDT AM PM KM KG CM MIN SEC ZIP WIFI EMAIL FAQ AYITI HAITI RADIO POLIS MOUN FANM GASON DEMEN MATEN ASWE ANPIL POUKI BYEN FASIL NOUVO GRAN PITI TOUT KOTE PEYI LETA VIL NON WI LA LE DE AN AK POU SOU NAN KI SE PA GEN MWEN OU LI NOU YO SA TA TE AP FIN SOT VIN ALE RETE DI FE WE MACHE WOUT KAY LIV TAB MAS AVRIL ME JEN OUT LENDI MADI JEDI SAMDI NEWS LIVE FREE BEST SALE OPEN JUNO THE AND FOR WITH FROM THIS THAT YOUR YOU ARE NOT BUT ALL CAN WAS ONE OUR DAY HAS HIS HOW MAN NEW NOW OLD SEE TWO WAY WHO DID ITS LET PUT SAY SHE TOO USE LES DES UNE EST DANS POUR AVEC SUR PAR PLUS NOUS VOUS ILS ELLE DIRE VOIR VENIR ALLER TENIR AIMER VIVRE LIRE JOUER VILLE PAYS JOUR NUIT HOMME FEMME ECOLE TEMPS MONDE VIE MORT AMOUR PAIX TERRE CIEL LUNE EAU FEU AIR VENT PLUIE NEIGE FROID CHAUD GRAND PETIT BEAU JOLI BON JEUNE VIEUX AUTRE MEME TRES PEU TROP BIEN MAL VITE FORT FAIBLE PLEIN VIDE HAUT BAS LONG COURT LARGE CHER RICHE TRISTE LEKOL PALE MANJE BWE DORMI LEVE CHITA KANPE KOURI JWENN PRAN BAY METE WETE RIVE PATI ANTRE SOTI MONTE TONBE VOYE MANDE TANDE GADE KOUTE SONJE BLIYE PANSE KWE VLE KAPAB DWE SEL LOT MENM CHAK GWO TI KOUT WO BA CHO DOUS PWOP SAL NEF VEN SAN MIL DIS ONZ DOUZ TREZ KATOZ KENZ SEZ SI UI EN TWA KAT SENK SIS SET UIT OKAP OKAY BIB PASTE JEZI KRIS SEN GOL BALON EKIP MATCH JWE LAJAN KOB DOLA GOUD PRI VANN ACHTE PEYE YON ARETE".split(" "));
+  if (_b23headline) {
+    out = out.replace(/(?<![A-Za-zÀ-ÿ0-9])[A-Z]{2,}(?![A-Za-zÀ-ÿ0-9])/g,
+      (w) => _KEEP_CAPS.has(w) ? w : w.toLowerCase());
+  } else {
+    out = out.replace(/(?<![A-Za-zÀ-ÿ0-9])[A-Z]{2,5}(?![A-Za-zÀ-ÿ0-9])/g,
+      (w) => _KEEP_CAPS.has(w) ? w : w.split("").map((c) => _LETTER[c]).join(" "));
+  }
   return { text: out, map };
 }
 function kreyolPostFix(text, map) {
@@ -726,11 +773,11 @@ function spellOutNumbersForCreoleTTS(text) {
     .replace(/\bsis\s+èdtan\b/gi, "siz èdtan")
     .replace(/\bnèf\s+èdtan\b/gi, "nèv èdtan")
     .replace(/\bdis\s+èdtan\b/gi, "diz èdtan")
-    .replace(/\bde\s+è\b/gi, "de zè")
-    .replace(/\btwa\s+è\b/gi, "twa zè")
-    .replace(/\bsis\s+è\b/gi, "siz è")
-    .replace(/\bnèf\s+è\b/gi, "nèv è")
-    .replace(/\bdis\s+è\b/gi, "diz è")
+    .replace(/\bde\s+è(?![a-zà-ÿ])/gi, "de zè")
+    .replace(/\btwa\s+è(?![a-zà-ÿ])/gi, "twa zè")
+    .replace(/\bsis\s+è(?![a-zà-ÿ])/gi, "siz è")
+    .replace(/\bnèf\s+è(?![a-zà-ÿ])/gi, "nèv è")
+    .replace(/\bdis\s+è(?![a-zà-ÿ])/gi, "diz è")
     .replace(/\bde\s+an\b/gi, "de zan")
     .replace(/\btwa\s+an\b/gi, "twa zan")
     .replace(/\bsis\s+an\b/gi, "siz an")

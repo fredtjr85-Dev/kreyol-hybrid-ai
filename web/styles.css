@@ -3874,3 +3874,83 @@ html[data-theme="light"] #history-sidebar input[type="search"],html[data-theme="
 .baz256-src-card small{color:#5eeab8;font:700 10.5px/1.2 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:.04em}
 .baz256-src-card b{font-size:13px;line-height:1.3}
 .baz256-src-card span{font-size:11.5px;color:#8fb8ad}
+
+/* ===== BAZ 2.5.8/258 layout law ===== */
+/* Full-page tabs: replace chat area, only header + bottom nav remain */
+body.baz258-page .composer-wrap,body.baz258-page #chat-main,body.baz258-page .chat-main{visibility:hidden!important}
+body.baz258-page .baz253-view{
+  top:calc(var(--header-h,56px) + env(safe-area-inset-top,0px))!important;
+  bottom:calc(var(--nav-h,64px) + env(safe-area-inset-bottom,0px))!important;
+  left:0!important;right:0!important;max-height:none!important;border-radius:0!important;
+  overflow-y:auto!important;z-index:45!important;animation:none!important}
+body.baz258-page .baz255-scrim{display:none!important}
+/* Paramèt: screen-length retracting panel, frosted .98 */
+body.baz258-paramet .baz253-view[data-panel="paramet"],body.baz258-paramet .baz253-view[data-panel="setup"]{
+  top:calc(var(--header-h,56px) + env(safe-area-inset-top,0px))!important;
+  bottom:calc(var(--nav-h,64px) + env(safe-area-inset-bottom,0px))!important;
+  left:auto!important;right:0!important;width:min(430px,100vw)!important;max-height:none!important;
+  border-radius:18px 0 0 18px!important;overflow-y:auto!important;z-index:55!important;
+  background:rgba(8,20,18,.98)!important;backdrop-filter:blur(18px)}
+html[data-theme="light"] body.baz258-paramet .baz253-view,
+html[data-theme="lavann-kle"] body.baz258-paramet .baz253-view{background:rgba(248,246,240,.98)!important}
+/* Drawer Konvèsasyon: full height, ONE scroll, dark inputs, no white */
+#history-sidebar{display:flex!important;flex-direction:column;overflow-y:auto!important;
+  top:0!important;bottom:calc(var(--nav-h,64px) + env(safe-area-inset-bottom,0px))!important;max-height:none!important}
+#history-sidebar .history-list{overflow:visible!important;flex:none!important}
+#history-sidebar .history-footer{position:static!important;margin-top:auto}
+#history-sidebar input,#history-sidebar .history-search-input{
+  background:rgba(127,127,127,.14)!important;color:inherit!important;border:1px solid rgba(127,127,127,.35)!important}
+#history-sidebar .btn,#history-sidebar button{background:rgba(127,127,127,.14);color:inherit}
+#history-sidebar .history-item,#history-list>*{min-height:52px;display:flex;align-items:center}
+/* Watermark near-invisible behind messages */
+.baz-bg-watermark{opacity:.05!important}
+.baz-bg-watermark[data-baz-state="listening"],.baz-bg-watermark[data-baz-state="speaking"]{opacity:.12!important}
+/* Composer slim single row grows; chips scroll-x fade */
+.composer-input{min-height:40px!important}
+.baz253-chips,.starter-chips{overflow-x:auto!important;flex-wrap:nowrap!important;
+  -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.baz253-chips>*{flex:none}
+/* Choice sheets S/M/L */
+.baz258-sheet-wrap,.baz258-frame-wrap{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);
+  display:flex;align-items:flex-end;justify-content:center}
+.baz258-sheet{width:min(480px,100vw);background:rgba(10,24,21,.98);color:#eef7f2;
+  border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));
+  max-height:92dvh;display:flex;flex-direction:column;animation:baz258up .22s ease}
+html[data-theme="light"] .baz258-sheet,html[data-theme="lavann-kle"] .baz258-sheet{background:rgba(250,248,242,.98);color:#14201b}
+.baz258-s{max-height:55dvh}.baz258-m{max-height:72dvh}.baz258-l{max-height:92dvh}
+@keyframes baz258up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.baz258-sheet{animation:none}}
+.baz258-sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.baz258-x{background:transparent;border:0;color:inherit;font-size:17px;cursor:pointer;padding:4px 8px}
+.baz258-sheet-body{overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.baz258-choice{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:13px 12px;
+  border:0;border-radius:12px;background:rgba(127,127,127,.10);color:inherit;font:inherit;cursor:pointer}
+.baz258-choice.on{outline:2px solid #0ABA7A;font-weight:700}
+.baz258-choice span:first-child{flex:1}
+.baz258-check{color:#0ABA7A;font-weight:800;min-width:18px;text-align:right}
+.baz258-preview{background:rgba(10,186,122,.2);border:0;color:inherit;border-radius:50%;width:34px;height:34px;cursor:pointer}
+.baz258-input{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(127,127,127,.4);
+  background:rgba(127,127,127,.12);color:inherit;font:inherit;box-sizing:border-box}
+/* Media frame full page in tab */
+.baz258-frame{width:min(760px,100vw);height:100dvh;background:rgba(8,20,18,.98);color:#eef7f2;
+  display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+html[data-theme="light"] .baz258-frame,html[data-theme="lavann-kle"] .baz258-frame{background:rgba(250,248,242,.98);color:#14201b}
+.baz258-frame-body{overflow-y:auto;flex:1}
+.baz258-yt{aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}
+.baz258-yt iframe,.baz258-webframe{width:100%;height:100%;border:0}
+.baz258-webframe{min-height:55dvh;border-radius:14px;background:#fff}
+/* Moun k ap fè bagay */
+.baz258-moun-row{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x mandatory}
+.baz258-moun-card{flex:0 0 150px;scroll-snap-align:start;display:flex;flex-direction:column;gap:5px;text-align:left;
+  padding:10px;border:1px solid rgba(127,127,127,.3);border-radius:16px;background:rgba(10,186,122,.08);color:inherit;font:inherit;cursor:pointer}
+.baz258-moun-card img{width:100%;height:96px;object-fit:cover;border-radius:11px}
+.baz258-moun-card b{font-size:13.5px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.baz258-moun-ph{height:96px;display:flex;align-items:center;justify-content:center;border-radius:11px;
+  background:linear-gradient(135deg,#0ABA7A,#186BFF 55%,#FF5A2A);color:#fff}
+.baz258-flip{transition:opacity .4s,transform .4s;opacity:.25;transform:translateY(6px)}
+/* Cards: titles not clipped mid-word, consistent logos */
+.baz-sp-logo{width:30px!important;height:30px!important;object-fit:contain;flex:none}
+.baz253-card b,.baz190-card b{overflow-wrap:break-word}
+.msg-sources.baz258-sous-open details{display:block}
+/* Overflow guard small screens */
+@media (max-width:380px){.baz253-view-inner{padding:12px!important}.baz258-moun-card{flex-basis:132px}}
