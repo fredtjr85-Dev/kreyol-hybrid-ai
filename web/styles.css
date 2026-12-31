@@ -3759,3 +3759,118 @@ html[data-theme="light"] .msg-actions .speak-btn{color:rgba(7,24,38,.58)!importa
 .baz255-pou-ic svg{width:19px;height:19px;stroke:#eafff7;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .baz255-pou-card b{display:block;font-size:13.5px}
 .baz255-pou-card small{display:block;font-size:11.5px;color:#8fb8ad;margin-top:2px}
+
+/* ===== BAZ 2.5.6 DEVICE MARKINGS: DISTRIBUTED ACTIONS, HEADER POZ, SINGLE-SCROLL DRAWER, NO OLD BOXES ===== */
+/* Hard guarantee: never let deleted legacy white pills/emoji/news boxes show */
+.baz180-reader,.baz180-chips,.baz180-sheet,#baz180-panel,#baz168-settings,#baz170-settings,#baz180-settings,#baz200-settings,#baz191-nugget,#baz202-ticker,.baz200-fb{display:none!important}
+
+/* Distributed one-row action bar directly under every assistant message */
+.msg-actions{
+  width:100%!important;
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:2px!important;
+  padding:4px 0 2px!important;
+  margin-top:6px!important;
+  border-top:1px solid rgba(255,255,255,.06);
+  overflow:visible!important;
+}
+html[data-theme="light"] .msg-actions{border-top-color:rgba(4,25,21,.08)}
+.baz255-act-btn,.msg-actions .speak-btn{
+  flex:0 0 36px!important;
+  width:36px!important;
+  height:36px!important;
+  min-width:36px!important;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+
+/* Follow-up chips: ONE horizontal scroll row, max 3, no emoji, no overlap with Sous */
+.followup-chips,.msg-chips{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  overflow-x:auto!important;
+  gap:6px!important;
+  padding:4px 0!important;
+  margin-top:6px!important;
+  scrollbar-width:none!important;
+}
+.followup-chips::-webkit-scrollbar,.msg-chips::-webkit-scrollbar{display:none}
+.followup-chips button,.msg-chips button{
+  flex:0 0 auto!important;
+  white-space:nowrap!important;
+  padding:6px 12px!important;
+  border-radius:99px!important;
+  background:rgba(10,186,122,.10)!important;
+  border:1px solid rgba(10,186,122,.28)!important;
+  color:#d9f7ee!important;
+  font:500 12.5px/1.2 "Plus Jakarta Sans",system-ui,sans-serif!important;
+}
+html[data-theme="light"] .followup-chips button,html[data-theme="light"] .msg-chips button{
+  background:rgba(10,186,122,.10)!important;
+  color:#071826!important;
+}
+
+/* Move Poz button cleanly into header topbar area — ZERO overlap with Golden Nugget */
+.baz-float-pp{
+  top:calc(max(10px, env(safe-area-inset-top, 0px)) + 8px)!important;
+  right:98px!important;
+  bottom:auto!important;
+  padding:5px 10px!important;
+  font-size:11.5px!important;
+  z-index:25!important;
+}
+
+/* Hide Golden Nugget once conversation starts */
+body.baz-has-chat #baz255-nugget{display:none!important}
+#baz255-nugget{margin-top:4px!important}
+
+/* History drawer scrolls as ONE continuous dark list; no white inputs */
+#history-sidebar[hidden]{display:none!important}
+#history-sidebar:not([hidden]){
+  display:flex!important;
+  flex-direction:column!important;
+  overflow-y:auto!important;
+  padding:14px 12px 24px!important;
+  background:rgba(6,31,26,.98)!important;
+}
+#history-sidebar .history-list,#history-list{
+  flex:0 0 auto!important;
+  max-height:none!important;
+  height:auto!important;
+  overflow:visible!important;
+}
+#history-sidebar input[type="search"],#history-sidebar input[type="text"]{
+  background:rgba(255,255,255,.07)!important;
+  border:1px solid rgba(255,255,255,.14)!important;
+  color:#e8f5f1!important;
+  border-radius:12px!important;
+  padding:9px 12px!important;
+  width:100%!important;
+  box-sizing:border-box!important;
+}
+html[data-theme="light"] #history-sidebar input[type="search"],html[data-theme="light"] #history-sidebar input[type="text"]{
+  background:rgba(4,25,21,.06)!important;
+  color:#071826!important;
+}
+
+/* Slimmer composer (grows max 4 lines) + single small disclaimer line */
+.composer-input{max-height:92px!important;overflow-y:auto!important}
+.composer-disclaimer,.baz-disclaimer{font-size:10.5px!important;line-height:1.2!important;margin:3px 0 0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* In-tab Bagay Nèf reader & filtered feed */
+.baz256-back{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:inherit;
+  font:600 12.5px/1 "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer;margin-bottom:10px;
+}
+.baz256-src-card{
+  display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);margin-top:6px;
+}
+.baz256-src-card small{color:#5eeab8;font:700 10.5px/1.2 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:.04em}
+.baz256-src-card b{font-size:13px;line-height:1.3}
+.baz256-src-card span{font-size:11.5px;color:#8fb8ad}
