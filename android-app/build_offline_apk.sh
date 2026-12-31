@@ -64,7 +64,7 @@ echo "==> 1b/8 Staging bundled offline web UI into assets/web (Phase 2.1 D)..."
 # Exact staging list (Antigravity): keep in sync with MainActivity offline map.
 WEB_ASSETS=(
   "index.html" "embed.html" "app.js" "styles.css" "kreyol_calendar.json"
-  "sdk/kreyol-stt.js" "sdk/fatiman-onnx.js" "sdk/kreyol-widget.js" "sdk/export-connectors.js" "sdk/baz-media-hooks.js" "sdk/baz-stream-tts.js"
+  "sdk/kreyol-stt.js" "sdk/fatiman-onnx.js" "sdk/kreyol-widget.js" "sdk/export-connectors.js" "sdk/baz-media-hooks.js" "sdk/baz-stream-tts.js" "sdk/baz-workspace.js"
   "brand/brand-tokens.json" "brand/favicon.svg" "brand/splash.svg"
   "brand/logo/baz_variant2.svg" "brand/logo/baz_mono_blan.svg" "brand/logo/baz_mono_nwa.svg" "brand/logo/baz_lockup.svg"
   "brand/app-icon/baz_icon_48.png" "brand/app-icon/baz_icon_32.png"

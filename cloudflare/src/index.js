@@ -3274,11 +3274,15 @@ export default {
       return json({
         version: CURRENT_APP_VERSION,
         oauth_configured: Boolean((env.GOOGLE_OAUTH_CLIENT_ID || "").trim()),
+        // Public identifier only (PKCE, no client secret exists). Tokens
+        // stay on the user device; the Worker never sees them.
+        google_oauth_client_id: (env.GOOGLE_OAUTH_CLIENT_ID || "").trim() || null,
+        google_oauth_flow: "authorization_code_pkce_s256_per_user_on_device",
         google_oauth_scopes: {
-          gmail: "https://www.googleapis.com/auth/gmail.readonly",
-          drive: "https://www.googleapis.com/auth/drive.readonly",
-          calendar: "https://www.googleapis.com/auth/calendar.readonly",
-          docs: "https://www.googleapis.com/auth/documents.readonly",
+          calendar_read: "https://www.googleapis.com/auth/calendar.readonly",
+          tasks_read: "https://www.googleapis.com/auth/tasks.readonly",
+          calendar_write_incremental: "https://www.googleapis.com/auth/calendar.events",
+          tasks_write_incremental: "https://www.googleapis.com/auth/tasks",
         },
         productivity: ["google_workspace", "notion", "slack", "discord", "microsoft_365", "zapier_make"],
         smarthome: ["home_assistant", "google_home", "apple_homekit", "amazon_alexa", "philips_hue", "ifttt"],

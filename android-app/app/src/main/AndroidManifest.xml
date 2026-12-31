@@ -46,6 +46,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="baz" />
             </intent-filter>
+            <!-- 2.5.19 Google Workspace OAuth PKCE redirect -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- single-slash redirect com.baz.creole:/oauth2redirect has no host; scheme-only match -->
+                <data android:scheme="com.baz.creole" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />

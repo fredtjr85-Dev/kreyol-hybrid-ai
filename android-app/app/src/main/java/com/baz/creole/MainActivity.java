@@ -634,6 +634,18 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 }
             }
             Uri data = intent.getData();
+            if (data != null && "com.baz.creole".equals(data.getScheme())
+                    && ("oauth2redirect".equals(data.getHost())
+                        || "/oauth2redirect".equals(data.getPath()))) {
+                // Google Workspace OAuth redirect: hand full URL to JS;
+                // also store it so a cold start can complete the exchange.
+                final String url = data.toString();
+                webView.postDelayed(() -> webView.evaluateJavascript(
+                    "try{localStorage.setItem('baz_ws_redirect'," + JSONObject.quote(url) + ");}catch(e){}"
+                    + "window.__bazWorkspaceOAuth&&window.__bazWorkspaceOAuth("
+                    + JSONObject.quote(url) + ");", null), 800);
+                return;
+            }
             if (data != null && "baz".equals(data.getScheme()) && data.getHost() != null) {
                 final String a = data.getHost();
                 webView.postDelayed(() -> webView.evaluateJavascript(
