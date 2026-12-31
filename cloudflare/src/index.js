@@ -2039,26 +2039,53 @@ const _searchCache = new Map();                  // key -> {t, value} (per-isola
 // (was 10.04s), cache_hit false on repeats = per-isolate Map miss across
 // isolates. Fix: caches.default edge L2 (shared per colo) + fast deadline
 // 4.5s->2.4s so first (partial) results land <2.5s. NO deploy until reviewed.
+// 2.5.16 root cause (2026-12-31 live miss/miss, rolled back): the Worker
+// is served from *.workers.dev, where Cloudflare Cache API operations
+// are NOT functional (functional only on custom-domain routes; per
+// developers.cloudflare.com/workers/runtime-apis/cache). put() resolved
+// but stored nothing; errors were swallowed, so it looked like a key
+// bug. It was not: synthetic key was already GET, response had no
+// Set-Cookie/Vary, Cache-Control public. Fix below: normalized
+// synthetic GET key (q+tab+region+city+lang), TTL 15m, put/match
+// errors surfaced in diag (never swallowed). A live edge hit still
+// requires a custom-domain route (or KV/D1) -- Fred decision, no deploy.
 let _edgeCacheOverride = null;
+const _edgeStats = { puts: 0, putErrors: 0, gets: 0, getHits: 0, getErrors: 0, lastError: "" };
 function _edgeCache() {
   if (_edgeCacheOverride) return _edgeCacheOverride;
   try { return (typeof caches !== "undefined" && caches.default) || null; } catch { return null; }
 }
+// Synthetic GET key: POST /api/search body -> normalized query params.
+// caches.default put/match are GET-only; never pass the POST request.
 function _edgeKey(key) {
-  return new Request("https://baz-cache.invalid/search/" + encodeURIComponent(key));
+  const [q = "", tab = "tout", region = "", city = "", lang = "ht"] = String(key).split("|");
+  const u = new URL("https://baz-cache.invalid/api/search-cache");
+  u.searchParams.set("q", q); u.searchParams.set("tab", tab);
+  u.searchParams.set("region", region); u.searchParams.set("city", city);
+  u.searchParams.set("lang", lang);
+  return new Request(u.toString(), { method: "GET" });
 }
 async function _edgeGet(key) {
   const c = _edgeCache(); if (!c) return null;
+  _edgeStats.gets++;
   try { const r = await c.match(_edgeKey(key)); if (!r) return null;
-    const d = await r.json(); return (d && d.t && d.value) ? d : null; } catch { return null; }
+    const d = await r.json();
+    if (d && d.t && d.value) { _edgeStats.getHits++; return d; } return null;
+  } catch (e) { _edgeStats.getErrors++;
+    _edgeStats.lastError = String(e && e.message || e).slice(0, 120); return null; }
 }
 function _edgePut(key, entry, ctx) {
-  const c = _edgeCache(); if (!c) return;
+  const c = _edgeCache(); if (!c) return Promise.resolve(false);
+  // No Set-Cookie, no Vary: either makes put() silently store nothing.
   const put = Promise.resolve().then(() => c.put(_edgeKey(key),
     new Response(JSON.stringify(entry), { headers: {
       "Content-Type": "application/json",
-      "Cache-Control": "public, max-age=3600" } }))).catch(() => {});
+      "Cache-Control": "public, max-age=900" } })))   // TTL 15m
+    .then(() => { _edgeStats.puts++; return true; })
+    .catch((e) => { _edgeStats.putErrors++;
+      _edgeStats.lastError = String(e && e.message || e).slice(0, 120); return false; });
   try { if (ctx && ctx.waitUntil) ctx.waitUntil(put); } catch {}
+  return put;
 }
 const _searchInflight = new Map();               // key -> Promise (coalescing)
 function _normSearchBody(body) {
@@ -2068,22 +2095,28 @@ function _normSearchBody(body) {
   const tab = ["tout","imaj","videyo","sit","nouvel","tandans"].includes(tabRaw) ? tabRaw : "tout";
   return { query, tab, param_mismatch: !b.query && !!b.q ? "q->query" : "" };
 }
+function _foldKeyPart(v, max = 200) {
+  return String(v || "").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+// Normalized key parts: query + tab + region + city + lang, all folded
+// (case/diacritics/space) so "Ayiti " and "ayiti" share one entry.
 function _searchCacheKey(query, tab, body) {
-  const norm = String(query || "").toLowerCase().normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
-  return [norm, tab, body?.region || "", body?.city || ""].join("|");
+  return [_foldKeyPart(query), _foldKeyPart(tab, 20) || "tout",
+    _foldKeyPart(body?.region, 40), _foldKeyPart(body?.city, 60),
+    _foldKeyPart(body?.lang || body?.language || "ht", 10) || "ht"].join("|");
 }
 // Cache 15m fresh; stale up to 60m served immediately while one
 // background revalidate refreshes it (SWR). Concurrent same-key
 // callers coalesce onto one producer run.
 async function _cachedSearch(key, producer, now = Date.now(), ctx = null) {
-  let hit = _searchCache.get(key);
+  let hit = _searchCache.get(key), layer = hit ? "l1" : "miss";
   if (!hit || now - hit.t >= SEARCH_CACHE_STALE_MS) {
     const edge = await _edgeGet(key);           // L2: survives isolate churn
-    if (edge && (!hit || edge.t > hit.t)) { hit = edge; _searchCache.set(key, edge); }
+    if (edge && (!hit || edge.t > hit.t)) { hit = edge; layer = "edge"; _searchCache.set(key, edge); }
   }
   if (hit && now - hit.t < SEARCH_CACHE_TTL_MS)
-    return { value: hit.value, cache_hit: true, cache_stale: false };
+    return { value: hit.value, cache_hit: true, cache_stale: false, cache_layer: layer };
   if (hit && now - hit.t < SEARCH_CACHE_STALE_MS) {
     if (!_searchInflight.has(key)) {
       const p = Promise.resolve().then(producer)
@@ -2091,15 +2124,15 @@ async function _cachedSearch(key, producer, now = Date.now(), ctx = null) {
         .catch(() => hit.value).finally(() => _searchInflight.delete(key));
       _searchInflight.set(key, p);
     }
-    return { value: hit.value, cache_hit: true, cache_stale: true };
+    return { value: hit.value, cache_hit: true, cache_stale: true, cache_layer: layer };
   }
   if (_searchInflight.has(key))
-    return { value: await _searchInflight.get(key), cache_hit: true, cache_stale: false, coalesced: true };
+    return { value: await _searchInflight.get(key), cache_hit: true, cache_stale: false, coalesced: true, cache_layer: "coalesced" };
   const p = Promise.resolve().then(producer)
     .then((v) => { const e = { t: now, value: v }; _searchCache.set(key, e); _edgePut(key, e, ctx); return v; })
     .finally(() => _searchInflight.delete(key));
   _searchInflight.set(key, p);
-  return { value: await p, cache_hit: false, cache_stale: false };
+  return { value: await p, cache_hit: false, cache_stale: false, cache_layer: "miss" };
 }
 // Run job thunks with upstream cap + concurrency limit + per-source
 // timeout; at deadline return partial results (slow sources dropped,
@@ -2163,8 +2196,11 @@ function _gdeltQueued(url, signal) {
 export const __bazSearch = { normBody: _normSearchBody, cacheKey: _searchCacheKey,
   cached: _cachedSearch, runJobs: _runSearchJobs, gdeltQueued: _gdeltQueued,
   setEdgeCache: (c) => { _edgeCacheOverride = c; }, edgeGet: _edgeGet,
+  edgePut: _edgePut, edgeKey: _edgeKey, edgeStats: _edgeStats,
   gdeltStats: _gdeltStats, setGdeltSpacing: (ms) => { _gdeltSpacingMs = ms; },
   reset: () => { _searchCache.clear(); _searchInflight.clear(); _gdeltCache.clear();
+    _edgeStats.puts = 0; _edgeStats.putErrors = 0; _edgeStats.gets = 0;
+    _edgeStats.getHits = 0; _edgeStats.getErrors = 0; _edgeStats.lastError = "";
     _gdeltInflight.clear(); _gdeltLastStart = 0; _gdeltChain = Promise.resolve();
     _gdeltStats.waits = 0; _gdeltStats.waitMs = 0; _gdeltStats.calls = 0; _gdeltStats.cacheHits = 0; } };
 
@@ -3314,6 +3350,11 @@ export default {
           jobs: m.jobs || 0, completed: m.completed || 0,
           timed_out: m.timed_out || 0, partial: !!m.partial,
           cache_hit: cached.cache_hit, cache_stale: cached.cache_stale,
+          cache_layer: cached.cache_layer || "miss",
+          edge_cache_host: new URL(request.url).hostname.endsWith(".workers.dev")
+            ? "workers.dev-inert" : "custom-domain",
+          edge_puts: _edgeStats.puts, edge_put_errors: _edgeStats.putErrors,
+          edge_get_hits: _edgeStats.getHits, edge_last_error: _edgeStats.lastError,
           gdelt_waits: _gdeltStats.waits, gdelt_wait_ms: _gdeltStats.waitMs,
           param_mismatch },
         providers: ["Faces of Haiti (sous priyorite, GDELT domain, pa scrape)", "AlterPresse/HaitiLibre/VOA/Le Nouvelliste/Juno7/Haiti24/Rezo/Haitian Times (RSS dirèk)", "UN News Americas/France24/DW/RFI (RSS monn)", "GDELT (gratis, site GDELT)", "DuckDuckGo Instant (pa rechèch web)", "Wikimedia Commons", "Mastodon/HN (rimè/sosyal etikete)", "Crossref/OpenAlex (rechèch pwofon)"],

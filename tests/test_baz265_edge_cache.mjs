@@ -28,14 +28,14 @@ ok(r.cache_hit && !r.cache_stale && produced === 1, "edge hit after isolate rese
 
 // Stale edge entry (20m old): served stale immediately + revalidate
 store.clear(); __bazSearch.reset();
-store.set("https://baz-cache.invalid/search/k2",
+store.set(__bazSearch.edgeKey("k2").url,
   JSON.stringify({ t: Date.now() - 20 * 60 * 1000, value: { results: [{ title: "old" }] } }));
 r = await __bazSearch.cached("k2", producer);
 ok(r.cache_hit && r.cache_stale && r.value.results[0].title === "old", "stale edge served SWR");
 
 // Expired edge entry (61m): not served, producer runs
 store.clear(); __bazSearch.reset();
-store.set("https://baz-cache.invalid/search/k3",
+store.set(__bazSearch.edgeKey("k3").url,
   JSON.stringify({ t: Date.now() - 61 * 60 * 1000, value: { results: [{ title: "dead" }] } }));
 const before = produced;
 r = await __bazSearch.cached("k3", producer);
