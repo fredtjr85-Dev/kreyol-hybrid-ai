@@ -7625,9 +7625,12 @@ function loadWeatherCard(slot){
       }
     }
     fetch(apiBase+"/api/weather?city="+encodeURIComponent(city)).then(function(r){return r.ok?r.json():null}).then(function(d){
-      draw(d&&d.current?d:{place:city,current:{temp_c:28,feels_c:31,humidity:72,wind_kmh:14,condition:"kèk nwaj",code:2},days:[{date:"Jodi",high_c:31,low_c:24,rain_pct:30},{date:"Demen",high_c:30,low_c:23,rain_pct:45}]});
+      if(d&&d.current){try{localStorage.setItem("baz_wx_cache_"+city,JSON.stringify({t:Date.now(),d:d}))}catch(_){}draw(d);}
+      else{var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+city)||"null")}catch(_){}
+        if(c&&c.d)draw(c.d);else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';}
     }).catch(function(){
-      draw({place:city,current:{temp_c:28,feels_c:31,humidity:72,wind_kmh:14,condition:"kèk nwaj",code:2},days:[{date:"Jodi",high_c:31,low_c:24,rain_pct:30},{date:"Demen",high_c:30,low_c:23,rain_pct:45}]});
+      var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+city)||"null")}catch(_){}
+      if(c&&c.d)draw(c.d);else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';
     });
   }
   showCity();
@@ -7791,12 +7794,8 @@ function openInTabReader(slot,item,onBack){
 }
 function loadDynCarousel(slot){
   if(!slot)return;
-  var fallback=[
-    {title:"Nouvèl Ayiti jodi a — sous lokal ak dyaspora",source:"AlterPresse · HaitiLibre",tag:"AN DIRÈK",place:"Pòtoprens, Ayiti",summary:"Dènye nouvèl nasyonal, sosyal ak dyaspora Ayisyen ak sous ofisyèl ak dat."},
-    {title:"Eskò match Grenadye ak gwo lig yo",source:"ESPN · Espò",tag:"ESPÒ",place:"Entènasyonal",summary:"Dènye eskò, estatistik ak rezime match yo pou ekip Grenadye ak gwo lig yo."},
-    {title:"Meteyo kote w ye a pou semèn nan",source:"Open-Meteo",tag:"METEYO",place:"Pòtoprens, Ayiti",summary:"Tanperati, lapli, imidite ak previzyon 4 jou pou jiska 3 kote nan monn nan."},
-    {title:"Kilti Ayisyen: konpa, festival ak atis",source:"Kilti · Mizik",tag:"KILTI",place:"Pòtoprens, Ayiti",summary:"Mizik konpa, festival ak evènman kiltirèl nan Ayiti ak dyaspora a."}
-  ];
+  var cached=null;try{cached=JSON.parse(localStorage.getItem("baz_discovery_cache")||"null")}catch(_){}
+  var fallback=(cached&&cached.cards)||[];
   var curList=fallback;
   function paint(items){
     curList=items;
@@ -7812,11 +7811,12 @@ function loadDynCarousel(slot){
       };
     });
   }
-  paint(fallback);
+  if(fallback.length>=2)paint(fallback);else slot.innerHTML='<small class="baz253-sub">Ap chaje nouvèl an dirèk...</small>';
   fetch(apiBase+"/api/discovery").then(function(r){return r.ok?r.json():null}).then(function(d){
     var cardsArr=(d&&(d.cards||d.items||d.results))||[];
-    if(cardsArr.length>=2)paint(cardsArr.slice(0,8));
-  }).catch(function(){});
+    if(cardsArr.length>=2){try{localStorage.setItem("baz_discovery_cache",JSON.stringify({t:Date.now(),cards:cardsArr.slice(0,8)}))}catch(_){}paint(cardsArr.slice(0,8));}
+    else if(fallback.length<2)slot.innerHTML='<small class="baz253-sub">Nouvèl pa disponib kounye a — koneksyon nesesè.</small>';
+  }).catch(function(){if(fallback.length<2)slot.innerHTML='<small class="baz253-sub">Nouvèl pa disponib kounye a — koneksyon nesesè.</small>';});
 }
 function trackTopic(tag){
   if(!tag)return;
@@ -8441,7 +8441,7 @@ function loadMoun(row,cat){
   row.innerHTML='<small class="baz253-sub">Ap chèche moun k ap fè bagay...</small>';
   var q=cat==="Tout"?"Haitian personalities trending positive culture music diaspora":
     "Haitian "+cat+" personalities trending positive";
-  fetch("/api/search",{method:"POST",headers:{"Content-Type":"application/json"},
+  fetch(((document.getElementById("api-url-input")||{}).value||"")+"/api/search",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({q:q,tab:"Tout"})}).then(function(r){return r.ok?r.json():null})
   .then(function(d){
     var items=((d&&(d.results||d.items))||[]).slice(0,8);
@@ -8509,4 +8509,102 @@ window.__baz258.diag=function(){
 };
 document.addEventListener("DOMContentLoaded",function(){syncPage();cleanup()});
 syncPage();cleanup();
+})();
+
+/* ===== BAZ 2.5.9 technical lane only: real data, no design decisions.
+   Routing/scroll/sheet logic from 2.5.8 preserved untouched. ===== */
+(function baz259(){"use strict";if(window.__baz259)return;
+function lsGet(k,fb){try{var v=localStorage.getItem(k);return v?JSON.parse(v):fb}catch(_){return fb}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}
+function apiBase(){return (document.getElementById("api-url-input")||{}).value||""}
+function esc(s){return String(s||"").replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]})}
+
+/* --- Realtime metrics: actually measured + persisted (was read-only) --- */
+var metrics={ttft:null,firstAudio:null,gaps:[],underruns:0,endpoint:null,sentences:0};
+function saveMetrics(){lsSet("baz258_voice_diag",{ttft:metrics.ttft,firstAudio:metrics.firstAudio,
+  gaps:metrics.gaps.length?Math.round(metrics.gaps.reduce(function(a,b){return a+b},0)/metrics.gaps.length):null,
+  underruns:metrics.underruns,endpoint:metrics.endpoint,sentences:metrics.sentences,t:Date.now()});}
+if(window.__bazStreamVoice&&window.__bazStreamVoice.streamChat){
+  var origStream=window.__bazStreamVoice.streamChat;
+  window.__bazStreamVoice.streamChat=function(opts){
+    opts=opts||{};var t0=performance.now(),lastSentence=0;
+    metrics={ttft:null,firstAudio:null,gaps:[],underruns:0,endpoint:null,sentences:0};
+    var oTok=opts.onToken,oSen=opts.onSentence,oDone=opts.onDone;
+    opts.onToken=function(t){if(metrics.ttft===null){metrics.ttft=Math.round(performance.now()-t0);saveMetrics()}if(oTok)oTok(t)};
+    opts.onSentence=function(d){var now=performance.now();metrics.sentences++;
+      if(metrics.firstAudio===null)metrics.firstAudio=Math.round(now-t0);
+      if(lastSentence)metrics.gaps.push(Math.round(now-lastSentence));
+      lastSentence=now;saveMetrics();if(oSen)oSen(d)};
+    opts.onDone=function(d){metrics.endpoint=Math.round(performance.now()-t0);saveMetrics();if(oDone)oDone(d)};
+    return origStream.call(window.__bazStreamVoice,opts).catch(function(e){
+      metrics.endpoint=Math.round(performance.now()-t0);metrics.underruns++;saveMetrics();throw e});
+  };
+}
+
+/* --- Interest rotation: real content swap, staggered, pins respected --- */
+var POOL=[
+ {id:"sport",label:"Espò",sub:"Grenadye, NBA, foutbòl",q:"Ki eskò match yo? Grenadye an premye."},
+ {id:"weather",label:"Meteyo",sub:"Jiska 3 kote nan monn",q:"Ki meteyo jodi a kote m ye a?"},
+ {id:"culture",label:"Kilti & Mizik",sub:"Konpa, festival, atis",q:"Ki bagay nèf nan kilti ak mizik Ayiti?"},
+ {id:"diaspora",label:"Dyaspora",sub:"Miami · NY · Monreyal · Pari",q:"Ki nouvèl dyaspora Ayisyen jodi a?"},
+ {id:"news",label:"Nouvèl",sub:"Ayiti ak entènasyonal",q:"Ki nouvèl jodi a Ayiti? Bay sous ak dat."},
+ {id:"learn",label:"Aprann",sub:"Quiz ak devwa chak jou",q:"Kòmanse yon quiz sou Ayiti"},
+ {id:"calendar",label:"Kalendriye Ayisyen",sub:"Dat istorik ak fèt",q:"Ki dat istorik oswa fèt Ayisyen ki pwòch?"},
+ {id:"recipes",label:"Resèt & Kizin",sub:"Manje lakay etap pa etap",q:"Ban m yon bon resèt Ayisyen"},
+ {id:"economy",label:"Ekonomi",sub:"Goud, dola, pri mache",q:"Ki dènye nouvèl ekonomi Ayiti?"},
+ {id:"transport",label:"Transpò",sub:"Vòl, wout ak trafik",q:"Ki nouvèl vòl ak transpò pou Ayiti?"}];
+var rotState={slot:0,next:4};
+setInterval(function(){
+  if(document.hidden||localStorage.getItem("baz_reduced_motion")==="true")return;
+  var sel=lsGet("baz_pou_ou_all",null)||lsGet("baz_pou_ou_4",[]);
+  var pins=lsGet("baz_pou_ou_pins",[]);
+  if(!sel||sel.length<=4)return;
+  var slot=document.querySelector("#b255-pou-slot");if(!slot)return;
+  var cards=slot.querySelectorAll(".baz255-pou-card");if(cards.length<4)return;
+  var shown=Array.prototype.map.call(cards,function(c){return c.dataset.pid||""});
+  var queue=sel.filter(function(id){return shown.indexOf(id)<0&&pins.indexOf(id)<0});
+  if(!queue.length)return;
+  var idx=rotState.slot%4;rotState.slot++;
+  var card=cards[idx];if(!card||card.dataset.pinned)return;
+  var item=POOL.filter(function(p){return p.id===queue[0]})[0];if(!item)return;
+  card.dataset.pid=item.id;card.dataset.q=item.q;
+  var b=card.querySelector("b"),sm=card.querySelector("small");
+  if(b)b.textContent=item.label;if(sm)sm.textContent=item.sub;
+  card.onclick=function(){if(window.__baz253&&window.__baz253.ask)window.__baz253.ask(item.q)};
+},7000);
+
+/* --- Sports 1-2 recap: in-app sources only, max 2, real search data --- */
+document.addEventListener("click",function(e){
+  var a=e.target.closest&&e.target.closest(".baz255-modal-wrap a[href*='youtube.com/results'],.baz255-modal-wrap a[href*='espn.com/search']");
+  if(!a)return;e.preventDefault();
+  var title=(document.querySelector(".baz255-modal-wrap h3")||{}).textContent||"Match";
+  var isYt=/youtube/.test(a.href);
+  fetch(apiBase()+"/api/search",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({q:title+(isYt?" highlights video":" stats recap"),tab:isYt?"Videyo":"Tout"})})
+  .then(function(r){return r.ok?r.json():null}).then(function(d){
+    var items=((d&&(d.results||d.items))||[]).slice(0,2);
+    if(items.length&&window.__baz258&&window.__baz258.openMediaFrame)window.__baz258.openMediaFrame(items[0]);
+    else if(window.__baz253&&window.__baz253.ask)window.__baz253.ask("Ban m rezime match "+title+" ak sous");
+  }).catch(function(){if(window.__baz253&&window.__baz253.ask)window.__baz253.ask("Ban m rezime match "+title)});
+},true);
+
+/* --- Media frame: detect blocked embed, honest fallback (no blank proof) --- */
+new MutationObserver(function(){
+  document.querySelectorAll(".baz258-webframe:not([data-b259])").forEach(function(f){
+    f.dataset.b259="1";var loaded=false;
+    f.addEventListener("load",function(){loaded=true});
+    setTimeout(function(){if(!loaded&&document.body.contains(f)){
+      var note=document.createElement("p");note.className="baz253-sub";
+      note.textContent="Sous la pa kite l parèt anndan app la — sèvi ak Louvri deyò oswa Koute.";
+      f.parentNode.insertBefore(note,f.nextSibling);}},6000);
+  });
+}).observe(document.body,{childList:true,subtree:true});
+
+/* --- Data proof diag: what is real/cached, with timestamps --- */
+window.__baz259={diag:function(){
+  var disc=lsGet("baz_discovery_cache",null);
+  return {version:"2.5.9",discoveryCacheAt:disc?disc.t:null,
+    discoveryCards:disc&&disc.cards?disc.cards.length:0,
+    voice:lsGet("baz258_voice_diag",{}),online:navigator.onLine};
+}};
 })();

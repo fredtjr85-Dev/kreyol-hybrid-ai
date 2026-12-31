@@ -2352,7 +2352,7 @@ async function buildDiscovery(body) {
 // free tier). Sports: ESPN public scoreboard JSON (unofficial, no key; treat
 // as best-effort, cite ESPN) + Haitian/world sports RSS via news jobs.
 const SPORT_LEAGUES={
-  "foutbòl Ayiti / Grenadye":"soccer/fifa.world","Koup di Monn":"soccer/fifa.world",
+  "Foutbòl Entènasyonal":"soccer/fifa.world","Koup di Monn":"soccer/fifa.world",
   "Premier League":"soccer/eng.1","La Liga":"soccer/esp.1","Ligue 1":"soccer/fra.1",
   "MLS":"soccer/usa.1","Champions League":"soccer/uefa.champions","NBA":"basketball/nba",
   "NFL":"football/nfl","MLB":"baseball/mlb","NHL":"hockey/nhl","WNBA":"basketball/wnba"};
@@ -2388,7 +2388,7 @@ async function fetchWeatherFree(opts={},signal){
 }
 async function fetchSportsFree(opts={},signal){
   const wanted=(Array.isArray(opts.leagues)&&opts.leagues.length?opts.leagues:
-    ["foutbòl Ayiti / Grenadye","Premier League","NBA","NFL"]).slice(0,6);
+    ["Foutbòl Entènasyonal","Premier League","NBA","NFL"]).slice(0,6);
   const teams=(Array.isArray(opts.teams)?opts.teams:[]).map(s=>String(s).toLowerCase()).filter(Boolean);
   const jobs=wanted.map(async(name)=>{
     const path=SPORT_LEAGUES[name]||String(name);
