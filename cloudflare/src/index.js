@@ -5,8 +5,8 @@
  * Groq LLM (openai/gpt-oss-120b), and Google Gemini fallback at the edge.
  */
 
-const CURRENT_APP_VERSION = "2.5.4";
-const CURRENT_APP_VERSION_CODE = 254;
+const CURRENT_APP_VERSION = "2.5.5";
+const CURRENT_APP_VERSION_CODE = 255;
 
 const LANG_LABELS = {
   ht: "Kreyòl Ayisyen (Haitian Creole)",
@@ -2791,7 +2791,7 @@ export default {
     }
 
     const LATEST_APK_URL =
-      "https://drive.google.com/file/d/1YuUvzenKDSy9_DJXLZfJr_4SwPm9hB0p/view";
+      "https://drive.google.com/file/d/1vDUpD45_jFZ_aRdOoZdub8EX7N13J2Ki/view";
 
     if (
       (pathname === "/download/android" || pathname === "/downloads/baz-v1.5.0.apk") &&
@@ -2823,8 +2823,8 @@ export default {
         apk_url: LATEST_APK_URL,
         download_url: LATEST_APK_URL,
         force_update: false,
-        notes: "BAZ v2.5.4: Mockups 01-12 high-fidelity UI, integrated bottom dock, full Settings drawer, dynamic auto-flowing carousel, graphical weather & ESPN sports w/ league/team logos, personalized social/hashtags, real-time SSE streaming + whisper-large-v3-turbo, ZIP/global diaspora dialects, +37 borrowed words across all 4 normalizers.",
-        notes_ht: "BAZ v2.5.4: Koòdone mockup 01-12, ba navigasyon anba, meni Paramèt konplè, kawousèl dinamik, meteyo grafik ak eskò espò ak logo lig/ekip, hashtag pèsonalize & sosyal an dirèk, vwa an tan reyèl (SSE + turbo Whisper), dyalèk ZIP/dyaspora, +37 mo prete.",
+        notes: "BAZ v2.5.5: Foreground-only mic & wake release (other apps get full mic access immediately in background), keep-screen-on while active/speaking, uninterrupted multi-sentence TTS playback, extended 1.8s STT silence window for longer utterances. Keeps approved Variant 2 icon.",
+        notes_ht: "BAZ v2.5.5: Mikwo ak wake word kanpe otomatikman lè BAZ nan background (lòt app yo ka sèvi ak mikwo a), ekran an rete limen lè BAZ aktif oswa ap pale, lekti TTS san entèripsyon, plis tan pou pale fraz long (1.8s).",
         updated_at: "2026-12-30",
       };
       return new Response(JSON.stringify(payload), {
@@ -3008,7 +3008,7 @@ export default {
     // BAZ 2.0.0 integrations registry: zero-cost links/servers/APIs, honest status.
     if (pathname === "/api/integrations" && request.method === "GET") {
       return jsonResponse({
-        version: "2.5.4",
+        version: "2.5.5",
         source_limits: SOURCE_LIMITS,
         integrations: [
           { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Bing News RSS"], endpoint:"/api/discovery" },
