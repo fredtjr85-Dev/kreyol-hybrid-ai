@@ -35,6 +35,93 @@
     });
   }
 
+
+  /* --- 2.5.11: recap ranking, cache TTLs, embed states (function only) --- */
+  var CACHE_TTLS = { discovery: 30*60e3, weather: 30*60e3, sports: 5*60e3,
+    search: 15*60e3, reply: 24*3600e3, ttsAudio: 7*24*3600e3 };
+  function cacheStateFor(endpoint, entry, now) {
+    var ttl = CACHE_TTLS[endpoint];
+    if (ttl == null) return { state: "unknown-endpoint", ageMs: null, ttlMs: null };
+    var st = cacheState(entry, now == null ? Date.now() : now, ttl);
+    st.endpoint = endpoint; st.ttlMs = ttl; return st;
+  }
+  function staleLabel(st) {
+    if (!st || st.state === "none") return "";
+    var mins = Math.max(0, Math.round((st.ageMs || 0) / 60000));
+    var age = mins < 60 ? mins + " min" : Math.round(mins / 60) + " èdtan";
+    return st.state === "stale" ? "Done an kach (pa fre) · " + age + " pase"
+                                 : "Done an kach · " + age + " pase";
+  }
+  function embedState(loaded, elapsedMs) {
+    if (loaded) return "loaded";
+    if (elapsedMs >= 6000) return "fallback";
+    if (elapsedMs >= 3000) return "slow";
+    return "loading";
+  }
+  /* Watch a frame: onState(state, frame) at 0s loading, 3s slow, 6s fallback,
+     or loaded on load event. Timers injectable for tests. Returns cancel(). */
+  function embedWatcher(frame, onState, timers) {
+    var T = timers || { set: setTimeout, clear: clearTimeout };
+    var loaded = false, ids = [];
+    function fire(ms) { var st = embedState(loaded, ms);
+      if (frame && frame.dataset) frame.dataset.bazEmbedState = st;
+      if (onState) onState(st, frame); }
+    fire(0);
+    ids.push(T.set(function () { if (!loaded) fire(3000); }, 3000));
+    ids.push(T.set(function () { if (!loaded) fire(6000); }, 6000));
+    function onLoad() { loaded = true; ids.forEach(T.clear); fire(0); }
+    if (frame && frame.addEventListener) frame.addEventListener("load", onLoad);
+    return function cancel() { ids.forEach(T.clear);
+      if (frame && frame.removeEventListener) frame.removeEventListener("load", onLoad); };
+  }
+  function ytIdOf(url) {
+    var m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+    return m ? m[1] : null;
+  }
+  var OFFICIAL_RE = /official|ofisyèl|\bfifa\b|\buefa\b|\bnba\b|\bnfl\b|\bmlb\b|\bnhl\b|\bwnba\b|\bfhf\b|grenadye|premier league|la liga|ligue 1|concacaf|haiti football/i;
+  var REPUTABLE_RE = /espn|bein|sky sports|bbc|fox sports|cbs sports|nbc sports|paramount|dazn|canal|rmc|lequipe|l'equipe|goal\.com|the athletic/i;
+  function recapTier(it) {
+    var url = String(it.url || it.link || ""), src = String(it.source || it.channel || "");
+    var isYt = !!ytIdOf(url) || /youtube\.com|youtu\.be/i.test(url);
+    var isEspn = /espn\./i.test(url) || /^espn$/i.test(src.trim());
+    var isVideo = isYt || /\/video\/|watch|highlight/i.test(url) ||
+      /video|highlight/i.test(String(it.kind || it.type || ""));
+    if (isYt && (it.verified || it.official || OFFICIAL_RE.test(src + " " + (it.channel || "")))) return 0;
+    if (isEspn && isVideo) return 1;
+    if (isYt && REPUTABLE_RE.test(src)) return 2;
+    if (isYt) return 2; /* any other YouTube still above text report per order */
+    if (isEspn) return 3;
+    return 4;
+  }
+  function tokens(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2; });
+  }
+  /* rankRecaps(items, {title}) -> max 2, deduped, tier then relevance then
+     availability. Unavailable (no url / embeddable===false for video tiers)
+     demoted below available same-tier, never silently dropped if <2 remain. */
+  function rankRecaps(items, ctx) {
+    var want = tokens(ctx && ctx.title), seen = {}, out = [];
+    (items || []).forEach(function (it, i) {
+      if (!it) return;
+      var url = String(it.url || it.link || "");
+      var key = ytIdOf(url) || url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "") ||
+        tokens(it.title).join(" ");
+      if (!key || seen[key]) return; seen[key] = 1;
+      var hay = tokens((it.title || "") + " " + (it.snippet || it.summary || ""));
+      var rel = want.filter(function (w) { return hay.indexOf(w) >= 0; }).length;
+      var tier = recapTier(it);
+      var avail = !!url && it.embeddable !== false && it.available !== false;
+      out.push(Object.assign({}, it, { _tier: tier, _relevance: rel,
+        _available: avail, _idx: i }));
+    });
+    out.sort(function (a, b) {
+      return (a._tier - b._tier) || (b._available - a._available) ||
+        (b._relevance - a._relevance) || (a._idx - b._idx);
+    });
+    return out.slice(0, 2);
+  }
+
   /* --- mini-player: wraps an <audio>/<video> or a play/pause callback --- */
   function miniPlayer(doc) {
     var ev = emitter(), media = null, item = null, node = null;
@@ -165,6 +252,8 @@
   }
 
   var api = { cacheState: cacheState, embedBlocked: embedBlocked, rankSports: rankSports,
+    CACHE_TTLS: CACHE_TTLS, cacheStateFor: cacheStateFor, staleLabel: staleLabel,
+    embedState: embedState, embedWatcher: embedWatcher, rankRecaps: rankRecaps, recapTier: recapTier,
     miniPlayer: miniPlayer, lightbox: lightbox, plisOpsyon: plisOpsyon };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.BazMediaHooks = api;

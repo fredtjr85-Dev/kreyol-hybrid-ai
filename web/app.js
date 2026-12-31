@@ -764,6 +764,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   function _cacheGet(prompt) {
     const key = _cacheNormalize(prompt);
     const entry = _cacheLoad()[key];
+    if (entry && entry.t && Date.now() - entry.t > 24 * 3600e3) return null; // TTL reply 24h
     return entry && entry.response ? { ...entry, route_reason: `${entry.route_reason || "cloud"} · cached` } : null;
   }
 
@@ -782,6 +783,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         badge: data.badge,
         route_reason: data.route_reason,
         fallback_triggered: false,
+        t: Date.now(),
         audio_url: null,
         audio_base64: null,
         latency_ms: 0,
@@ -7627,7 +7629,9 @@ function loadWeatherCard(slot){
     fetch(apiBase+"/api/weather?city="+encodeURIComponent(city)).then(function(r){return r.ok?r.json():null}).then(function(d){
       if(d&&d.current){try{localStorage.setItem("baz_wx_cache_"+city,JSON.stringify({t:Date.now(),d:d}))}catch(_){}draw(d);}
       else{var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+city)||"null")}catch(_){}
-        if(c&&c.d)draw(c.d);else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';}
+        if(c&&c.d){draw(c.d);var _st=window.BazMediaHooks?BazMediaHooks.cacheStateFor("weather",c):null;
+          if(_st&&_st.state==="stale"){var _n=document.createElement("small");_n.className="baz253-sub baz261-stale";
+          _n.textContent=BazMediaHooks.staleLabel(_st);slot.appendChild(_n);}}else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';}
     }).catch(function(){
       var c=null;try{c=JSON.parse(localStorage.getItem("baz_wx_cache_"+city)||"null")}catch(_){}
       if(c&&c.d)draw(c.d);else slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Meteyo pa disponib kounye a — koneksyon nesesè. Pa gen done envante.</small></div>';
@@ -7811,7 +7815,12 @@ function loadDynCarousel(slot){
       };
     });
   }
-  if(fallback.length>=2)paint(fallback);else slot.innerHTML='<small class="baz253-sub">Ap chaje nouvèl an dirèk...</small>';
+  if(fallback.length>=2){paint(fallback);
+    var _ds=window.BazMediaHooks?BazMediaHooks.cacheStateFor("discovery",cached):null;
+    if(_ds&&_ds.state==="stale"){var _dn=document.createElement("small");
+      _dn.className="baz253-sub baz261-stale";_dn.textContent=BazMediaHooks.staleLabel(_ds);
+      slot.appendChild(_dn);}}
+  else slot.innerHTML='<small class="baz253-sub">Ap chaje nouvèl an dirèk...</small>';
   fetch(apiBase+"/api/discovery").then(function(r){return r.ok?r.json():null}).then(function(d){
     var cardsArr=(d&&(d.cards||d.items||d.results))||[];
     if(cardsArr.length>=2){try{localStorage.setItem("baz_discovery_cache",JSON.stringify({t:Date.now(),cards:cardsArr.slice(0,8)}))}catch(_){}paint(cardsArr.slice(0,8));}
@@ -8573,37 +8582,64 @@ setInterval(function(){
   card.onclick=function(){if(window.__baz253&&window.__baz253.ask)window.__baz253.ask(item.q)};
 },7000);
 
-/* --- Sports 1-2 recap: in-app sources only, max 2, real search data --- */
+/* --- Sports 1-2 recap (2.5.11): rankRecaps tier/relevance/availability,
+   dedupe, max 2, BOTH open in one in-app frame wrap (function only). --- */
+function baz261OpenRecaps(items){
+  var old=document.querySelector(".baz258-frame-wrap");if(old)old.remove();
+  var w=document.createElement("div");w.className="baz258-frame-wrap baz261-recaps";
+  w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head"><span><b>Rezime match</b></span>'+
+    '<button type="button" class="baz258-x" aria-label="Fèmen">✕</button></div>'+
+    '<div class="baz258-frame-body">'+items.map(function(it){
+      var url=it.url||it.link||"";
+      var m=String(url).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+      var body=m?'<div class="baz258-yt"><iframe src="https://www.youtube-nocookie.com/embed/'+m[1]+'?rel=0" title="Videyo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>'
+        :url?'<iframe class="baz258-webframe" src="'+esc(url)+'" title="'+esc(it.title||"Sous")+'" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>'
+        :'<p class="baz253-sub">'+esc(it.snippet||it.summary||"")+'</p>';
+      return '<section class="baz261-recap" data-tier="'+it._tier+'"><b>'+esc(it.title||"Sous")+'</b>'+
+        '<small class="baz253-sub" style="display:block">'+esc(it.source||"")+'</small>'+body+
+        (url?'<a class="baz253-btn alt" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Louvri deyò ↗</a>':"")+'</section>';
+    }).join("")+'</div></div>';
+  document.body.appendChild(w);
+  w.querySelector(".baz258-x").onclick=function(){w.remove()};
+  w.addEventListener("click",function(e){if(e.target===w)w.remove()});
+}
 document.addEventListener("click",function(e){
   var a=e.target.closest&&e.target.closest(".baz255-modal-wrap a[href*='youtube.com/results'],.baz255-modal-wrap a[href*='espn.com/search']");
   if(!a)return;e.preventDefault();
   var title=(document.querySelector(".baz255-modal-wrap h3")||{}).textContent||"Match";
-  var isYt=/youtube/.test(a.href);
-  fetch(apiBase()+"/api/search",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({q:title+(isYt?" highlights video":" stats recap"),tab:isYt?"Videyo":"Tout"})})
-  .then(function(r){return r.ok?r.json():null}).then(function(d){
-    var items=((d&&(d.results||d.items))||[]).slice(0,2);
-    if(items.length&&window.__baz258&&window.__baz258.openMediaFrame)window.__baz258.openMediaFrame(items[0]);
+  var q=function(tab,suffix){return fetch(apiBase()+"/api/search",{method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({q:title+suffix,tab:tab})})
+    .then(function(r){return r.ok?r.json():null})
+    .then(function(d){return (d&&(d.results||d.items))||[]}).catch(function(){return[]})};
+  Promise.all([q("Videyo"," highlights video"),q("Tout"," stats recap")]).then(function(lists){
+    var ranked=window.BazMediaHooks?BazMediaHooks.rankRecaps(lists[0].concat(lists[1]),{title:title})
+      :lists[0].concat(lists[1]).slice(0,2);
+    if(ranked.length)baz261OpenRecaps(ranked);
     else if(window.__baz253&&window.__baz253.ask)window.__baz253.ask("Ban m rezime match "+title+" ak sous");
-  }).catch(function(){if(window.__baz253&&window.__baz253.ask)window.__baz253.ask("Ban m rezime match "+title)});
+  });
 },true);
 
 /* --- Media frame: detect blocked embed, honest fallback (no blank proof) --- */
 new MutationObserver(function(){
   document.querySelectorAll(".baz258-webframe:not([data-b259])").forEach(function(f){
-    f.dataset.b259="1";var loaded=false;
-    f.addEventListener("load",function(){loaded=true});
-    setTimeout(function(){if(!loaded&&document.body.contains(f)){
-      var note=document.createElement("p");note.className="baz253-sub";
-      note.textContent="Sous la pa kite l parèt anndan app la — sèvi ak Louvri deyò oswa Koute.";
-      f.parentNode.insertBefore(note,f.nextSibling);}},6000);
+    f.dataset.b259="1";
+    var onState=function(st){
+      if(st==="fallback"&&document.body.contains(f)&&!f.dataset.b261note){
+        f.dataset.b261note="1";
+        var note=document.createElement("p");note.className="baz253-sub baz261-embed-fallback";
+        note.textContent="Sous la pa kite l parèt anndan app la — sèvi ak Louvri deyò oswa Koute.";
+        f.parentNode.insertBefore(note,f.nextSibling);}};
+    if(window.BazMediaHooks&&BazMediaHooks.embedWatcher)BazMediaHooks.embedWatcher(f,onState);
+    else{var loaded=false;f.addEventListener("load",function(){loaded=true});
+      setTimeout(function(){if(!loaded)onState("fallback")},6000);}
   });
 }).observe(document.body,{childList:true,subtree:true});
 
 /* --- Data proof diag: what is real/cached, with timestamps --- */
 window.__baz259={diag:function(){
   var disc=lsGet("baz_discovery_cache",null);
-  return {version:"2.5.10",discoveryCacheAt:disc?disc.t:null,
+  return {version:"2.5.11",discoveryCacheAt:disc?disc.t:null,
     discoveryCards:disc&&disc.cards?disc.cards.length:0,
     voice:lsGet("baz258_voice_diag",{}),online:navigator.onLine};
 }};
@@ -8617,7 +8653,10 @@ var mp=BazMediaHooks.miniPlayer(document),lb=BazMediaHooks.lightbox(document),
     pl=BazMediaHooks.plisOpsyon(document);
 window.__baz260={miniPlayer:mp,lightbox:lb,plisOpsyon:pl,
   cacheState:BazMediaHooks.cacheState,embedBlocked:BazMediaHooks.embedBlocked,
-  rankSports:BazMediaHooks.rankSports,onAction:null};
+  rankSports:BazMediaHooks.rankSports,rankRecaps:BazMediaHooks.rankRecaps,
+  CACHE_TTLS:BazMediaHooks.CACHE_TTLS,cacheStateFor:BazMediaHooks.cacheStateFor,
+  staleLabel:BazMediaHooks.staleLabel,embedState:BazMediaHooks.embedState,
+  embedWatcher:BazMediaHooks.embedWatcher,onAction:null};
 document.addEventListener("click",function(e){
   var t=e.target.closest&&e.target.closest("[data-baz-lightbox],[data-baz-miniplayer],[data-baz-plis]");
   if(!t)return;
