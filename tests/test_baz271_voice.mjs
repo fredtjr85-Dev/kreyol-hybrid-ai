@@ -22,7 +22,10 @@ await t("free filter excludes paid inworld/gemini/whisper",()=>{
   assert.equal(V.speechIsFree({id:"inworld/inworld-tts-2",pricing:{prompt:"0.00002",completion:"0"}}),false);
   assert.equal(V.speechIsFree({id:"google/gemini-3.8-flash-lite-tts",pricing:{prompt:"0.0000005",completion:"0.000006"}}),false);
   assert.equal(V.speechIsFree({id:"openai/whisper-large-v3-turbo",pricing:{prompt:"0.00000333",completion:"0"}}),false);
-  assert.ok(!V.ttsPreferred.some(id=>id.includes("inworld"))); });
+  assert.ok(!V.ttsPreferred.some(id=>id.includes("inworld")));
+  assert.deepEqual(V.ttsPreferred,["fish-audio/s3-pro:free","fish-audio/s2.1-pro-free:free"]);
+  assert.ok(!V.ttsPreferred.some(id=>id.includes("heygen")));
+  assert.ok(V.ttsExcluded.includes("heygen/heygen-voice-1-turbo:free")); });
 await t("TTS 429 failover simulated",async()=>{
   let calls=0;
   const env={__orFetch:async(url,init)=>{ calls++;
@@ -47,5 +50,9 @@ await t("STT free + region prompt simulated",async()=>{
 await t("BYOK only, fallback wiring, no UI redesign",()=>{
   assert.ok(!worker.includes("env.OPENROUTER_API_KEY"));
   assert.ok(worker.includes("fatiman_offline")); assert.ok(worker.includes("OR_TTFA_CAP_MS = 2000"));
-  assert.ok(app.includes("/api/tts")); assert.ok(app.includes("x-baz-openrouter-key")); });
+  assert.ok(app.includes("/api/tts")); assert.ok(app.includes("x-baz-openrouter-key"));
+  // STT demoted behind Groq Whisper (402 balance gate live 2026-12-31)
+  const groqAt=worker.indexOf("stt = await transcribeWithGroqWhisper");
+  const orAt=worker.indexOf("stt = await callOpenRouterSTT");
+  assert.ok(groqAt>0 && orAt>groqAt,"Groq STT must run before OpenRouter STT"); });
 console.log(`baz271 ${n}/${n} PASS`);

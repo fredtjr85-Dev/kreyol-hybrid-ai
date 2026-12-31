@@ -1001,14 +1001,29 @@ let _orCatalog = { at: 0, models: [] };
 const OR_REGISTRY_KEY = "openrouter:registry:v2";
 const OR_REGISTRY_TTL_S = 43200; // 12h; cron refreshes every 12h
 const OR_POOLS = ["chat_reasoning","vision_multimodal","fast_chat","tool_calling","long_context"];
-// Preferred chains (order 270) — used ONLY if still present AND $0 in the
-// live catalog at sync time; otherwise ranked pool order takes over.
+// Preferred chains LOCKED from live 2026-12-31 Kreyòl harness — used ONLY
+// if still present AND $0 in live catalog; locked pools never add ranked
+// extras. GLM-5.3 best Kreyòl/grounding; Nemotron-Ultra backup only;
+// Gemma-4 429 on all queries, behind vision primary only; Lightning/Liquid
+// failed Kreyòl quality (repetition loops), removed from fast_chat.
 const OR_PREFERRED = {
   vision_multimodal: ["nvidia/nemotron-3.5-super-vl:free","google/gemma-4-31b-it:free","openrouter/free"],
   chat_reasoning: ["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free","openrouter/free"],
-  fast_chat: ["nvidia/nemotron-3.5-lightning:free","liquid/lfm-3-1.7b:free","openrouter/free"],
+  fast_chat: ["z-ai/glm-5.3:free"],
   tool_calling: [], long_context: [],
 };
+const OR_KREYOL_EXCLUDED = ["nvidia/nemotron-3.5-lightning:free","liquid/lfm-3-1.7b:free"];
+function _orChain(ranked, pool) {
+  const pref = OR_PREFERRED[pool] || [];
+  if (pref.length) {
+    const ids = new Set((ranked||[]).map(m=>m.id));
+    const chain = pref.filter(id=>ids.has(id));
+    return chain.length ? chain : ["openrouter/free"];
+  }
+  const chain = (ranked||[]).slice(0,4).map(m=>m.id);
+  if (!chain.includes("openrouter/free")) chain.push("openrouter/free");
+  return chain;
+}
 const OR_KREYOL_QUERIES = ["Ki moun ki Premye Minis Ayiti kounye a?","Ki dènye nouvèl Ayiti jodi a?","Ki lè li ye kounye a, e ki kote m ye?"];
 function _orIsFree(m) {
   const pr = m?.pricing || {};
@@ -1040,7 +1055,7 @@ function _orScore(m, task) {
   if (task === "code") sc += (aa.coding_index || 0) * 1.5 + (/coder|code|glm|flint|toolcall/.test(id) ? 18 : 0);
   if (task === "reasoning" || task === "chat_reasoning") sc += (/reasoning|thinking|intellect|ultra|glm/.test(id) ? 16 : 0);
   if (task === "long" || task === "long_context") sc += ctx * 30 + (/ultra|glm|intellect|nemotron-3/.test(id) ? 10 : 0);
-  if (task === "fast" || task === "fast_chat") sc += (/flash|lightning|nano|mini|lfm|gemma/.test(id) ? 16 : 0) - Math.min(sizeB, 600) / 60;
+  if (task === "fast" || task === "fast_chat") sc += (/glm/.test(id) ? 16 : 0) - Math.min(sizeB, 600) / 60;
   if (task === "general") sc += (/gemma|glm|nemotron|intellect/.test(id) ? 8 : 0);
   if (id === "openrouter/free") sc -= 5; // explicit ranked picks first; router is safety net
   return sc;
@@ -1053,7 +1068,9 @@ function _orPoolFor(task, mode) {
 function _orRank(models, task, mode) {
   const pool = _orPoolFor(task, mode);
   const t = pool;
-  let poolModels = (models || []).filter(_orIsFree);
+  let poolModels = (models || []).filter(_orIsFree)
+    .filter(m=>!(pool==="fast_chat" && OR_KREYOL_EXCLUDED.includes(m.id)))
+    .filter(m=>pool==="vision_multimodal" || m.id!=="google/gemma-4-31b-it:free");
   if (pool === "vision_multimodal") poolModels = poolModels.filter(m=>(m.architecture?.input_modalities||[]).includes("image"));
   if (pool === "tool_calling") poolModels = poolModels.filter(m=>(m.supported_parameters||[]).includes("tools"));
   if (pool === "long_context") poolModels = poolModels.filter(m=>(Number(m.context_length)||0) >= 262144);
@@ -1113,8 +1130,7 @@ async function _orFreeCatalog(env) {
   return _orCatalog;
 }
 function _orRequestBody(ranked, messages, task, mode, isReport, stream, factual = false) {
-  const picks = ranked.slice(0, 4).map((m) => m.id);
-  if (!picks.includes("openrouter/free")) picks.push("openrouter/free");
+  const picks = _orChain(ranked, _orPoolFor(task, mode));
   return { models: picks, messages, stream: Boolean(stream),
     temperature: factual ? 0.15 : (task === "code" || task === "chat_reasoning" ? 0.3 : 0.55),
     max_tokens: isReport ? 4096 : 1024,
@@ -1134,8 +1150,7 @@ async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, use
     messages.push({ role: t.role, content: String(t.content).trim() });
   messages.push({ role: "user", content: prompt });
   const factual = Boolean(searchContext) || /nouvèl|news|aktyalite|premye minis/i.test(prompt);
-  const chain = [...ranked.slice(0,4).map(m=>m.id)];
-  if (!chain.includes("openrouter/free")) chain.push("openrouter/free");
+  const chain = _orChain(ranked, _orPoolFor(task, mode));
   const fetchFn = env?.__orFetch || null; const attempts = []; let lastErr = null;
   for (const modelId of chain) {
     try {
@@ -1163,7 +1178,8 @@ async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, use
   }
   throw lastErr || new Error("OpenRouter all free models failed");
 }
-export const __bazOpenRouter = { isFree:_orIsFree, classify:_orClassify, rank:_orRank,
+export const __bazOpenRouter = { isFree:_orIsFree, classify:_orClassify, rank:_orRank, chain:_orChain,
+  kreyolExcluded:OR_KREYOL_EXCLUDED,
   requestBody:_orRequestBody, pools:OR_POOLS, preferred:OR_PREFERRED, poolFor:_orPoolFor,
   buildRegistry:_orBuildRegistry, syncRegistry:_orSyncRegistry, registryKey:OR_REGISTRY_KEY,
   registryTtlS:OR_REGISTRY_TTL_S, kreyolQueries:OR_KREYOL_QUERIES, call:callOpenRouterLLM };
@@ -1171,15 +1187,17 @@ export const __bazOpenRouter = { isFree:_orIsFree, classify:_orClassify, rank:_o
 
 // ---- 2.5.21 Hybrid voice: OpenRouter free speech/STT + Fatiman fallback ----
 // Verified live 2026-12-31 via ?output_modalities=speech|transcription:
-// free TTS fish-audio/s3-pro:free, heygen/heygen-voice-1-turbo:free,
-// fish-audio/s2.1-pro-free:free (inworld-tts-2 + gemini-3.8-flash-lite-tts
+// free TTS fish-audio/s3-pro:free (322-675ms TTFA live), then
+// fish-audio/s2.1-pro-free:free (799ms); HeyGen removed until mp3/voice
+// format bug fixed (inworld-tts-2 + gemini-3.8-flash-lite-tts
 // are PAID, excluded by $0 filter); free STT fish-audio/transcribe-2-pro:free
 // only (whisper-large-v3-turbo paid). BYOK per-request header only, no env/
 // shared key. Any 429/5xx/timeout/empty -> Fatiman on-device (TTS) or
 // Groq Whisper (STT). TTFA cap 2000ms for online TTS.
 const OR_SPEECH_URL = "https://openrouter.ai/api/v1/audio/speech";
 const OR_TRANSCRIBE_URL = "https://openrouter.ai/api/v1/audio/transcriptions";
-const OR_TTS_PREFERRED = ["fish-audio/s3-pro:free","heygen/heygen-voice-1-turbo:free","fish-audio/s2.1-pro-free:free"];
+const OR_TTS_PREFERRED = ["fish-audio/s3-pro:free","fish-audio/s2.1-pro-free:free"];
+const OR_TTS_EXCLUDED = ["heygen/heygen-voice-1-turbo:free"];
 const OR_STT_PREFERRED = ["fish-audio/transcribe-2-pro:free"];
 const OR_TTFA_CAP_MS = 2000;
 let _orSpeechCatalog = { at:0, speech:[], transcription:[] };
@@ -1193,7 +1211,8 @@ async function _orSpeechModels(env, modality){
     const r = await _fetchTimeout(`${OR_CATALOG_URL}?output_modalities=${modality}`,{},6000);
     if (!r.ok) throw new Error(`catalog HTTP ${r.status}`);
     const data = await r.json();
-    const free = (data.data||[]).filter(_orSpeechIsFree).map(m=>m.id);
+    const free = (data.data||[]).filter(_orSpeechIsFree).map(m=>m.id)
+      .filter(id=>modality!=="speech" || !OR_TTS_EXCLUDED.includes(id));
     const pref = modality==="speech" ? OR_TTS_PREFERRED : OR_STT_PREFERRED;
     const chain = [...pref.filter(id=>free.includes(id)), ...free.filter(id=>!pref.includes(id))];
     _orSpeechCatalog = { ..._orSpeechCatalog, at:Date.now(), [modality]:chain };
@@ -1319,6 +1338,7 @@ async function callOpenRouterSTT(userKey, file, env, userLanguage="ht", region="
 export const __bazVoice = { dualFormatSpeech, regionLexicon, regionKey:_regionKey,
   regionPromptLine, ttsPreferred:OR_TTS_PREFERRED, sttPreferred:OR_STT_PREFERRED,
   ttfaCapMs:OR_TTFA_CAP_MS, speechIsFree:_orSpeechIsFree, speechModels:_orSpeechModels,
+  ttsExcluded:OR_TTS_EXCLUDED,
   callTTS:callOpenRouterTTS, callSTT:callOpenRouterSTT };
 
 async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
@@ -3969,11 +3989,17 @@ export default {
         const t0 = Date.now();
         let stt = null, orAttempts = null;
         const orKey = (request.headers.get("x-baz-openrouter-key") || "").trim();
-        if (_orKeyOk(orKey)) {
-          try { stt = await callOpenRouterSTT(orKey, audio, env, userLang, region); }
-          catch (e) { orAttempts = e.attempts || null; stt = null; }
+        // Groq Whisper primary: OpenRouter fish transcribe returns 402
+        // without $0.50 balance despite :free label (live 2026-12-31), so
+        // it is demoted behind Groq; 402/failure there is skipped quietly.
+        try { stt = await transcribeWithGroqWhisper(audio, env, userLang); }
+        catch (groqErr) {
+          if (_orKeyOk(orKey)) {
+            try { stt = await callOpenRouterSTT(orKey, audio, env, userLang, region); }
+            catch (e) { orAttempts = e.attempts || null; stt = null; }
+          }
+          if (!stt) throw groqErr;
         }
-        if (!stt) stt = await transcribeWithGroqWhisper(audio, env, userLang);
         return json({
           raw_transcript: stt.raw_transcript || "",
           corrected_transcript: stt.corrected_transcript || "",

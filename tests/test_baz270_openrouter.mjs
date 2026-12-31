@@ -47,7 +47,9 @@ t("270 pools + preferred chains verified-shape",()=>{
   assert.deepEqual(OR.pools,["chat_reasoning","vision_multimodal","fast_chat","tool_calling","long_context"]);
   assert.equal(OR.preferred.vision_multimodal[0],"nvidia/nemotron-3.5-super-vl:free");
   assert.equal(OR.preferred.chat_reasoning[0],"z-ai/glm-5.3:free");
-  assert.equal(OR.preferred.fast_chat[0],"nvidia/nemotron-3.5-lightning:free");
+  assert.deepEqual(OR.preferred.chat_reasoning,["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free","openrouter/free"]);
+  assert.deepEqual(OR.preferred.fast_chat,["z-ai/glm-5.3:free"]);
+  assert.deepEqual(OR.preferred.vision_multimodal,["nvidia/nemotron-3.5-super-vl:free","google/gemma-4-31b-it:free","openrouter/free"]);
   assert.equal(OR.classify("Gade foto sa"),"vision_multimodal");
   const cat=[free("google/gemma-4-31b-it:free",{architecture:{input_modalities:["text","image"],output_modalities:["text"]}}),
     free("nvidia/nemotron-3.5-super-vl:free",{architecture:{input_modalities:["text","image"],output_modalities:["text"]}}),
@@ -56,6 +58,15 @@ t("270 pools + preferred chains verified-shape",()=>{
   const reg=OR.buildRegistry(cat,0);
   assert.equal(reg.version,2); assert.equal(reg.ttl_seconds,43200);
   for(const k of OR.pools) assert.ok(Array.isArray(reg.pools[k]),k);
+  const lockCat=[...cat,free("nvidia/nemotron-3.5-lightning:free"),free("liquid/lfm-3-1.7b:free"),
+    free("nvidia/nemotron-3-ultra-550b-a55b:free")];
+  const fastIds=OR.rank(lockCat,"fast_chat","auto").map(m=>m.id);
+  assert.ok(!fastIds.includes("nvidia/nemotron-3.5-lightning:free"));
+  assert.ok(!fastIds.includes("liquid/lfm-3-1.7b:free"));
+  assert.ok(!fastIds.includes("google/gemma-4-31b-it:free")); // gemma vision-only
+  assert.deepEqual(OR.chain(OR.rank(lockCat,"fast_chat","auto"),"fast_chat"),["z-ai/glm-5.3:free"]);
+  assert.deepEqual(OR.chain(OR.rank(lockCat,"chat_reasoning","auto"),"chat_reasoning"),
+    ["z-ai/glm-5.3:free","nvidia/nemotron-3-ultra-550b-a55b:free","openrouter/free"]);
   assert.ok(worker.includes("openrouter:registry:v2")&&worker.includes("scheduled"));
   assert.ok(fs.readFileSync(new URL("../cloudflare/wrangler.jsonc",import.meta.url),"utf8").includes("17 */12 * * *"));});
 t("factual temperature 0.15 grounded",()=>{
