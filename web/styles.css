@@ -3458,3 +3458,304 @@ html[data-theme="light"] #settings-drawer textarea{
 
 
 
+
+/* ===== BAZ 2.5.5 FIX SPEC (MARKINGS): Z-CONTRACT, PANELS, SLIM PARAMÈT, CAROUSELS ===== */
+:root{
+  --header-h:62px;
+  --nav-h:74px;
+  --composer-h:118px;
+}
+
+/* Z-contract: content0 < header20 < composer30 = nav30 < scrim40 < panel50 < modal60 < toast70 */
+.chat-main,.chat-stream{z-index:0}
+.topbar{z-index:20!important}
+.composer-wrap{z-index:30!important}
+.baz253-nav{
+  z-index:30!important;
+  background:rgba(4,25,21,.92)!important;
+  border-color:rgba(255,255,255,.12)!important;
+}
+html[data-theme="light"] .baz253-nav{
+  background:rgba(255,248,238,.94)!important;
+  border-color:rgba(4,25,21,.12)!important;
+}
+.baz255-scrim,.drawer-backdrop{
+  position:fixed!important;
+  left:0!important;
+  right:0!important;
+  top:calc(var(--header-h) + max(0px, env(safe-area-inset-top, 0px)))!important;
+  bottom:calc(var(--nav-h) + var(--composer-h) + env(safe-area-inset-bottom, 0px))!important;
+  z-index:40!important;
+  background:rgba(2,12,10,.52)!important;
+  backdrop-filter:blur(4px);
+  -webkit-backdrop-filter:blur(4px);
+  transition:opacity .18s ease;
+}
+.baz255-scrim.is-closing{opacity:0}
+
+/* Panel system: NEVER under bottom nav or composer; 180ms slide-out */
+.panel,
+.baz253-view,
+#settings-drawer,
+#history-sidebar{
+  position:fixed!important;
+  top:calc(var(--header-h) + max(0px, env(safe-area-inset-top, 0px)) + 4px)!important;
+  bottom:calc(var(--nav-h) + var(--composer-h) + 12px + env(safe-area-inset-bottom, 0px))!important;
+  max-height:calc(100dvh - var(--header-h) - var(--nav-h) - var(--composer-h) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))!important;
+  height:auto!important;
+  z-index:50!important;
+  overflow-y:auto!important;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(10,186,122,.35) transparent;
+  -webkit-overflow-scrolling:touch;
+  padding:14px 14px 16px!important;
+  border-radius:20px!important;
+  background:rgba(6,31,26,.98)!important;
+  backdrop-filter:blur(22px) saturate(145%)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(145%)!important;
+  border:1px solid rgba(255,255,255,.12)!important;
+  box-shadow:0 16px 40px rgba(0,0,0,.48)!important;
+  transition:transform .18s cubic-bezier(.4,0,1,1), opacity .18s ease!important;
+}
+.baz253-view::-webkit-scrollbar,#settings-drawer::-webkit-scrollbar,#history-sidebar::-webkit-scrollbar{width:4px}
+.baz253-view::-webkit-scrollbar-thumb,#settings-drawer::-webkit-scrollbar-thumb,#history-sidebar::-webkit-scrollbar-thumb{background:rgba(10,186,122,.38);border-radius:99px}
+html[data-theme="light"] .panel,
+html[data-theme="light"] .baz253-view,
+html[data-theme="light"] #settings-drawer,
+html[data-theme="light"] #history-sidebar{
+  background:rgba(255,248,238,.98)!important;
+  border-color:rgba(4,25,21,.14)!important;
+  color:#071826!important;
+}
+.baz253-view{left:8px!important;right:8px!important;animation:baz255in .18s cubic-bezier(.22,1,.36,1)!important}
+.baz253-view.is-closing,#settings-drawer.is-closing,#history-sidebar.is-closing{
+  transform:translateY(16px)!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+#history-sidebar{left:8px!important;right:auto!important;width:min(88vw,360px)!important}
+#settings-drawer{left:auto!important;right:8px!important;width:min(88vw,360px)!important}
+@keyframes baz255in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.baz253-view-inner{padding-bottom:16px!important}
+
+/* Overflow popover sits strictly at panel layer above header */
+.baz-overflow-menu{
+  z-index:50!important;
+  background:rgba(6,31,26,.96)!important;
+  border:1px solid rgba(255,255,255,.14)!important;
+  border-radius:14px!important;
+  padding:6px!important;
+  min-width:210px!important;
+}
+.baz-overflow-menu button{
+  min-height:44px!important;
+  padding:10px 12px!important;
+  border-radius:10px!important;
+  font:500 14px/1.2 "Plus Jakarta Sans",system-ui,sans-serif!important;
+  color:#e8f5f1!important;
+  background:transparent!important;
+  border:0!important;
+  display:flex!important;
+  align-items:center!important;
+  gap:10px!important;
+  width:100%!important;
+  cursor:pointer!important;
+}
+.baz-overflow-menu button:hover,.baz-overflow-menu button:active{background:rgba(10,186,122,.16)!important}
+.baz-overflow-menu button svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:0 0 18px}
+
+/* Modals (Sports recap, image preview, Pou ou picker, weather add) & Toasts */
+.baz255-modal-wrap{
+  position:fixed;
+  inset:0;
+  z-index:60;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px 12px calc(var(--nav-h) + 20px + env(safe-area-inset-bottom,0px));
+  background:rgba(2,10,8,.72);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+}
+.baz255-modal{
+  width:min(94vw,460px);
+  max-height:78dvh;
+  overflow-y:auto;
+  border-radius:20px;
+  padding:16px;
+  background:#06211c;
+  color:#f0f9f6;
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+html[data-theme="light"] .baz255-modal{background:#fff8ee;color:#071826;border-color:rgba(4,25,21,.15)}
+.baz255-toast{
+  position:fixed;
+  left:50%;
+  transform:translateX(-50%);
+  bottom:calc(var(--nav-h) + var(--composer-h) + 18px + env(safe-area-inset-bottom,0px));
+  z-index:70;
+  padding:10px 16px;
+  border-radius:14px;
+  background:rgba(4,25,21,.95);
+  color:#eafff7;
+  border:1px solid rgba(10,186,122,.4);
+  font:600 13px/1.3 "Plus Jakarta Sans",system-ui,sans-serif;
+  box-shadow:0 10px 28px rgba(0,0,0,.45);
+  pointer-events:none;
+}
+
+/* Slim consolidated Paramèt rows (icon + label + value/chevron, dividers not boxes) */
+.baz255-grp-title{
+  margin:16px 4px 6px;
+  font:700 11px/1 "Plus Jakarta Sans",system-ui,sans-serif;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+  color:#5eeab8;
+}
+.baz255-grp{
+  border-radius:14px;
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);
+  overflow:hidden;
+}
+html[data-theme="light"] .baz255-grp{background:rgba(4,25,21,.04);border-color:rgba(4,25,21,.1)}
+.baz255-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  min-height:48px;
+  padding:10px 14px;
+  border:0;
+  border-bottom:1px solid rgba(255,255,255,.07);
+  background:transparent;
+  color:inherit;
+  text-align:left;
+  font:500 14px/1.25 "Plus Jakarta Sans",system-ui,sans-serif;
+  cursor:pointer;
+}
+.baz255-row:last-child{border-bottom:0}
+.baz255-row:active{background:rgba(10,186,122,.12)}
+.baz255-row svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.85;flex:0 0 18px}
+.baz255-row .lbl{flex:1;min-width:0}
+.baz255-row .val{font-size:12.5px;color:#8fb8ad;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.baz255-row .chev{opacity:.45;font-size:15px}
+.baz255-switch{
+  width:38px;height:22px;border-radius:99px;background:rgba(255,255,255,.16);position:relative;flex:0 0 38px;transition:background .18s ease;
+}
+.baz255-switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s ease}
+.baz255-switch.on{background:linear-gradient(135deg,#0ABA7A,#186BFF)}
+.baz255-switch.on::after{transform:translateX(16px)}
+
+/* Unified ONE-ROW redrawn action bar (36px line icons, no emoji, no white pills) */
+.baz200-fb{display:none!important}
+.msg-actions{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:2px!important;
+  margin-top:6px!important;
+  overflow-x:auto!important;
+  scrollbar-width:none!important;
+}
+.msg-actions::-webkit-scrollbar{display:none}
+.baz255-act-btn,
+.msg-actions .speak-btn{
+  width:36px!important;
+  height:36px!important;
+  min-width:36px!important;
+  padding:0!important;
+  margin:0!important;
+  border:0!important;
+  border-radius:10px!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  color:rgba(220,242,236,.62)!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  cursor:pointer!important;
+  flex:0 0 36px!important;
+  transition:color .16s ease, background .16s ease!important;
+}
+html[data-theme="light"] .baz255-act-btn,
+html[data-theme="light"] .msg-actions .speak-btn{color:rgba(7,24,38,.58)!important}
+.baz255-act-btn svg,.msg-actions .speak-btn svg{
+  width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;
+}
+.baz255-act-btn:hover,.msg-actions .speak-btn:hover{background:rgba(255,255,255,.08)!important;color:#fff!important}
+.baz255-act-btn.on{color:#0ABA7A!important}
+.baz255-act-btn.star.on svg{fill:#FFC24B!important;stroke:#FFC24B!important}
+.baz255-act-btn.bad.on{color:#FF5A2A!important}
+
+/* Golden Nugget Carousel on Home */
+.baz255-nugget{
+  margin:10px 0 12px;
+  padding:12px 14px;
+  border-radius:14px;
+  background:linear-gradient(135deg,rgba(10,186,122,.14),rgba(255,194,75,.10));
+  border:1px solid rgba(255,194,75,.28);
+  color:inherit;
+}
+.baz255-nugget-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.baz255-nugget-tag{font:700 10.5px/1 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#FFC24B}
+.baz255-nugget-body{font:500 13.5px/1.4 "Plus Jakarta Sans",system-ui,sans-serif;cursor:pointer}
+.baz255-nugget-dots{display:flex;align-items:center;gap:5px;margin-top:8px}
+.baz255-nugget-dots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.26);transition:width .2s,background .2s;cursor:pointer}
+.baz255-nugget-dots i.on{width:18px;background:#FFC24B}
+
+/* Live pulsing dot (Sports) */
+.baz255-live{display:inline-flex;align-items:center;gap:5px;color:#ff6b4a;font-weight:700;font-size:11px}
+.baz255-live::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff4a1f;animation:baz255pulse 1.2s ease-in-out infinite}
+@keyframes baz255pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.82)}}
+.baz-sp-card{cursor:pointer;transition:border-color .16s,transform .14s}
+.baz-sp-card:active{transform:scale(.99)}
+
+/* Multi-location Weather dots & controls */
+.baz255-wx-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.baz255-wx-dots{display:flex;align-items:center;gap:6px}
+.baz255-wx-dots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.28);cursor:pointer;transition:width .18s,background .18s}
+.baz255-wx-dots i.on{width:20px;background:#38bdf8}
+
+/* Chat Visual Image/Video Cards */
+.baz255-img-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  margin-top:8px;
+}
+.baz255-img-card{
+  border-radius:14px;
+  overflow:hidden;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.1);
+  padding:0;
+  text-align:left;
+  color:inherit;
+  cursor:pointer;
+}
+.baz255-img-card img{width:100%;height:112px;object-fit:cover;display:block;background:#0a2a24}
+.baz255-img-card span{display:block;padding:6px 8px;font:600 11.5px/1.25 "Plus Jakarta Sans",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Pou ou 4-card grid (no duplicate label inside+below) */
+.baz255-pou-card{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:12px;
+  border-radius:14px;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.1);
+  color:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.baz255-pou-ic{
+  width:38px;height:38px;border-radius:12px;flex:0 0 38px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,rgba(10,186,122,.28),rgba(24,107,255,.28));
+}
+.baz255-pou-ic svg{width:19px;height:19px;stroke:#eafff7;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.baz255-pou-card b{display:block;font-size:13.5px}
+.baz255-pou-card small{display:block;font-size:11.5px;color:#8fb8ad;margin-top:2px}
