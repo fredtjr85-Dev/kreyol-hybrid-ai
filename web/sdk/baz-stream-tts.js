@@ -1,4 +1,4 @@
-/* BAZ 2.5.18 spec 8-9: streaming generation->TTS pipeline (function only).
+/* BAZ 2.5.18/19 spec 8-9 + 269 pause/resume: streaming generation->TTS pipeline (function only).
    Auto-read FULL response, never ask. Lookahead synth: prepare sentence
    N+1 while N plays. Metrics: ttft/firstSentence/firstAudio/gaps/underruns. */
 (function (root) {
@@ -32,9 +32,9 @@
     var speak = opts.speak, prepare = opts.prepare || function (t) { return t; };
     var now = opts.now || function () { return Date.now(); };
     var t0 = now(), queue = [], playing = false, streamOpen = true, prepared = {};
-    var lastEnd = null, started = false;
+    var lastEnd = null, started = false, paused = false, cancelled = false;
     var metrics = { ttft: null, firstSentence: null, firstAudio: null, gaps: [],
-      underruns: 0, sentences: 0, lookaheadPrepared: 0, lookaheadHits: 0, endpoint: null };
+      underruns: 0, sentences: 0, lookaheadPrepared: 0, lookaheadHits: 0, endpoint: null, pauses: 0, resumes: 0 };
     function lookahead() {
       // Synth/prepare next while current plays (native prewarm if present).
       if (queue.length && prepared[queue[0].index] === undefined) {
@@ -43,7 +43,7 @@
       }
     }
     function pump() {
-      if (playing || !queue.length) return;
+      if (playing || paused || cancelled || !queue.length) return;
       var item = queue.shift(); playing = true;
       if (prepared[item.index] !== undefined) metrics.lookaheadHits++;
       var text = prepared[item.index] !== undefined ? prepared[item.index] : prepare(item.text);
@@ -55,7 +55,7 @@
       started = true;
       var done = function () {
         playing = false; lastEnd = now();
-        if (!queue.length && streamOpen && started) metrics.underruns++;
+        if (!queue.length && streamOpen && started && !paused && !cancelled) metrics.underruns++;
         if (opts.onMetrics) opts.onMetrics(snapshot());
         pump();
       };
@@ -69,12 +69,13 @@
         gapMax: g.length ? Math.max.apply(null, g) : null,
         underruns: metrics.underruns, sentences: metrics.sentences,
         lookaheadPrepared: metrics.lookaheadPrepared, lookaheadHits: metrics.lookaheadHits,
-        endpoint: metrics.endpoint };
+        endpoint: metrics.endpoint, pauses: metrics.pauses, resumes: metrics.resumes,
+        paused: paused, cancelled: cancelled, queued: queue.length };
     }
     return {
       token: function () { if (metrics.ttft === null) metrics.ttft = now() - t0; },
       push: function (text, index) {
-        if (!text || !String(text).trim()) return;
+        if (cancelled || !text || !String(text).trim()) return;
         if (metrics.firstSentence === null) metrics.firstSentence = now() - t0;
         metrics.sentences++;
         queue.push({ text: String(text), index: index != null ? index : metrics.sentences });
@@ -82,6 +83,29 @@
       },
       close: function () { streamOpen = false; metrics.endpoint = now() - t0;
         if (opts.onMetrics) opts.onMetrics(snapshot()); },
+      /* 269 spec1: pause keeps queue+place; current sentence session is
+         paused via opts.pauseCurrent, resume re-speaks that sentence then
+         the queue continues. Nothing is dropped or restarted. */
+      pause: function () {
+        if (paused || cancelled) return false;
+        paused = true; metrics.pauses++;
+        if (opts.pauseCurrent) { try { opts.pauseCurrent(); } catch (_) {} }
+        if (opts.onMetrics) opts.onMetrics(snapshot());
+        return true;
+      },
+      resume: function () {
+        if (!paused || cancelled) return false;
+        paused = false; metrics.resumes++; lastEnd = null; // pause gap is not an underrun gap
+        if (opts.resumeCurrent) { try { opts.resumeCurrent(); } catch (_) {} }
+        if (opts.onMetrics) opts.onMetrics(snapshot());
+        pump();
+        return true;
+      },
+      cancel: function () {
+        cancelled = true; paused = false; queue.length = 0; prepared = {};
+        if (opts.onMetrics) opts.onMetrics(snapshot());
+      },
+      state: function () { return { paused: paused, cancelled: cancelled, playing: playing, queued: queue.length }; },
       metrics: snapshot,
       _queueLength: function () { return queue.length; }
     };

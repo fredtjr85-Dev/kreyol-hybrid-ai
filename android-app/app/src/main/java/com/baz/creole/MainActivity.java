@@ -516,6 +516,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         @JavascriptInterface public String getBundleSource() { return webSource; }
         @JavascriptInterface public String getBundleVersion() { return getInstalledVersionName().replace("-offline", ""); }
         @JavascriptInterface public void preloadNative() { fatiman.preloadAsync(); }
+        /** 269 spec9: JS pipeline prepares sentence N+1 while N plays. */
+        @JavascriptInterface public void prewarm(String text) {
+            fatiman.prewarmAsync(text, FatimanNativeEngine.DEFAULT_VOICE,
+                FatimanNativeEngine.DEFAULT_RATE, FatimanNativeEngine.DEFAULT_PITCH);
+        }
+        @JavascriptInterface public void prewarm(String text, String voiceId, float rate, float pitch) {
+            fatiman.prewarmAsync(text, voiceId, rate, pitch);
+        }
+        @JavascriptInterface public String getPrewarmDiag() { return fatiman.prewarmDiag(); }
         @JavascriptInterface public boolean isNativeSttAvailable() {
             return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
         }

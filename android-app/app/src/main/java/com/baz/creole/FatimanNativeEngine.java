@@ -89,6 +89,67 @@ public final class FatimanNativeEngine {
     }
     private volatile AudioTrack currentTrack;
     private int sampleRate = 24000;
+    // 269 spec9 native prewarm: bounded PCM cache. JS prepares sentence N+1
+    // while N plays; speakAsync consumes hits instead of re-synthesizing.
+    // Key includes chunk+voice+rate+pitch. stop() cancels pending prewarm
+    // work (generation check) but keeps the bounded cache for resume/retry.
+    private static final int PREWARM_MAX_ENTRIES = 8;
+    private static final long PREWARM_MAX_BYTES = 8L * 1024 * 1024;
+    private final java.util.LinkedHashMap<String, byte[]> prewarmCache =
+        new java.util.LinkedHashMap<>(16, 0.75f, true);
+    private long prewarmBytes = 0;
+    private final java.util.concurrent.atomic.AtomicInteger prewarmGen =
+        new java.util.concurrent.atomic.AtomicInteger();
+    private volatile int prewarmPrepared = 0, prewarmHits = 0, prewarmMisses = 0;
+    private static String prewarmKey(String chunk, String voice, float r, float p) {
+        return voice + "|" + r + "|" + p + "|" + chunk;
+    }
+    private synchronized byte[] prewarmGet(String key) { return prewarmCache.get(key); }
+    private synchronized void prewarmPut(String key, byte[] pcm) {
+        byte[] old = prewarmCache.put(key, pcm);
+        prewarmBytes += pcm.length - (old != null ? old.length : 0);
+        while (prewarmCache.size() > PREWARM_MAX_ENTRIES || prewarmBytes > PREWARM_MAX_BYTES) {
+            java.util.Iterator<java.util.Map.Entry<String, byte[]>> it =
+                prewarmCache.entrySet().iterator();
+            if (!it.hasNext()) break;
+            java.util.Map.Entry<String, byte[]> eldest = it.next();
+            prewarmBytes -= eldest.getValue().length; it.remove();
+        }
+    }
+    public String prewarmDiag() {
+        synchronized (this) {
+            return "prewarm prepared=" + prewarmPrepared + " hits=" + prewarmHits
+                + " misses=" + prewarmMisses + " cache=" + prewarmCache.size()
+                + "/" + PREWARM_MAX_ENTRIES + " bytes=" + prewarmBytes;
+        }
+    }
+    /** Synthesize ahead into the bounded cache; never plays audio. */
+    public void prewarmAsync(String text, String voiceId, float rate, float pitch) {
+        if (text == null || text.trim().isEmpty()) return;
+        final String voice = normalizeVoice(voiceId);
+        final float r = rate > 0 ? Math.max(0.6f, Math.min(1.5f, rate)) : DEFAULT_RATE;
+        final float p = pitch > 0 ? Math.max(0.7f, Math.min(1.3f, pitch)) : DEFAULT_PITCH;
+        final int pg = prewarmGen.get();
+        exec.execute(() -> {
+            synthLock.lock();
+            try {
+                String spoken = FatimanNormalize.normalize(text);
+                for (String chunk : splitSentences(spoken)) {
+                    if (pg != prewarmGen.get()) return; // superseded by stop/new turn
+                    String key = prewarmKey(chunk, voice, r, p);
+                    if (prewarmGet(key) != null) continue;
+                    float[] samples = synthesizeGen(chunk, voice, 0.82,
+                        generation.get(), new Random());
+                    byte[] pcm = toPcm16(samples, r, p); fadeInOut(pcm);
+                    prewarmPut(key, pcm); prewarmPrepared++;
+                    Log.i(TAG, "prewarm prepared chars=" + chunk.length()
+                        + " cache=" + prewarmCache.size());
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "prewarm failed (non-fatal): " + e);
+            } finally { synthLock.unlock(); }
+        });
+    }
 
     private FatimanNativeEngine(Context ctx) { this.ctx = ctx; }
 
@@ -104,6 +165,7 @@ public final class FatimanNativeEngine {
     public String diag() {
         return "native loaded=" + loaded + " loading=" + loading
             + " embedded=" + hasEmbeddedModel() + " voice=" + DEFAULT_VOICE
+            + " " + prewarmDiag()
             + (lastError.isEmpty() ? "" : " error=" + lastError);
     }
 
@@ -494,9 +556,14 @@ public final class FatimanNativeEngine {
                 for (int i = 0; i < chunks.size(); i++) {
                     checkCancelled(gen);
                     long cs = System.currentTimeMillis();
-                    float[] samples = synthesizeGen(chunks.get(i), voice, 0.82, gen, rnd);
-                    byte[] pcm = toPcm16(samples, r, p);
-                    fadeInOut(pcm);
+                    byte[] pcm = prewarmGet(prewarmKey(chunks.get(i), voice, r, p));
+                    if (pcm != null) { prewarmHits++; }
+                    else {
+                        prewarmMisses++;
+                        float[] samples = synthesizeGen(chunks.get(i), voice, 0.82, gen, rnd);
+                        pcm = toPcm16(samples, r, p);
+                        fadeInOut(pcm);
+                    }
                     Log.i(TAG, "chunk gen=" + gen + " " + (i+1) + "/" + chunks.size()
                         + " chars=" + chunks.get(i).length() + " synthMs=" + (System.currentTimeMillis()-cs));
                     while (!queue.offer(pcm, 100, java.util.concurrent.TimeUnit.MILLISECONDS)) checkCancelled(gen);
@@ -604,6 +671,7 @@ public final class FatimanNativeEngine {
         }
     }
     public void stop() {
+        prewarmGen.incrementAndGet(); // cancel pending prewarm, keep cache
         generation.incrementAndGet(); // stop(N) can never kill N+1
         stopRequested = true;
         java.util.concurrent.BlockingQueue<byte[]> q = currentQueue; if (q != null) q.clear();

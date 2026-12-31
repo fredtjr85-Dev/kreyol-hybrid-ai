@@ -3670,6 +3670,19 @@ export default {
       if (!message) return json({ error: "Missing message" }, 400);
       const userLang = LANG_LABELS[body?.language] ? body.language : "ht";
       const history = Array.isArray(body?.history) ? body.history.slice(-12) : [];
+      // 269 spec9: main-chat payload parity with /api/chat
+      const userLocation = await resolveLocationWithCoords(
+        request, body?.location_coords || body?.coords, body?.user_location, body?.timezone || "");
+      const connected = body?.connected || {};
+      const expandSearch = Boolean(body?.expand_search || body?.research_mode);
+      const connectedMode = (connected && connected.internet === false) ? "" : detectConnectedIntent(message);
+      const censusTurn = /\b\d{5}\b/.test(message)
+        && /(?:census|resansman|popilasyon|population|revni|income|demograf)/i.test(message);
+      // Intent/report/search turns keep the exact runChatTurn path (sources,
+      // citations, cards) and stream sentence-chunked after generation;
+      // plain main turns token-stream. stream_mode labels which happened.
+      const intentTurn = Boolean(connectedMode || expandSearch || isLongFormRequest(message)
+        || shouldSearchWeb(message) || censusTurn);
       const groqKey = (env.GROQ_API_KEY || "").trim();
       const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
       const t0 = Date.now();
@@ -3683,19 +3696,29 @@ export default {
           const send = (ev, data) => {
             try { controller.enqueue(sse(ev, data)); } catch {}
           };
-          send("meta", { model, provider: "groq", language: userLang, t0 });
+          send("meta", { model, provider: "groq", language: userLang, t0,
+                         stream_mode: intentTurn ? "intent-chunked" : "token" });
+          const emitTurn = (fb, streamMode) => {
+            const txt = String(fb?.response || "");
+            const tts = String(fb?.tts_text || normalizeKreyolTextV2(txt));
+            send("token", { text: txt });
+            const chunks = tts.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
+            (chunks.length ? chunks : [tts]).forEach((c, i) =>
+              send("sentence", { text: c, tts_text: c, index: i }));
+            send("done", { ...fb, response: txt, tts_text: tts,
+              truncated: Boolean(fb?.truncated), ttft_ms: Date.now() - t0,
+              latency_ms: Date.now() - t0, stream_mode: streamMode });
+          };
+          const runIntentTurn = async () => {
+            const fb = await runChatTurn(message, history, env, body?.device_clock || null,
+              userLang, userLocation, body?.user_memory || "", expandSearch, connected);
+            fb.language = userLang; if (userLocation) fb.location = userLocation;
+            emitTurn(fb, "intent-chunked");
+          };
 
-          if (!groqKey) {
-            try {
-              const fb = await runChatTurn(message, history, env, body?.device_clock || null, userLang, body?.user_location || "", body?.user_memory || "", Boolean(body?.research_mode), body?.connected || {});
-              const txt = String(fb?.response || "");
-              const tts = String(fb?.tts_text || normalizeKreyolTextV2(txt));
-              send("token", { text: txt });
-              send("sentence", { text: txt, tts_text: tts, index: 0 });
-              send("done", { response: txt, tts_text: tts, truncated: Boolean(fb?.truncated), ttft_ms: Date.now() - t0, latency_ms: Date.now() - t0, model: fb?.model || "fallback" });
-            } catch (err) {
-              send("error", { error: String(err?.message || err) });
-            }
+          if (!groqKey || intentTurn) {
+            try { await runIntentTurn(); }
+            catch (err) { send("error", { error: String(err?.message || err) }); }
             controller.close();
             return;
           }
@@ -3708,8 +3731,13 @@ export default {
             const regionLine = rp && rp.place
               ? `\n[REJYON & DYALÈK ITILIZATÈ A]: ${rp.place} (${rp.dialect_name || ""}). ${rp.dialect_notes || ""} Referans kiltirèl lokal: ${(rp.cultural_refs || []).slice(0, 8).join(", ")}. Ekspresyon: ${(rp.slang || []).slice(0, 5).join(", ")}.`
               : "";
+            const ctxLine = [
+              body?.device_clock ? `[LÈ/DAT APARÈY]: ${body.device_clock}` : "",
+              userLocation ? `[KOTE ITILIZATÈ]: ${userLocation}` : "",
+              body?.user_memory ? `[MEMWA ITILIZATÈ]: ${String(body.user_memory).slice(0, 800)}` : "",
+            ].filter(Boolean).join("\n");
             const messages = [
-              { role: "system", content: `${CREOLE_SYSTEM_PROMPT}\n${langLine}${regionLine}` },
+              { role: "system", content: `${CREOLE_SYSTEM_PROMPT}\n${langLine}${regionLine}${ctxLine ? "\n" + ctxLine : ""}` },
               ...history.map((h) => ({
                 role: h?.role === "assistant" ? "assistant" : "user",
                 content: String(h?.content || "").slice(0, 2000),
@@ -3731,12 +3759,7 @@ export default {
               }),
             });
             if (!upstream.ok || !upstream.body) {
-              const fb = await runChatTurn(message, history, env, body?.device_clock || null, userLang, body?.user_location || "", body?.user_memory || "", Boolean(body?.research_mode), body?.connected || {});
-              const txt = String(fb?.response || "");
-              const tts = String(fb?.tts_text || normalizeKreyolTextV2(txt));
-              send("token", { text: txt });
-              send("sentence", { text: txt, tts_text: tts, index: 0 });
-              send("done", { response: txt, tts_text: tts, truncated: Boolean(fb?.truncated), ttft_ms: Date.now() - t0, latency_ms: Date.now() - t0, model: fb?.model || "fallback" });
+              await runIntentTurn(); // upstream fail: full main path, chunked
               controller.close();
               return;
             }
@@ -3809,13 +3832,20 @@ export default {
             }
             flushSentences(true);
             const fullTts = userLang === "ht" ? normalizeKreyolTextV2(full.trim()) : full.trim();
+            const extracted = extractSuggestions(full.trim(), userLang);
             send("done", {
-              response: full.trim(),
-              tts_text: fullTts,
+              user_text: message,
+              response: extracted.text,
+              tts_text: userLang === "ht" ? normalizeKreyolTextV2(extracted.text) : extracted.text,
+              backend: "cloud", badge: "☁️ Cloud", route_reason: "stream_main",
+              fallback_triggered: false, is_report: false, expanded_search: false,
+              sources: [], suggestions: finishReason === "length" ? ["Kontinye"] : extracted.suggestions,
+              audio_url: null, audio_base64: null,
               truncated: finishReason === "length",
               ttft_ms: ttftMs ?? (Date.now() - t0),
               latency_ms: Date.now() - t0,
-              model,
+              model, stream_mode: "token", language: userLang,
+              ...(userLocation ? { location: userLocation } : {}),
             });
           } catch (err) {
             send("error", { error: String(err?.message || err) });

@@ -162,7 +162,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   window.__bazPlaybackState = () => {
     const s = _playback || _pausedPlayback;
     return s ? { idx: s.idx, total: s.sentences.length, speaking: Boolean(s.speaking),
-                 paused: Boolean(s.paused), sentence: s.sentences[s.idx] || "" } : null;
+                 paused: Boolean(s.paused), owner: (s.owner != null ? s.owner : null),
+                 sentence: s.sentences[s.idx] || "" } : null;
   };
   window.__bazPausePlaybackForListen = (reason) => {
     if (!_playback || !_playback.speaking || _playback.paused) return false;
@@ -197,6 +198,23 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     const x = document.createElement("span"); x.textContent = "  ✕"; x.title = "Pa kontinye";
     x.addEventListener("click", (e) => { e.stopPropagation(); window.__bazClearPlayback(); });
     chip.appendChild(x); document.body.appendChild(chip);
+  };
+  /* 269 spec1: one toggle for every play/pause surface. Pause keeps the
+     session+sentence; resume re-speaks that sentence onward, never restart.
+     Streaming pipeline (if live) pauses/resumes its queue the same way. */
+  window.__bazTogglePlayback = (owner) => {
+    const pipe = window.__baz269Pipeline;
+    if (pipe && window.__baz269PipelineOwner === owner && pipe.state && !pipe.state().cancelled) {
+      if (pipe.state().paused) return pipe.resume() ? "resumed" : "noop";
+      return pipe.pause() ? "paused" : "noop";
+    }
+    if (_playback && _playback.speaking && (owner == null || _playback.owner === owner)) {
+      if (window.__bazPausePlaybackForListen("user-pause")) { window.__bazOfferResume(); return "paused"; }
+    }
+    if (_pausedPlayback && (owner == null || _pausedPlayback.owner === owner)) {
+      return window.__bazResumePlayback() ? "resumed" : "noop";
+    }
+    return "idle";
   };
   let activeChatAbort = null;
 
@@ -367,6 +385,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   document.addEventListener("click",e=>{const b=e.target.closest("[data-cap]");if(b&&typeof submitText==="function")submitText(b.dataset.cap);});
   // Render Chat Messages
   function renderChat() {
+    if (window.__bazEditingPrompt) return; // 269: never wipe an open edit box
     if (state.messages.length === 0) {
       const greeting = typeof window.__bazGreeting === "function"
         ? window.__bazGreeting()
@@ -467,7 +486,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     }
 
     chatStream.innerHTML = "";
-    state.messages.forEach((msg) => {
+    state.messages.forEach((msg, msgIdx) => {
       const el = document.createElement("div");
       el.className = `msg msg-${msg.role}`;
 
@@ -486,6 +505,37 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         bubble.textContent = msg.content;
       }
       el.appendChild(bubble);
+
+      if (msg.role === "user") { // 269 spec3: edit prompt in place
+        const uActions = document.createElement("div");
+        uActions.className = "msg-actions";
+        const editBtn = document.createElement("button");
+        editBtn.type = "button"; editBtn.className = "action-chip";
+        editBtn.textContent = "Modifye"; editBtn.title = "Modifye kesyon an epi revoye l";
+        editBtn.addEventListener("click", () => {
+          window.__bazEditingPrompt = true;
+          const ta = document.createElement("textarea");
+          ta.className = "baz269-edit"; ta.value = msg.content; ta.rows = 3;
+          ta.style.cssText = "width:100%;box-sizing:border-box";
+          const row = document.createElement("div"); row.className = "msg-actions";
+          const save = document.createElement("button");
+          save.type = "button"; save.className = "action-chip"; save.textContent = "Voye modifye";
+          const cancel = document.createElement("button");
+          cancel.type = "button"; cancel.className = "action-chip"; cancel.textContent = "Anile";
+          const closeEdit = () => { window.__bazEditingPrompt = false; renderChat(); };
+          cancel.addEventListener("click", closeEdit);
+          save.addEventListener("click", () => {
+            const next = ta.value.trim(); if (!next) return;
+            window.__bazEditingPrompt = false;
+            window.__bazEditPromptInPlace(msgIdx, next);
+          });
+          row.appendChild(save); row.appendChild(cancel);
+          bubble.textContent = ""; bubble.appendChild(ta); bubble.appendChild(row);
+          ta.focus();
+        });
+        uActions.appendChild(editBtn);
+        el.appendChild(uActions);
+      }
 
       if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length > 0) {
         const pills = document.createElement("div");
@@ -551,45 +601,42 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         const speakBtn = document.createElement("button");
         speakBtn.type = "button";
         speakBtn.className = "speak-btn";
-        speakBtn.setAttribute("aria-label", "Koute");
-        speakBtn.title = "Koute / Stop";
+        speakBtn.setAttribute("aria-label", "Koute / Poz / Kontinye");
+        speakBtn.title = "Koute / Poz / Kontinye kote l te ye a";
         const _svgSpk = '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/></svg>';
-        const _svgStop = '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
-        speakBtn.innerHTML = _svgSpk;
-        speakBtn.dataset.playing = "false";
+        const _svgPause = '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+        const _pb = window.__bazPlaybackState ? window.__bazPlaybackState() : null;
+        const _mine = _pb && _pb.owner === msgIdx;
+        speakBtn.innerHTML = (_mine && _pb.speaking && !_pb.paused) ? _svgPause : _svgSpk;
+        speakBtn.dataset.playing = (_mine && _pb.speaking && !_pb.paused) ? "true" : "false";
         speakBtn.addEventListener("click", async () => {
-          if (speakBtn.dataset.playing === "true") {
-            voiceController.stopAll();
-            if (window.__setBazState) window.__setBazState("idle", "");
+          // 269 spec1: pause/resume in place first (pipeline or session or audio)
+          const audioEl0 = el.querySelector("audio");
+          if (msg.fullAudioUrl && audioEl0 && !audioEl0.paused) {
+            audioEl0.pause(); // currentTime kept: resume continues here
+            speakBtn.dataset.playing = "false"; speakBtn.innerHTML = _svgSpk;
             return;
           }
+          const toggled = window.__bazTogglePlayback ? window.__bazTogglePlayback(msgIdx) : "idle";
+          if (toggled === "paused") { speakBtn.dataset.playing = "false"; speakBtn.innerHTML = _svgSpk; return; }
+          if (toggled === "resumed") { speakBtn.dataset.playing = "true"; speakBtn.innerHTML = _svgPause; return; }
           voiceController.stopAll();
           if (msg.fullAudioUrl) {
             const audioEl = el.querySelector("audio");
             if (audioEl) {
-              audioEl.currentTime = 0;
-              speakBtn.dataset.playing = "true";
-              speakBtn.innerHTML = _svgStop;
+              if (audioEl.ended || audioEl.currentTime >= (audioEl.duration || 0) - 0.1) audioEl.currentTime = 0;
+              speakBtn.dataset.playing = "true"; speakBtn.innerHTML = _svgPause;
+              audioEl.onpause = () => { speakBtn.dataset.playing = "false"; speakBtn.innerHTML = _svgSpk; };
+              audioEl.onended = () => { speakBtn.dataset.playing = "false"; speakBtn.innerHTML = _svgSpk; };
               audioEl.play().catch(() => {});
               return;
             }
           }
           const ttsText = (msg.rawResult && msg.rawResult.tts_text) || SDK.stripMarkdownForTTS(msg.content);
-          speakBtn.dataset.playing = "true";
-          speakBtn.innerHTML = _svgStop;
+          speakBtn.dataset.playing = "true"; speakBtn.innerHTML = _svgPause;
           voiceController.markSpeakingUi(true);
-          speakBazText(ttsText, {
-            onEnd: () => {
-              speakBtn.dataset.playing = "false";
-              speakBtn.innerHTML = _svgSpk;
-              voiceController.markSpeakingUi(false);
-            },
-            onError: () => {
-              speakBtn.dataset.playing = "false";
-              speakBtn.innerHTML = _svgSpk;
-              voiceController.markSpeakingUi(false);
-            },
-          });
+          const _reset = () => { speakBtn.dataset.playing = "false"; speakBtn.innerHTML = _svgSpk; voiceController.markSpeakingUi(false); };
+          speakBazText(ttsText, { owner: msgIdx, onEnd: _reset, onError: _reset });
         });
         actions.appendChild(speakBtn);
 
@@ -701,6 +748,18 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
           }
 
           actions.appendChild(driveBtn);
+        }
+
+        // 269 spec2: retry in place — same user bubble, assistant replaced
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button"; retryBtn.className = "action-chip";
+        retryBtn.textContent = "Reeseye"; retryBtn.title = "Reeseye repons lan an plas";
+        retryBtn.addEventListener("click", () => window.__bazRetryInPlace(msgIdx));
+        actions.appendChild(retryBtn);
+        if (msg.streamError) {
+          const errEl = document.createElement("span");
+          errEl.className = "action-chip"; errEl.textContent = "Erè: " + msg.streamError;
+          actions.appendChild(errEl);
         }
 
         el.appendChild(actions);
@@ -890,6 +949,95 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   }
 
   window.submitText = submitText;
+  /* 269 spec2: retry replaces the assistant bubble in place; the user
+     bubble and everything before it stay exactly where they were. */
+  /* 269 spec9: main-turn SSE client. Tokens -> bubble, sentences -> TTS
+     pipeline (pause/resume via __bazTogglePlayback, native prewarm of
+     sentence N+1 while N plays, metrics persisted). */
+  window.__bazStreamMainTurn = async (payload, signal, ownerIdx, onTokenText) => {
+    const autoRead = localStorage.getItem("baz_auto_speak") !== "false";
+    let pipe = null;
+    if (autoRead && window.BazStreamTTS) {
+      pipe = window.BazStreamTTS.createPipeline({
+        speak: (txt, cb) => speakBazText(txt, { owner: ownerIdx, onEnd: cb.onEnd, onError: cb.onError }),
+        prepare: (txt) => {
+          try {
+            if (window.NativeBridge && window.NativeBridge.prewarm) {
+              window.NativeBridge.prewarm(txt, getFatimanVoice(), getSpeechRate(), getSpeechPitch());
+            }
+          } catch (_) {}
+          return txt;
+        },
+        pauseCurrent: () => { window.__bazPausePlaybackForListen("user-pause"); },
+        resumeCurrent: () => { window.__bazResumePlayback(); },
+        onMetrics: (m) => { try {
+          localStorage.setItem("baz269_stream_metrics", JSON.stringify(m));
+          localStorage.setItem("baz268_stream_metrics", JSON.stringify(m));
+        } catch (_) {} },
+      });
+      window.__baz269Pipeline = pipe;
+      window.__baz269PipelineOwner = ownerIdx;
+    }
+    let sawToken = false, spoken = false, finalData = null;
+    try {
+      const r = await fetch(`${state.apiUrl}/api/chat/stream`, {
+        method: "POST", signal,
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok || !r.body) throw new Error(`stream HTTP ${r.status}`);
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = "", evName = "message";
+      while (true) {
+        const chunk = await reader.read(); if (chunk.done) break;
+        buf += dec.decode(chunk.value, { stream: true });
+        const lines = buf.split("\n"); buf = lines.pop() || "";
+        for (const rawLine of lines) {
+          const ln = rawLine.trim();
+          if (!ln) { evName = "message"; continue; }
+          if (ln.indexOf("event:") === 0) { evName = ln.slice(6).trim(); continue; }
+          if (ln.indexOf("data:") !== 0) continue;
+          let data; try { data = JSON.parse(ln.slice(5).trim()); } catch (_) { continue; }
+          if (evName === "token") { sawToken = true; if (pipe) pipe.token(); if (onTokenText) onTokenText(data.text || ""); }
+          else if (evName === "sentence") { if (pipe) { spoken = true; pipe.push(data.tts_text || data.text || "", data.index); } }
+          else if (evName === "done") { finalData = data; if (pipe) pipe.close(); }
+          else if (evName === "error") throw new Error(data.error || "stream error");
+        }
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") { if (pipe) pipe.cancel(); throw err; }
+      err.partial = sawToken; err.spoken = spoken;
+      throw err;
+    }
+    if (!finalData) {
+      const e = new Error("stream ended without done"); e.partial = sawToken; e.spoken = spoken; throw e;
+    }
+    return { data: finalData, spoken };
+  };
+  window.__bazRetryInPlace = (assistantIdx) => {
+    const msg = state.messages[assistantIdx];
+    if (!msg || msg.role !== "assistant") return false;
+    let userIdx = -1;
+    for (let i = assistantIdx - 1; i >= 0; i--) if (state.messages[i].role === "user") { userIdx = i; break; }
+    const prompt = String(msg.userText || (userIdx >= 0 ? state.messages[userIdx].content : "") || "")
+      .replace(/^🔍\s*/, "").replace(/\s*\(Rechèch elaji\)$/, "").trim();
+    if (!prompt || userIdx < 0) return false;
+    submitText(prompt, { skipUserAppend: true, userIdx, replaceAssistantIdx: assistantIdx,
+                         inPlace: true, expandSearch: Boolean(msg.expandedSearch) });
+    return true;
+  };
+  /* 269 spec3: edit replaces the prompt in place; the old branch after it
+     is dropped and a fresh answer is generated from the edited prompt. */
+  window.__bazEditPromptInPlace = (userIdx, nextText) => {
+    const next = String(nextText || "").trim();
+    if (!next || !state.messages[userIdx] || state.messages[userIdx].role !== "user") return false;
+    state.messages = state.messages.slice(0, userIdx + 1);
+    state.messages[userIdx] = { ...state.messages[userIdx], content: next };
+    if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
+    renderChat();
+    submitText(next, { skipUserAppend: true, userIdx, inPlace: true });
+    return true;
+  };
   async function submitText(text, opts = {}) {
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(text)) return;
     const cleaned = String(text || "").trim();
@@ -901,8 +1049,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     if (/^(kanpe|stop|ase)[!.?]*$/i.test(cleaned)) window.__bazClearPlayback();
     const researchBtnEl = $("research-mode-btn");
     const researchToggleOn = Boolean(researchBtnEl && researchBtnEl.getAttribute("aria-pressed") === "true");
-    const expandSearch = Boolean((opts && opts.expandSearch) || researchToggleOn);
-    learnFromUserMessage(cleaned);
+    const expandSearch = Boolean((opts && opts.expandSearch) || (!(opts && opts.inPlace) && researchToggleOn));
+    if (!(opts && opts.inPlace)) learnFromUserMessage(cleaned);
 
     // 2.0.6 barge-in: new instruction pauses reading (session kept for
     // Kontinye chip), it does not throw the place away.
@@ -915,7 +1063,11 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     const myAbort = new AbortController();
     activeChatAbort = myAbort;
 
-    state.messages.push({ role: "user", content: expandSearch ? `🔍 ${cleaned} (Rechèch elaji)` : cleaned });
+    let userIdx = (opts && opts.userIdx != null) ? opts.userIdx : -1;
+    if (!(opts && opts.skipUserAppend)) {
+      state.messages.push({ role: "user", content: expandSearch ? `🔍 ${cleaned} (Rechèch elaji)` : cleaned });
+      userIdx = state.messages.length - 1;
+    }
     renderChat();
     scrollChatIfNearBottom(true);
 
@@ -927,7 +1079,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     }
 
     const history = state.messages
-      .slice(-9, -1)
+      .slice(0, userIdx >= 0 ? userIdx : state.messages.length - 1)
+      .slice(-8)
       .map((m) => ({ role: m.role, content: m.content }));
 
     let data;
@@ -951,29 +1104,56 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         };
       } else if (state.isLive && state.apiUrl && modeSelect.value !== "local_only") {
         const liveLoc = await getLiveLocationContext();
-        const res = await fetch(`${state.apiUrl}/api/chat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: myAbort.signal,
-          body: JSON.stringify({
-            message: cleaned,
-            history,
-            mode: modeSelect.value,
-            language: getUserLanguage(),
-            user_location: getApproxLocationHint(),
-            location_coords: liveLoc.coords,
-            user_memory: buildUserMemorySummary(),
-            expand_search: expandSearch,
-            connected: window.__bazConnectedSettings ? window.__bazConnectedSettings() : {},
-            timezone: liveLoc.timeZone,
-            coords: liveLoc.coords,
-            generate_audio: ttsToggle.checked,
-            include_audio_base64: ttsToggle.checked,
-            device_clock: getDeviceClockString(),
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        data = await res.json();
+        const payload = {
+          message: cleaned, history, mode: modeSelect.value,
+          language: getUserLanguage(), user_location: getApproxLocationHint(),
+          location_coords: liveLoc.coords, user_memory: buildUserMemorySummary(),
+          expand_search: expandSearch, research_mode: expandSearch,
+          connected: window.__bazConnectedSettings ? window.__bazConnectedSettings() : {},
+          timezone: liveLoc.timeZone, coords: liveLoc.coords,
+          generate_audio: ttsToggle.checked, include_audio_base64: ttsToggle.checked,
+          device_clock: getDeviceClockString(),
+          region_profile: (() => { try { return JSON.parse(localStorage.getItem("baz_region_profile") || "null"); } catch (_) { return null; } })(),
+        };
+        /* 269 spec9: MAIN chat streams. Placeholder assistant bubble fills
+           token-by-token in place; sentence events feed the TTS pipeline
+           (auto-read full, lookahead prewarm) while generation continues.
+           Stream failure before any token falls back once to /api/chat;
+           failure after partial keeps the partial + Reeseye, no dup speech. */
+        const replaceIdx = (opts && opts.replaceAssistantIdx != null) ? opts.replaceAssistantIdx : -1;
+        const placeholder = { role: "assistant", content: "", streaming: true, userText: cleaned,
+                              sources: [], suggestions: [] };
+        if (replaceIdx >= 0) state.messages[replaceIdx] = placeholder;
+        else state.messages.push(placeholder);
+        const ownerIdx = replaceIdx >= 0 ? replaceIdx : state.messages.length - 1;
+        opts._placeholderIdx = ownerIdx;
+        renderChat();
+        let lastRender = 0;
+        const onTokenText = (txt) => {
+          placeholder.content += txt;
+          const nowMs = Date.now();
+          if (nowMs - lastRender > 140) { lastRender = nowMs; renderChat(); scrollChatIfNearBottom(false); }
+        };
+        try {
+          const streamed = await window.__bazStreamMainTurn(payload, myAbort.signal, ownerIdx, onTokenText);
+          data = streamed.data; opts._streamSpoken = streamed.spoken;
+        } catch (streamErr) {
+          if (streamErr && streamErr.name === "AbortError") throw streamErr;
+          if (streamErr && streamErr.partial) {
+            data = { user_text: cleaned, response: placeholder.content || "Repons lan koupe nan mitan.",
+              tts_text: "", backend: "local", badge: "BAZ", route_reason: "stream_partial",
+              fallback_triggered: true, sources: [], suggestions: [],
+              stream_error: String(streamErr.message || streamErr), latency_ms: 0 };
+            opts._streamSpoken = Boolean(streamErr.spoken);
+          } else {
+            const res = await fetch(`${state.apiUrl}/api/chat`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              signal: myAbort.signal, body: JSON.stringify(payload),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            data = await res.json();
+          }
+        }
         _cacheSet(cleaned, data);
       } else if (demoFallbackToggle.checked) {
         const cached = _cacheGet(cleaned);
@@ -988,6 +1168,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       }
     } catch (err) {
       if (err && err.name === "AbortError") {
+        const ph = (opts && opts._placeholderIdx != null) ? state.messages[opts._placeholderIdx] : null;
+        if (ph && ph.streaming) { ph.streaming = false; ph.streamError = "kanpe"; renderChat(); }
         return;
       }
       if (demoFallbackToggle.checked) {
@@ -1020,7 +1202,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
 
     const fullAudioUrl = SDK.resolveAudioSrc(data, state.apiUrl);
 
-    state.messages.push({
+    const _finalMsg = {
       role: "assistant",
       content: data.response,
       backend: data.backend,
@@ -1033,12 +1215,20 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       sources: Array.isArray(data.sources) ? data.sources : [],
       suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
       rawResult: data,
-    });
+      streamError: data.stream_error || "",
+    };
+    if (opts && opts._placeholderIdx != null && state.messages[opts._placeholderIdx]) {
+      state.messages[opts._placeholderIdx] = _finalMsg;
+    } else if (opts && opts.replaceAssistantIdx != null && state.messages[opts.replaceAssistantIdx]) {
+      state.messages[opts.replaceAssistantIdx] = _finalMsg;
+    } else {
+      state.messages.push(_finalMsg);
+    }
     if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
     renderChat();
     updateInspector(data);
 
-    if (localStorage.getItem("baz_auto_speak")!=="false") { // spec8 auto-read full, never ask
+    if (!(opts && opts._streamSpoken) && localStorage.getItem("baz_auto_speak")!=="false") { // spec8 auto-read full, never ask; 269 pipeline already spoke it
       const voiceStatus = $("voice-status");
       if (fullAudioUrl) {
         if (voiceStatus) voiceStatus.textContent = "Vwa: MMS-TTS (WAV)";
@@ -1046,7 +1236,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         const lastAudio = audios[audios.length - 1];
         if (lastAudio) lastAudio.play().catch(() => {});
       } else if (data.tts_text) {
-        speakBazText(data.tts_text);
+        speakBazText(data.tts_text, { owner: state.messages.length - 1 });
       }
     }
   }
@@ -1874,6 +2064,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     if (!_session) {
       const _sents = _splitSentences(ttsText);
       _session = { sentences: _sents, idx: 0, speaking: false, paused: false,
+                   owner: (callbacks.owner != null ? callbacks.owner : null),
                    callbacks: { onStart: callbacks.onStart, onEnd: callbacks.onEnd, onError: callbacks.onError } };
       _playback = _session;
       if (_sents.length > 1) return speakBazText(_sents[0], { ...callbacks, _session });
@@ -8259,11 +8450,13 @@ window.__bazStreamVoice = {
     var autoRead = opts.autoSpeak !== false && (!window.BazStreamTTS || window.BazStreamTTS.autoReadEnabled(localStorage));
     var pipe = (autoRead && window.BazStreamTTS) ? window.BazStreamTTS.createPipeline({
       speak: function (txt, cb) { if (typeof window.__bazSpeakBazText === "function") window.__bazSpeakBazText(txt, cb); else cb.onEnd(); },
-      prepare: function (txt) { try { if (window.NativeBridge && window.NativeBridge.prewarm) window.NativeBridge.prewarm(txt); } catch (_) {} return txt; },
-      onMetrics: function (m) { try { localStorage.setItem("baz268_stream_metrics", JSON.stringify(m)); } catch (_) {} if (opts.onMetrics) opts.onMetrics(m); }
+      prepare: function (txt) { try { if (window.NativeBridge && window.NativeBridge.prewarm) window.NativeBridge.prewarm(txt, localStorage.getItem("baz_fatiman_voice") || "female2", parseFloat(localStorage.getItem("baz_speech_rate") || "0.95"), parseFloat(localStorage.getItem("baz_speech_pitch") || "0.90")); } catch (_) {} return txt; },
+      pauseCurrent: function () { if (window.__bazPausePlaybackForListen) window.__bazPausePlaybackForListen("user-pause"); },
+      resumeCurrent: function () { if (window.__bazResumePlayback) window.__bazResumePlayback(); },
+      onMetrics: function (m) { try { localStorage.setItem("baz269_stream_metrics", JSON.stringify(m)); localStorage.setItem("baz268_stream_metrics", JSON.stringify(m)); } catch (_) {} if (opts.onMetrics) opts.onMetrics(m); }
     }) : null;
     window.__baz268Pipeline = pipe;
-    var r = await fetch(apiBase + "/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify({ message: opts.message || "", history: opts.history || [], language: opts.language || "ht", research_mode: Boolean(opts.research_mode), region_profile: lsGet("baz_region_profile", null) }), signal: opts.signal });
+    var r = await fetch(apiBase + "/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify(Object.assign({ message: opts.message || "", history: opts.history || [], language: opts.language || "ht", research_mode: Boolean(opts.research_mode), region_profile: lsGet("baz_region_profile", null) }, opts.payload || {})), signal: opts.signal });
     if (!r.ok || !r.body) throw new Error("stream HTTP " + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", evName = "message", finalData = null;
     while (true) {
