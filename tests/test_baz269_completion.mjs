@@ -78,7 +78,7 @@ t("worker stream: main payload parity, intent-chunked vs token labeled, full don
   assert.ok(worker.includes('stream_mode: intentTurn ? "intent-chunked" : "token"'));
   assert.ok(worker.includes("detectConnectedIntent(message)"));
   assert.ok(worker.includes("resolveLocationWithCoords(\n        request, body?.location_coords"));
-  assert.ok(worker.includes('route_reason: "stream_main"'));
+  assert.ok(worker.includes('"stream_main"'));
   assert.ok(worker.includes("extractSuggestions(full.trim(), userLang)"));
 });
 

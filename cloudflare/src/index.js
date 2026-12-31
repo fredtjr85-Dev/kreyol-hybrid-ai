@@ -91,7 +91,7 @@ const FEW_SHOT = [
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-BAZ-OpenRouter-Key",
 };
 
 function json(data, status = 200) {
@@ -983,6 +983,122 @@ function getModelCandidates(env) {
     duckai: "gpt-4o-mini",
   };
 }
+
+
+// ---- 2.5.20 OpenRouter smart switching (BYOK, free-only) ----
+// Honest zero-cost: OpenRouter free models still need an API key and are
+// rate-limited (20/min; 50/day, 1000/day after $10 lifetime credits).
+// Fred's key must never serve other users, so there is NO env-key path:
+// each user supplies their own key per request (header, transient, never
+// stored/logged). Only $0-priced models are ever requested: catalog filter
+// prompt=0 AND completion=0, models fallback array free-only, provider
+// max_price 0. Catalog is fetched live and cached 6h so the roster stays
+// updated as free models change.
+const OR_CATALOG_URL = "https://openrouter.ai/api/v1/models";
+const OR_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+let _orCatalog = { at: 0, models: [] };
+function _orIsFree(m) {
+  const pr = m?.pricing || {};
+  const out = m?.architecture?.output_modalities || ["text"];
+  return Number(pr.prompt) === 0 && Number(pr.completion) === 0
+    && out.includes("text") && !/lyria|music|audio-gen/i.test(m?.id || "")
+    && !(m?.expiration_date && Date.parse(m.expiration_date) < Date.now());
+}
+function _orClassify(prompt, isReport) {
+  const q = String(prompt || "");
+  if (isReport || q.length > 1200 || /\b(rapò|rapport|report|atik|article|ese|essay|plan detaye|detailed plan)\b/i.test(q)) return "long";
+  if (/```|\b(kòd|code|coding|javascript|python|java|bug|debug|fonksyon|function|api|sql|html|css|erè|error|script)\b/i.test(q)) return "code";
+  if (/\b(kalkile|calculate|matematik|math|pwouve|prove|rezonman|reasoning|lojik|logic|pwobabilite|probability|ekwasyon|equation)\b/i.test(q) || /\d+\s*[+\-*/x×]\s*\d+/.test(q)) return "reasoning";
+  if (q.length <= 80) return "fast";
+  return "general";
+}
+function _orScore(m, task) {
+  const id = String(m.id || "").toLowerCase();
+  const aa = m.benchmarks?.artificial_analysis || {};
+  const ctx = Math.min(Number(m.context_length) || 0, 1048576) / 1048576;
+  const sizeB = Number((id.match(/(\d+(?:\.\d+)?)b\b/) || [])[1] || 0);
+  let sc = ctx * 20 + Math.min(sizeB, 600) / 30
+    + (aa.intelligence_index || 0) * 1.2 + (aa.multilingual_index || 0)
+    + ((m.supported_parameters || []).includes("tools") ? 4 : 0)
+    + ((m.architecture?.input_modalities || []).includes("image") ? 3 : 0)
+    + Math.max(0, 6 - (Date.now() / 1000 - (m.created || 0)) / 86400 / 30);
+  if (task === "code") sc += (aa.coding_index || 0) * 1.5 + (/coder|code|glm|flint|toolcall/.test(id) ? 18 : 0);
+  if (task === "reasoning") sc += (/reasoning|thinking|intellect|ultra|glm/.test(id) ? 16 : 0);
+  if (task === "long") sc += ctx * 30 + (/ultra|glm|intellect|nemotron-3/.test(id) ? 10 : 0);
+  if (task === "fast") sc += (/flash|lightning|nano|mini|lfm|gemma/.test(id) ? 16 : 0) - Math.min(sizeB, 600) / 60;
+  if (task === "general") sc += (/gemma|glm|nemotron|intellect/.test(id) ? 8 : 0);
+  if (id === "openrouter/free") sc -= 5; // explicit ranked picks first; router is safety net
+  return sc;
+}
+function _orRank(models, task, mode) {
+  const t = ["code","reasoning","long","fast"].includes(mode) ? mode : task;
+  return (models || []).filter(_orIsFree)
+    .map((m) => ({ id: m.id, name: m.name || m.id, context: m.context_length || 0,
+      vision: (m.architecture?.input_modalities || []).includes("image"),
+      tools: (m.supported_parameters || []).includes("tools"),
+      score: Math.round(_orScore(m, t) * 10) / 10 }))
+    .sort((a, b) => b.score - a.score);
+}
+async function _orFreeCatalog(env) {
+  if (_orCatalog.models.length && Date.now() - _orCatalog.at < 6 * 3600e3) return _orCatalog;
+  try {
+    const kv = env?.SEARCH_CACHE_KV;
+    if (kv) { const hit = await kv.get("openrouter:free-catalog:v1", "json").catch(() => null);
+      if (hit?.models?.length && Date.now() - hit.at < 6 * 3600e3) { _orCatalog = hit; return hit; } }
+    const r = await _fetchTimeout(OR_CATALOG_URL, {}, 6000);
+    if (!r.ok) throw new Error(`catalog HTTP ${r.status}`);
+    const data = await r.json();
+    const models = (data.data || []).filter(_orIsFree);
+    if (!models.length) throw new Error("no free models in catalog");
+    _orCatalog = { at: Date.now(), models };
+    if (kv) await kv.put("openrouter:free-catalog:v1", JSON.stringify(_orCatalog),
+      { expirationTtl: 21600 }).catch(() => {});
+  } catch (e) {
+    if (!_orCatalog.models.length)
+      _orCatalog = { at: Date.now(), models: [{ id: "openrouter/free", name: "Free Models Router",
+        context_length: 200000, pricing: { prompt: "0", completion: "0" },
+        architecture: { input_modalities: ["text","image"], output_modalities: ["text"] },
+        supported_parameters: ["tools"] }] };
+  }
+  return _orCatalog;
+}
+function _orRequestBody(ranked, messages, task, mode, isReport, stream) {
+  const picks = ranked.slice(0, 3).map((m) => m.id);
+  if (!picks.includes("openrouter/free")) picks.push("openrouter/free");
+  return { models: picks, messages, stream: Boolean(stream),
+    temperature: task === "code" || task === "reasoning" ? 0.3 : 0.55,
+    max_tokens: isReport ? 4096 : 1024,
+    provider: { allow_fallbacks: true, data_collection: "deny",
+      sort: (mode === "fast" || task === "fast") ? "latency" : "throughput",
+      max_price: { prompt: 0, completion: 0 } } };
+}
+async function callOpenRouterLLM(userKey, prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "", mode = "auto") {
+  const key = String(userKey || "").trim();
+  if (!/^sk-or-[A-Za-z0-9_-]{16,}$/.test(key)) throw new Error("OpenRouter BYOK key missing/invalid");
+  const task = _orClassify(prompt, isReport);
+  const catalog = await _orFreeCatalog(env);
+  const ranked = _orRank(catalog.models, task, mode);
+  const messages = [{ role: "system", content: buildSystemPrompt(deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory) }];
+  const turns = Array.isArray(history) && history.length ? history.slice(-8) : FEW_SHOT;
+  for (const t of turns) if (t && (t.role === "user" || t.role === "assistant") && String(t.content || "").trim())
+    messages.push({ role: t.role, content: String(t.content).trim() });
+  messages.push({ role: "user", content: prompt });
+  const resp = await _fetchTimeout(OR_CHAT_URL, { method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json",
+      "HTTP-Referer": "https://kreyol-hybrid-ai.fjtrealestate.workers.dev", "X-Title": "BAZ" },
+    body: JSON.stringify(_orRequestBody(ranked, messages, task, mode, isReport, false)) }, 45000);
+  if (!resp.ok) { const t = await resp.text().catch(() => "");
+    throw new Error(`OpenRouter HTTP ${resp.status}: ${t.slice(0, 140)}`); }
+  const data = await resp.json();
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content) throw new Error("OpenRouter returned empty content");
+  return { text: String(content).trim(), model: data.model || ranked[0]?.id || "openrouter/free",
+    truncated: data?.choices?.[0]?.finish_reason === "length",
+    or_task: task, or_picks: ranked.slice(0, 3).map((m) => m.id),
+    or_cost: Number(data?.usage?.cost ?? 0) };
+}
+export const __bazOpenRouter = { isFree: _orIsFree, classify: _orClassify,
+  rank: _orRank, requestBody: _orRequestBody };
 
 async function callGroqLLM(prompt, history, env, deviceClock, userLanguage, userLocation, searchContext = "", isReport = false, userMemory = "") {
   const apiKey = (env.GROQ_API_KEY || "").trim();
@@ -2840,7 +2956,7 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
   } finally { clearTimeout(timer); }
 }
 
-async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "", expandSearch = false, connected = {}) {
+async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht", userLocation = "", userMemory = "", expandSearch = false, connected = {}, opts = {}) {
   const started = Date.now();
   const cleaned = String(prompt || "").trim();
   if (!cleaned) {
@@ -2929,8 +3045,19 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
   let fallbackTriggered = false;
 
   try {
+    if (opts.openrouterKey && opts.openrouterMode !== "off") {
+      const res = await callOpenRouterLLM(opts.openrouterKey, cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory, opts.openrouterMode || "auto");
+      raw = res.text; truncated = Boolean(res.truncated);
+      routeReason = `openrouter_free:${res.model}:${res.or_task}`;
+    } else throw new Error("openrouter_not_enabled");
+  } catch (orErr) {
+    if (opts.openrouterKey) { fallbackTriggered = true;
+      console.log(JSON.stringify({ event: "openrouter_fallback", error: String(orErr).slice(0, 160) })); }
+  }
+  if (!raw) try {
     const res = await callGeminiLLM(cleaned, history, env, deviceClock, userLanguage, userLocation, searchContext, isReport, userMemory);
     raw = res.text; truncated = Boolean(res.truncated);
+    if (!raw) throw new Error("empty");
     routeReason = `gemini_live:${res.model}`;
   } catch (geminiErr) {
     console.log(JSON.stringify({ event: "gemini_live_fallback", error: String(geminiErr) }));
@@ -2985,7 +3112,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
         };
       }
     }
-  }
+  } // end if(!raw) existing Gemini/Groq/Duck fallback chain
 
   let extracted = extractSuggestions(raw, userLanguage);
   let displayText = normalizeDisplay(extracted.text);
@@ -3074,6 +3201,7 @@ export default {
         cloud_status: groqConfigured || geminiConfigured ? "cloud_ready" : "missing_cloud_api_key",
         groq_configured: groqConfigured,
         gemini_configured: geminiConfigured,
+        openrouter_byok: true, openrouter_free_only: true,
         server_tts: Boolean(ttsSpaceUrl),
         tts_server_url: ttsSpaceUrl,
         tts_proxy_url: `${url.origin}/api/tts`,
@@ -3091,6 +3219,14 @@ export default {
       });
     }
 
+    if (pathname === "/api/models/openrouter" && request.method === "GET") {
+      const task = url.searchParams.get("task") || "general";
+      const catalog = await _orFreeCatalog(env);
+      return json({ provider: "openrouter", zero_cost: true, byok_required: true,
+        note: "Free models need your own OpenRouter key; limits 20/min, 50/day (1000/day after $10 lifetime credits). BAZ never uses a shared key.",
+        catalog_updated_at: new Date(catalog.at).toISOString(),
+        task, models: _orRank(catalog.models, task, task).slice(0, 12) });
+    }
     if (pathname === "/api/config" && request.method === "GET") {
       const ttsSpaceUrl = String(env.TTS_SPACE_URL || "").trim().replace(/\/+$/, "");
       const ttsCandidates = [
@@ -3507,7 +3643,9 @@ export default {
         userLocation,
         body?.user_memory || "",
         Boolean(body?.expand_search || body?.research_mode),
-        body?.connected || {}
+        body?.connected || {},
+        { openrouterKey: request.headers.get("x-baz-openrouter-key") || "",
+          openrouterMode: String(body?.openrouter_mode || "auto") }
       );
       result.language = userLang;
       if (userLocation) result.location = userLocation;
@@ -3629,7 +3767,10 @@ export default {
       const targetLabel = LANG_LABELS[targetCode] || "Kreyòl Ayisyen";
       const t0 = Date.now();
       const groqKey = (env.GROQ_API_KEY || "").trim();
-      const model = env.LLM_GROQ_MODEL || "openai/gpt-oss-120b";
+      const orKey = (request.headers.get("x-baz-openrouter-key") || "").trim();
+      const orMode = String(body?.openrouter_mode || "auto");
+      const useOR = /^sk-or-[A-Za-z0-9_-]{16,}$/.test(orKey) && orMode !== "off";
+      const model = useOR ? "openrouter/free" : (env.LLM_GROQ_MODEL || "openai/gpt-oss-120b");
       const sys = `Ou se yon tradiktè natirèl ekspè. Tradui tèks la natirèlman nan ${targetLabel} (pa tradui mo pou mo). Retounen sèlman tradiksyon an, san kòmantè.`;
       if (!groqKey) return json({ error: "GROQ_API_KEY missing" }, 503);
       try {
@@ -3700,7 +3841,7 @@ export default {
           const send = (ev, data) => {
             try { controller.enqueue(sse(ev, data)); } catch {}
           };
-          send("meta", { model, provider: "groq", language: userLang, t0,
+          send("meta", { model, provider: useOR ? "openrouter" : "groq", language: userLang, t0,
                          stream_mode: intentTurn ? "intent-chunked" : "token" });
           const emitTurn = (fb, streamMode) => {
             const txt = String(fb?.response || "");
@@ -3715,12 +3856,13 @@ export default {
           };
           const runIntentTurn = async () => {
             const fb = await runChatTurn(message, history, env, body?.device_clock || null,
-              userLang, userLocation, body?.user_memory || "", expandSearch, connected);
+              userLang, userLocation, body?.user_memory || "", expandSearch, connected,
+              { openrouterKey: orKey, openrouterMode: orMode });
             fb.language = userLang; if (userLocation) fb.location = userLocation;
             emitTurn(fb, "intent-chunked");
           };
 
-          if (!groqKey || intentTurn) {
+          if ((!groqKey && !useOR) || intentTurn) {
             try { await runIntentTurn(); }
             catch (err) { send("error", { error: String(err?.message || err) }); }
             controller.close();
@@ -3748,19 +3890,17 @@ export default {
               })).filter((h) => h.content),
               { role: "user", content: message.slice(0, 4000) },
             ];
-            const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            const orTask = _orClassify(message, Boolean(body?.research_mode));
+            const orBody = useOR ? _orRequestBody(_orRank((await _orFreeCatalog(env)).models, orTask, orMode),
+              messages, orTask, orMode, Boolean(body?.research_mode), true) : null;
+            const upstream = await fetch(useOR ? OR_CHAT_URL : "https://api.groq.com/openai/v1/chat/completions", {
               method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${groqKey}`,
-              },
-              body: JSON.stringify({
-                model,
-                stream: true,
-                temperature: 0.55,
-                max_tokens: body?.research_mode ? 1800 : 600,
-                messages,
-              }),
+              headers: { "Content-Type": "application/json",
+                Authorization: `Bearer ${useOR ? orKey : groqKey}`,
+                ...(useOR ? { "HTTP-Referer": "https://kreyol-hybrid-ai.fjtrealestate.workers.dev", "X-Title": "BAZ" } : {}) },
+              body: JSON.stringify(useOR ? orBody : {
+                model, stream: true, temperature: 0.55,
+                max_tokens: body?.research_mode ? 1800 : 600, messages }),
             });
             if (!upstream.ok || !upstream.body) {
               await runIntentTurn(); // upstream fail: full main path, chunked
@@ -3841,7 +3981,7 @@ export default {
               user_text: message,
               response: extracted.text,
               tts_text: userLang === "ht" ? normalizeKreyolTextV2(extracted.text) : extracted.text,
-              backend: "cloud", badge: "☁️ Cloud", route_reason: "stream_main",
+              backend: "cloud", badge: "☁️ Cloud", route_reason: useOR ? "stream_openrouter_free" : "stream_main",
               fallback_triggered: false, is_report: false, expanded_search: false,
               sources: [], suggestions: finishReason === "length" ? ["Kontinye"] : extracted.suggestions,
               audio_url: null, audio_base64: null,

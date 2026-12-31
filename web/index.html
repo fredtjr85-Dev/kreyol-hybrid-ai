@@ -569,6 +569,25 @@
         </div>
       </section>
     </div>
+        <div class="group settings-card" id="baz270-openrouter-card">
+          <span class="group-title">Modèl OpenRouter (gratis, kle pa w)</span>
+          <p><small>BAZ chwazi pi bon modèl gratis la selon travay la (kòd, rezonman, rapò long, vitès) epi li mete ajou lis la otomatikman. Ou bezwen pwòp kle OpenRouter ou — BAZ pa janm sèvi ak kle yon lòt moun. Limit gratis: 20/min, 50/jou (1000/jou apre $10 kredi yon fwa). San kle, BAZ kontinye ak Gemini/Groq gratis.</small></p>
+          <label>Mòd
+            <select id="baz270-or-mode">
+              <option value="auto">Otomatik entelijan (rekòmande)</option>
+              <option value="fast">Vitès</option>
+              <option value="code">Kòd</option>
+              <option value="reasoning">Rezonman / Matematik</option>
+              <option value="long">Rapò long</option>
+              <option value="off">Fèmen (Gemini/Groq sèlman)</option>
+            </select>
+          </label>
+          <label>Kle OpenRouter ou (rete sou aparèy la)
+            <input id="baz270-or-key" type="password" autocomplete="off" placeholder="sk-or-..." />
+          </label>
+          <button id="baz270-or-clear" class="btn btn-sm" type="button">Efase kle a</button>
+          <span id="baz270-or-status" role="status"></span>
+        </div>
     <div id="settings-save-bar" class="drawer-save-bar">
       <span id="settings-save-status" class="save-status-text">Paramèt yo sove</span>
       <button id="save-settings-btn" class="btn btn-primary save-settings-btn" type="button">Aplike &amp; Sove</button>

@@ -992,8 +992,10 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     try {
       const r = await fetch(`${state.apiUrl}/api/chat/stream`, {
         method: "POST", signal,
-        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify(payload),
+        headers: Object.assign({ "Content-Type": "application/json", Accept: "text/event-stream" },
+          window.__bazORHeaders ? window.__bazORHeaders() : {}),
+        body: JSON.stringify(Object.assign({}, payload,
+          { openrouter_mode: localStorage.getItem("baz_openrouter_mode") || "auto" })),
       });
       if (!r.ok || !r.body) throw new Error(`stream HTTP ${r.status}`);
       const reader = r.body.getReader(), dec = new TextDecoder();
@@ -1157,8 +1159,10 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
             opts._streamSpoken = Boolean(streamErr.spoken);
           } else {
             const res = await fetch(`${state.apiUrl}/api/chat`, {
-              method: "POST", headers: { "Content-Type": "application/json" },
-              signal: myAbort.signal, body: JSON.stringify(payload),
+              method: "POST", headers: Object.assign({ "Content-Type": "application/json" },
+                window.__bazORHeaders ? window.__bazORHeaders() : {}),
+              signal: myAbort.signal, body: JSON.stringify(Object.assign({}, payload,
+                { openrouter_mode: localStorage.getItem("baz_openrouter_mode") || "auto" })),
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             data = await res.json();
@@ -9046,4 +9050,37 @@ setTimeout(attachBaz260Triggers,800);
   }
   new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
   setTimeout(mount,600);
+})();
+
+/* 2.5.20 OpenRouter BYOK: key stays on-device, sent per-request header
+   only, never in payload/history/logs. Function only; Antigravity styles. */
+(function(){
+  window.__bazORHeaders=function(){
+    try{ var k=(localStorage.getItem("baz_openrouter_key")||"").trim();
+      return /^sk-or-[A-Za-z0-9_-]{16,}$/.test(k)?{"X-BAZ-OpenRouter-Key":k}:{}; }catch(_){return{};}
+  };
+  function wire(){
+    var mode=document.getElementById("baz270-or-mode"),
+        key=document.getElementById("baz270-or-key"),
+        clear=document.getElementById("baz270-or-clear"),
+        status=document.getElementById("baz270-or-status");
+    if(!mode||!key) return;
+    mode.value=localStorage.getItem("baz_openrouter_mode")||"auto";
+    var saved=localStorage.getItem("baz_openrouter_key")||"";
+    if(saved){ key.placeholder="•••••••• (kle sove sou aparèy la)"; if(status)status.textContent="Kle aktif"; }
+    mode.addEventListener("change",function(){localStorage.setItem("baz_openrouter_mode",mode.value);});
+    key.addEventListener("change",function(){
+      var v=key.value.trim();
+      if(!v) return;
+      if(!/^sk-or-[A-Za-z0-9_-]{16,}$/.test(v)){ if(status)status.textContent="Kle a pa valid (dwe kòmanse sk-or-)"; return; }
+      localStorage.setItem("baz_openrouter_key",v); key.value="";
+      key.placeholder="•••••••• (kle sove sou aparèy la)";
+      if(status)status.textContent="Kle sove sou aparèy la sèlman";
+    });
+    if(clear)clear.addEventListener("click",function(){
+      localStorage.removeItem("baz_openrouter_key"); key.value="";
+      key.placeholder="sk-or-..."; if(status)status.textContent="Kle efase";
+    });
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wire); else wire();
 })();
