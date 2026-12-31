@@ -2034,7 +2034,32 @@ function expandQueryHT(q){ return String(q||"")
 // ~1 req/5s limit, no cache/coalescing, recap/Moun sent {q} -> 400.
 const SEARCH_CACHE_TTL_MS = 15 * 60 * 1000;      // fresh
 const SEARCH_CACHE_STALE_MS = 60 * 60 * 1000;    // stale-while-revalidate window
-const _searchCache = new Map();                  // key -> {t, value}
+const _searchCache = new Map();                  // key -> {t, value} (per-isolate L1)
+// 2.5.15 partials logged (2026-12-31 live deploy Step 1): search ~3.0s
+// (was 10.04s), cache_hit false on repeats = per-isolate Map miss across
+// isolates. Fix: caches.default edge L2 (shared per colo) + fast deadline
+// 4.5s->2.4s so first (partial) results land <2.5s. NO deploy until reviewed.
+let _edgeCacheOverride = null;
+function _edgeCache() {
+  if (_edgeCacheOverride) return _edgeCacheOverride;
+  try { return (typeof caches !== "undefined" && caches.default) || null; } catch { return null; }
+}
+function _edgeKey(key) {
+  return new Request("https://baz-cache.invalid/search/" + encodeURIComponent(key));
+}
+async function _edgeGet(key) {
+  const c = _edgeCache(); if (!c) return null;
+  try { const r = await c.match(_edgeKey(key)); if (!r) return null;
+    const d = await r.json(); return (d && d.t && d.value) ? d : null; } catch { return null; }
+}
+function _edgePut(key, entry, ctx) {
+  const c = _edgeCache(); if (!c) return;
+  const put = Promise.resolve().then(() => c.put(_edgeKey(key),
+    new Response(JSON.stringify(entry), { headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "public, max-age=3600" } }))).catch(() => {});
+  try { if (ctx && ctx.waitUntil) ctx.waitUntil(put); } catch {}
+}
 const _searchInflight = new Map();               // key -> Promise (coalescing)
 function _normSearchBody(body) {
   const b = body || {};
@@ -2051,14 +2076,18 @@ function _searchCacheKey(query, tab, body) {
 // Cache 15m fresh; stale up to 60m served immediately while one
 // background revalidate refreshes it (SWR). Concurrent same-key
 // callers coalesce onto one producer run.
-async function _cachedSearch(key, producer, now = Date.now()) {
-  const hit = _searchCache.get(key);
+async function _cachedSearch(key, producer, now = Date.now(), ctx = null) {
+  let hit = _searchCache.get(key);
+  if (!hit || now - hit.t >= SEARCH_CACHE_STALE_MS) {
+    const edge = await _edgeGet(key);           // L2: survives isolate churn
+    if (edge && (!hit || edge.t > hit.t)) { hit = edge; _searchCache.set(key, edge); }
+  }
   if (hit && now - hit.t < SEARCH_CACHE_TTL_MS)
     return { value: hit.value, cache_hit: true, cache_stale: false };
   if (hit && now - hit.t < SEARCH_CACHE_STALE_MS) {
     if (!_searchInflight.has(key)) {
       const p = Promise.resolve().then(producer)
-        .then((v) => { _searchCache.set(key, { t: now, value: v }); return v; })
+        .then((v) => { const e = { t: now, value: v }; _searchCache.set(key, e); _edgePut(key, e, ctx); return v; })
         .catch(() => hit.value).finally(() => _searchInflight.delete(key));
       _searchInflight.set(key, p);
     }
@@ -2067,7 +2096,7 @@ async function _cachedSearch(key, producer, now = Date.now()) {
   if (_searchInflight.has(key))
     return { value: await _searchInflight.get(key), cache_hit: true, cache_stale: false, coalesced: true };
   const p = Promise.resolve().then(producer)
-    .then((v) => { _searchCache.set(key, { t: now, value: v }); return v; })
+    .then((v) => { const e = { t: now, value: v }; _searchCache.set(key, e); _edgePut(key, e, ctx); return v; })
     .finally(() => _searchInflight.delete(key));
   _searchInflight.set(key, p);
   return { value: await p, cache_hit: false, cache_stale: false };
@@ -2133,6 +2162,7 @@ function _gdeltQueued(url, signal) {
 }
 export const __bazSearch = { normBody: _normSearchBody, cacheKey: _searchCacheKey,
   cached: _cachedSearch, runJobs: _runSearchJobs, gdeltQueued: _gdeltQueued,
+  setEdgeCache: (c) => { _edgeCacheOverride = c; }, edgeGet: _edgeGet,
   gdeltStats: _gdeltStats, setGdeltSpacing: (ms) => { _gdeltSpacingMs = ms; },
   reset: () => { _searchCache.clear(); _searchInflight.clear(); _gdeltCache.clear();
     _gdeltInflight.clear(); _gdeltLastStart = 0; _gdeltChain = Promise.resolve();
@@ -2636,7 +2666,7 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
     }
     const _run = await _runSearchJobs(jobs, {
       cap: fast ? 12 : 20, concurrency: 6,
-      timeoutMs: fast ? 2500 : 3500, deadlineMs: fast ? 4500 : 7000 });
+      timeoutMs: fast ? 1800 : 3500, deadlineMs: fast ? 2400 : 7000 }); // 2.5.15: first results <2.5s
     const lists = _run.lists;
     gatherConnectedSources.lastMetrics = { ms: Date.now() - _t0,
       upstream: _run.started, jobs: jobs.length, completed: _run.completed,
@@ -2894,7 +2924,7 @@ async function runChatTurn(prompt, history, env, deviceClock, userLanguage = "ht
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
 
@@ -3276,7 +3306,7 @@ export default {
         return { results: (byTab[tab] || all).slice(0, 24),
           metrics: gatherConnectedSources.lastMetrics || {} };
       };
-      const cached = await _cachedSearch(_searchCacheKey(query, tab, body), produce);
+      const cached = await _cachedSearch(_searchCacheKey(query, tab, body), produce, Date.now(), ctx);
       const m = cached.value.metrics || {};
       return json({ query, tab, results: cached.value.results,
         diag: { search_ms: Date.now() - t0,
