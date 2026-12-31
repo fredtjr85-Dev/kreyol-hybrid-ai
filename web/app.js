@@ -5679,15 +5679,26 @@ console.log(data.backend, data.response, data.audio_url);`;
     var sp = el("div", "baz190-sponsor", "Sponsor — espas rezève, dezaktive (pa gen piblisite kounye a).");
     grid.appendChild(sp);
   }
+  var searchAbort = null, searchSeq = 0;
   function doSearch(q) {
     lastQuery = q;
     var grid = document.getElementById("baz190-results");
     if (grid) grid.textContent = "M ap chèche pou ou...";
+    if (searchAbort) searchAbort.abort(); // cancel stale query/tab
+    searchAbort = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var seq = ++searchSeq, t0 = Date.now();
     fetch(apiBase() + "/api/search", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: q, tab: searchTab })
-    }).then(function (r) { return r.json(); }).then(renderSearch)
-      .catch(function () { if (grid) grid.textContent = "M pa ka chèche kounye a — verifye koneksyon w, apre eseye ankò."; });
+      body: JSON.stringify({ query: q, tab: searchTab }),
+      signal: searchAbort ? searchAbort.signal : undefined
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (seq !== searchSeq) return; // stale response, newer search owns UI
+      window.__bazSearchDiag = { ms: Date.now() - t0, diag: (d && d.diag) || null };
+      renderSearch(d);
+    }).catch(function (e) {
+      if (seq !== searchSeq || (e && e.name === "AbortError")) return;
+      if (grid) grid.textContent = "M pa ka chèche kounye a — verifye koneksyon w, apre eseye ankò.";
+    });
   }
   function buildSearchPanel() {
     if (searchPanel) return searchPanel;
@@ -5712,6 +5723,13 @@ console.log(data.backend, data.response, data.audio_url);`;
     var go = el("button", "btn-send", "Chèche"); go.type = "submit";
     form.appendChild(input); form.appendChild(go);
     form.addEventListener("submit", function (e) { e.preventDefault(); if (input.value.trim()) doSearch(input.value.trim()); });
+    var deb = null;
+    input.addEventListener("input", function () {
+      clearTimeout(deb);
+      var v = input.value.trim();
+      if (v.length < 3) return;
+      deb = setTimeout(function () { doSearch(v); }, 350); // debounce typing
+    });
     searchPanel.appendChild(form);
     var grid = el("div", "baz190-grid"); grid.id = "baz190-results";
     grid.textContent = "Ekri sa w ap chèche a — rezilta yo ap parèt isit la, pa nan chat la.";
@@ -8475,7 +8493,7 @@ function loadMoun(row,cat){
   var q=cat==="Tout"?"Haitian personalities trending positive culture music diaspora":
     "Haitian "+cat+" personalities trending positive";
   fetch(((document.getElementById("api-url-input")||{}).value||"")+"/api/search",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({q:q,tab:"Tout"})}).then(function(r){return r.ok?r.json():null})
+    body:JSON.stringify({query:q,tab:"tout"})}).then(function(r){return r.ok?r.json():null})
   .then(function(d){
     var items=((d&&(d.results||d.items))||[]).slice(0,8);
     if(!items.length){row.innerHTML='<small class="baz253-sub">Pa gen rezilta kounye a — eseye yon lòt kategori.</small>';return}
@@ -8633,10 +8651,10 @@ document.addEventListener("click",function(e){
   var title=(document.querySelector(".baz255-modal-wrap h3")||{}).textContent||"Match";
   var q=function(tab,suffix){return fetch(apiBase()+"/api/search",{method:"POST",
     headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({q:title+suffix,tab:tab})})
+    body:JSON.stringify({query:title+suffix,tab:tab})})
     .then(function(r){return r.ok?r.json():null})
     .then(function(d){return (d&&(d.results||d.items))||[]}).catch(function(){return[]})};
-  Promise.all([q("Videyo"," highlights video"),q("Tout"," stats recap")]).then(function(lists){
+  Promise.all([q("videyo"," highlights video"),q("tout"," stats recap")]).then(function(lists){
     var ranked=window.BazMediaHooks?BazMediaHooks.rankRecaps(lists[0].concat(lists[1]),{title:title})
       :lists[0].concat(lists[1]).slice(0,2);
     if(ranked.length)baz261OpenRecaps(ranked);

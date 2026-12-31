@@ -2027,16 +2027,122 @@ function detectConnectedIntent(text){
 function expandQueryHT(q){ return String(q||"")
   .replace(/Ayiti/gi,"Ayiti Haiti Haïti").replace(/Pòtoprens|Potoprens/gi,"Port-au-Prince Pòtoprens")
   .replace(/nouvèl|nouvel/gi,"news actualités nouvèl"); }
+
+// ---- BAZ 2.5.14 search speed: contract, caps, GDELT queue, cache ----
+// Before (2026-12-31 investigation, live): /api/search ~10.04s single,
+// ~28-32 upstream fetches/search, GDELT fired 4x concurrent vs its
+// ~1 req/5s limit, no cache/coalescing, recap/Moun sent {q} -> 400.
+const SEARCH_CACHE_TTL_MS = 15 * 60 * 1000;      // fresh
+const SEARCH_CACHE_STALE_MS = 60 * 60 * 1000;    // stale-while-revalidate window
+const _searchCache = new Map();                  // key -> {t, value}
+const _searchInflight = new Map();               // key -> Promise (coalescing)
+function _normSearchBody(body) {
+  const b = body || {};
+  const query = String(b.query || b.q || "").trim().slice(0, 200);
+  const tabRaw = String(b.tab || "tout").trim().toLowerCase();
+  const tab = ["tout","imaj","videyo","sit","nouvel","tandans"].includes(tabRaw) ? tabRaw : "tout";
+  return { query, tab, param_mismatch: !b.query && !!b.q ? "q->query" : "" };
+}
+function _searchCacheKey(query, tab, body) {
+  const norm = String(query || "").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  return [norm, tab, body?.region || "", body?.city || ""].join("|");
+}
+// Cache 15m fresh; stale up to 60m served immediately while one
+// background revalidate refreshes it (SWR). Concurrent same-key
+// callers coalesce onto one producer run.
+async function _cachedSearch(key, producer, now = Date.now()) {
+  const hit = _searchCache.get(key);
+  if (hit && now - hit.t < SEARCH_CACHE_TTL_MS)
+    return { value: hit.value, cache_hit: true, cache_stale: false };
+  if (hit && now - hit.t < SEARCH_CACHE_STALE_MS) {
+    if (!_searchInflight.has(key)) {
+      const p = Promise.resolve().then(producer)
+        .then((v) => { _searchCache.set(key, { t: now, value: v }); return v; })
+        .catch(() => hit.value).finally(() => _searchInflight.delete(key));
+      _searchInflight.set(key, p);
+    }
+    return { value: hit.value, cache_hit: true, cache_stale: true };
+  }
+  if (_searchInflight.has(key))
+    return { value: await _searchInflight.get(key), cache_hit: true, cache_stale: false, coalesced: true };
+  const p = Promise.resolve().then(producer)
+    .then((v) => { _searchCache.set(key, { t: now, value: v }); return v; })
+    .finally(() => _searchInflight.delete(key));
+  _searchInflight.set(key, p);
+  return { value: await p, cache_hit: false, cache_stale: false };
+}
+// Run job thunks with upstream cap + concurrency limit + per-source
+// timeout; at deadline return partial results (slow sources dropped,
+// never block all on slowest).
+async function _runSearchJobs(jobs, { cap = 20, concurrency = 6, timeoutMs = 3000, deadlineMs = 7000 } = {}) {
+  const queue = jobs.slice(0, cap);
+  const lists = queue.map(() => []);
+  let next = 0, started = 0, completed = 0, timedOut = 0;
+  const deadline = Date.now() + deadlineMs;
+  async function worker() {
+    while (next < queue.length && Date.now() < deadline) {
+      const i = next++; started++;
+      const remain = Math.max(1, Math.min(timeoutMs, deadline - Date.now()));
+      let timer;
+      try {
+        const r = await Promise.race([
+          Promise.resolve().then(queue[i]).catch(() => []),
+          new Promise((res) => { timer = setTimeout(() => res(null), remain); }),
+        ]);
+        if (r === null) timedOut++; else { lists[i] = Array.isArray(r) ? r : []; completed++; }
+      } finally { clearTimeout(timer); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+  return { lists, started, completed, timedOut,
+           partial: completed < queue.length };
+}
+// GDELT: single-flight queue, min 5s spacing between starts, 15m
+// result cache, same-URL coalescing. Waits counted in diag.
+const _gdeltStats = { waits: 0, waitMs: 0, calls: 0, cacheHits: 0 };
+let _gdeltChain = Promise.resolve(), _gdeltLastStart = 0, _gdeltSpacingMs = 5000;
+const _gdeltCache = new Map(), _gdeltInflight = new Map();
+function _gdeltQueued(url, signal) {
+  const cached = _gdeltCache.get(url);
+  if (cached && Date.now() - cached.t < SEARCH_CACHE_TTL_MS) {
+    _gdeltStats.cacheHits++; return Promise.resolve(cached.value);
+  }
+  if (_gdeltInflight.has(url)) return _gdeltInflight.get(url);
+  const run = _gdeltChain.then(async () => {
+    const wait = Math.max(0, _gdeltLastStart + _gdeltSpacingMs - Date.now());
+    if (wait > 0) { _gdeltStats.waits++; _gdeltStats.waitMs += wait;
+      await new Promise((r) => setTimeout(r, wait)); }
+    _gdeltLastStart = Date.now(); _gdeltStats.calls++;
+    try {
+      const r = await fetch(url, { signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
+      if (!r.ok) return [];
+      const d = await r.json();
+      const value = (d.articles || []).map(a => ({ title: String(a.title || "").slice(0, 140), url: a.url || "",
+        snippet: String(a.domain || "GDELT"), published_at: a.seendate || "", source: a.domain || "GDELT",
+        type: "news", image: /^https?:\/\//i.test(a.socialimage || "") ? a.socialimage : "" }))
+        .filter(x => /^https?:\/\//i.test(x.url));
+      _gdeltCache.set(url, { t: Date.now(), value });
+      return value;
+    } catch { return []; }
+  });
+  _gdeltChain = run.then(() => {}, () => {});
+  _gdeltInflight.set(url, run);
+  run.finally(() => _gdeltInflight.delete(url));
+  return run;
+}
+export const __bazSearch = { normBody: _normSearchBody, cacheKey: _searchCacheKey,
+  cached: _cachedSearch, runJobs: _runSearchJobs, gdeltQueued: _gdeltQueued,
+  gdeltStats: _gdeltStats, setGdeltSpacing: (ms) => { _gdeltSpacingMs = ms; },
+  reset: () => { _searchCache.clear(); _searchInflight.clear(); _gdeltCache.clear();
+    _gdeltInflight.clear(); _gdeltLastStart = 0; _gdeltChain = Promise.resolve();
+    _gdeltStats.waits = 0; _gdeltStats.waitMs = 0; _gdeltStats.calls = 0; _gdeltStats.cacheHits = 0; } };
+
 async function fetchGdelt(query,signal,opts={}){
-  try{ const q=opts.domain?`domain:${opts.domain} ${query||""}`.trim():(opts.world?query:query+" (sourcecountry:HT OR Haiti)");
-    const u="https://api.gdeltproject.org/api/v2/doc/doc?query="+encodeURIComponent(q)+
-    "&mode=ArtList&maxrecords=12&format=json&sort=DateDesc&timespan=2d";
-    const r=await fetch(u,{signal,headers:{"User-Agent":`BazVoiceAssistant/${CURRENT_APP_VERSION}`}});
-    if(!r.ok) return []; const d=await r.json();
-    return (d.articles||[]).map(a=>({title:String(a.title||"").slice(0,140),url:a.url||"",
-      snippet:String(a.domain||"GDELT"),published_at:a.seendate||"",source:a.domain||"GDELT",type:"news",image:/^https?:\/\//i.test(a.socialimage||"")?a.socialimage:""}))
-      .filter(s=>/^https?:\/\//i.test(s.url));
-  }catch{return[];}
+  const q=opts.domain?`domain:${opts.domain} ${query||""}`.trim():(opts.world?query:query+" (sourcecountry:HT OR Haiti)");
+  const u="https://api.gdeltproject.org/api/v2/doc/doc?query="+encodeURIComponent(q)+
+  "&mode=ArtList&maxrecords=12&format=json&sort=DateDesc&timespan=2d";
+  return _gdeltQueued(u, signal);
 }
 // 2.5.13 link audit: only verified active/allowed public RSS/API/oEmbed
 // sources are wired. Blocked/unauthorized platforms were removed at
@@ -2442,68 +2548,78 @@ async function fetchSportsFree(opts={},signal){
 
 async function gatherConnectedSources(query, mode, userLocation = "", opts = {}) {
   const q = String(query || "").replace(/(fè|fe)?\s*rechèch pwofon sou|deep research( on)?|ki nouvèl jodi a\??/gi, "").trim() || String(query || "");
-  const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), 9500);
+  const ac = new AbortController(); const _t0 = Date.now(); const timer = setTimeout(() => ac.abort(), opts.fast ? 5000 : 8000);
   const enc = encodeURIComponent;
   const loc = String(userLocation || "").trim();
   try {
-    const jobs = [];
-    if (mode === "weather") jobs.push(fetchWeatherFree({city:opts.city||loc,lat:opts.lat,lon:opts.lon},ac.signal).then(w=>w&&w.current?
+    const jobs = []; const _jobKeys = new Set();
+    const fast = !!opts.fast;
+    // 2.5.14: jobs are thunks (not started promises) so upstream cap,
+    // concurrency and per-source timeouts are enforceable. Dedupe by
+    // thunk source: identical feed/source calls collapse (AlterPresse/
+    // HaitiLibre/VOA/GDELT/HN/Mastodon each appeared 2-3x before).
+    const addJob = (run, key) => {
+      const k = key || String(run).replace(/\s+/g, " ").slice(0, 240);
+      if (_jobKeys.has(k)) return;
+      _jobKeys.add(k); jobs.push(run);
+    };
+    if (mode === "weather") addJob(()=>fetchWeatherFree({city:opts.city||loc,lat:opts.lat,lon:opts.lon},ac.signal).then(w=>w&&w.current?
       [{title:"Meteyo "+w.place,url:w.url,snippet:w.spoken,published_at:new Date().toISOString(),
         source:"Open-Meteo",type:"weather",image:""}]:[]));
     if (mode === "sports") {
-      jobs.push(fetchSportsFree({leagues:opts.leagues,teams:opts.teams},ac.signal).then(s=>
+      addJob(()=>fetchSportsFree({leagues:opts.leagues,teams:opts.teams},ac.signal).then(s=>
         s.games.slice(0,8).map(g=>({title:g.title,url:g.url,
           snippet:`${g.league} · ${g.detail} · sous ESPN`,published_at:g.date,
           source:"ESPN",type:"sports",image:g.image}))));
-      jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml","sports",ac.signal));
-      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(q+" espò Grenadye")}&hl=fr&gl=HT&ceid=HT:fr`,"sports",ac.signal));
+      addJob(()=>_fetchRss("https://www.haitilibre.com/rss/flash.xml","sports",ac.signal));
+      addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(q+" espò Grenadye")}&hl=fr&gl=HT&ceid=HT:fr`,"sports",ac.signal));
     }
     if (mode === "news" || mode === "deep") {
       const cat = Object.keys(NEWS_CATEGORIES).find((k) => q.toLowerCase().includes(k));
       const nq = cat ? NEWS_CATEGORIES[cat] : q;
       const eq = expandQueryHT(nq);
       // Local & Haiti news — 1.9.1 Faces of Haiti priority (search source)
-      jobs.push(_siteSearchRss("facesofhaiti.online", nq, ac.signal));
+      addJob(()=>_siteSearchRss("facesofhaiti.online", nq, ac.signal));
       const _rot = HAITIAN_SOURCES.filter(x => x.mode === "search" && x.tier === 1 && x.domain !== "facesofhaiti.online");
       const _src = _rot[Math.floor(Date.now() / 86400000) % _rot.length];
-      jobs.push(_siteSearchRss(_src.domain, nq, ac.signal));
+      if(!fast) addJob(()=>_siteSearchRss(_src.domain, nq, ac.signal));
       if (opts.region && REGION_QUERIES[opts.region] && opts.region !== "ayiti")
-        jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq + " " + REGION_QUERIES[opts.region])}&hl=fr&gl=HT&ceid=HT:fr`, "regional", ac.signal));
-      if (opts.city) jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq + " " + String(opts.city).slice(0, 60))}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
-      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(nq)}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
-      jobs.push(_fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal));
-      jobs.push(_fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal));
-      jobs.push(_fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal));
-      for(const src of HAITIAN_SOURCES.filter(x=>x.mode==="rss"&&x.tier<=2).slice(0,6)) jobs.push(_fetchRss(src.feed,"local",ac.signal));
-      jobs.push(_fetchRss(WORLD_RSS[0].feed,"regional",ac.signal));
-      jobs.push(fetchGdelt(eq,ac.signal,{world:true}));
+        addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(nq + " " + REGION_QUERIES[opts.region])}&hl=fr&gl=HT&ceid=HT:fr`, "regional", ac.signal));
+      if (opts.city) addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(nq + " " + String(opts.city).slice(0, 60))}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
+      addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(nq)}&hl=fr&gl=HT&ceid=HT:fr`, "local", ac.signal));
+      addJob(()=>_fetchRss("https://www.alterpresse.org/spip.php?page=backend", "local", ac.signal), "rss:https://www.alterpresse.org/spip.php?page=backend");
+      addJob(()=>_fetchRss("https://www.haitilibre.com/rss/flash.xml", "local", ac.signal), "rss:https://www.haitilibre.com/rss/flash.xml");
+      addJob(()=>_fetchRss("https://www.voanouvel.com/api/z-$qre$e_q", "local", ac.signal), "rss:https://www.voanouvel.com/api/z-$qre$e_q");
+      for(const src of HAITIAN_SOURCES.filter(x=>x.mode==="rss"&&x.tier<=2).slice(0,6)) addJob(()=>_fetchRss(src.feed,"local",ac.signal), "rss:"+src.feed);
+      addJob(()=>_fetchRss(WORLD_RSS[0].feed,"regional",ac.signal));
+      if(!fast) addJob(()=>fetchGdelt(eq,ac.signal,{world:true}));
       if (loc) {
-        jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(loc + " news")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
+        addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(loc + " news")}&hl=en&gl=US&ceid=US:en`, "local", ac.signal));
       }
       // Regional news (Caribbean / Florida / Diaspora / World)
-      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(eq + " (Caribbean OR Florida OR Miami OR diaspora OR Haiti)")}&hl=en&gl=US&ceid=US:en`, "regional", ac.signal));
-      jobs.push(_fetchRss(`https://www.bing.com/news/search?q=${enc(nq)}&format=rss`, "regional", ac.signal));
-      jobs.push(fetchGdelt(eq, ac.signal));
+      addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(eq + " (Caribbean OR Florida OR Miami OR diaspora OR Haiti)")}&hl=en&gl=US&ceid=US:en`, "regional", ac.signal));
+      addJob(()=>_fetchRss(`https://www.bing.com/news/search?q=${enc(nq)}&format=rss`, "regional", ac.signal));
+      if(!fast) addJob(()=>fetchGdelt(eq, ac.signal));
     }
     if (mode === "social" || mode === "deep" || mode === "news") {
-      jobs.push(fetchMastodonPublic(q, ac.signal));
+      addJob(()=>fetchMastodonPublic(q, ac.signal));
       if (mode === "social" || mode === "deep") {
-        jobs.push(fetchHackerNewsPublic(q, ac.signal));
-        jobs.push(fetchGdelt(q, ac.signal));
+        addJob(()=>fetchHackerNewsPublic(q, ac.signal));
+        if(!fast) addJob(()=>fetchGdelt(q, ac.signal));
       }
     }
     if (mode === "deep" || mode === "media" || mode === "seo") {
       // Bagay Nouvo v2: Wikipedia is NOT news/trending — web/wiki only in deep research.
-      jobs.push(searchWebZeroCost(q, true));
-      if(mode==="deep") jobs.push(fetchScholarlyPublic(q,ac.signal));
+      addJob(()=>searchWebZeroCost(q, !fast));
+      if(mode==="deep" && !fast) addJob(()=>fetchScholarlyPublic(q,ac.signal));
     }
     if (mode === "seo") {
-      jobs.push(fetchHackerNewsPublic(q, ac.signal));
-      jobs.push(fetchMastodonPublic(q, ac.signal));
-      jobs.push(_fetchRss(`https://news.google.com/rss/search?q=${enc(q + " SEO guide strategy")}&hl=en&gl=US&ceid=US:en`, "seo", ac.signal));
+      addJob(()=>fetchHackerNewsPublic(q, ac.signal));
+      addJob(()=>fetchMastodonPublic(q, ac.signal));
+      addJob(()=>_fetchRss(`https://news.google.com/rss/search?q=${enc(q + " SEO guide strategy")}&hl=en&gl=US&ceid=US:en`, "seo", ac.signal));
     }
     if (mode === "media" || mode === "deep") {
-      jobs.push((async () => {
+      addJob(()=>(async () => {
         try {
           const u = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${enc(q)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=400&format=json`;
           const r = await fetch(u, { signal: ac.signal, headers: { "User-Agent": `BazVoiceAssistant/${CURRENT_APP_VERSION}` } });
@@ -2518,7 +2634,14 @@ async function gatherConnectedSources(query, mode, userLocation = "", opts = {})
         } catch { return []; }
       })());
     }
-    const lists = await Promise.all(jobs);
+    const _run = await _runSearchJobs(jobs, {
+      cap: fast ? 12 : 20, concurrency: 6,
+      timeoutMs: fast ? 2500 : 3500, deadlineMs: fast ? 4500 : 7000 });
+    const lists = _run.lists;
+    gatherConnectedSources.lastMetrics = { ms: Date.now() - _t0,
+      upstream: _run.started, jobs: jobs.length, completed: _run.completed,
+      timed_out: _run.timedOut, partial: _run.partial,
+      gdelt_waits: _gdeltStats.waits, gdelt_wait_ms: _gdeltStats.waitMs };
     gatherConnectedSources.lastDiag = lists.map((l) => l.length).join(",");
     const seen = new Set(), seenTitles = new Set(), out = []; let wikiCount = 0;
     // Interleave sources across feeds for better diversity (local + regional + social + web/seo)
@@ -3120,34 +3243,49 @@ export default {
 
     if (pathname === "/api/search" && request.method === "POST") {
       let body = {}; try { body = await request.json(); } catch {}
-      const query = String(body.query || "").trim().slice(0, 200);
-      const tab = ["tout","imaj","videyo","sit","nouvel","tandans"].includes(body.tab) ? body.tab : "tout";
+      // 2.5.14 contract: client sends {query,tab}; worker accepts
+      // {q} defensively and reports the mismatch in diag.
+      const { query, tab, param_mismatch } = _normSearchBody(body);
       if (!query) return json({ error: "query required" }, 400);
+      const t0 = Date.now();
       const mode = tab === "nouvel" ? "news" : tab === "tandans" ? "social" : "deep";
-      const [connected, ddg] = await Promise.all([
-        gatherConnectedSources(query, mode, body.user_location || "",
-          { region: body.region, city: body.city, topics: body.topics }).catch(() => []),
-        searchWebZeroCost(query, false).catch(() => []),
-      ]);
-      const seen = new Set(), all = [];
-      for (const s of [...connected, ...ddg.map((d) => ({ ...d, type: "web", source: "DuckDuckGo" }))]) {
-        if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
-        const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue; seen.add(k);
-        all.push({ title: String(s.title || query).slice(0, 140), url: s.url,
-          snippet: String(s.snippet || "").slice(0, 320), source: s.source || "",
-          type: s.type || "web", image: s.image || "", published_at: s.published_at || "",
-          source_label: s.source_label || s.source || "", source_tier: s.source_tier || 0,
-          rumor_label: s.rumor_label || "" });
-      }
-      const byTab = {
-        tout: all,
-        imaj: all.filter((s) => s.image || s.type === "image"),
-        videyo: all.filter((s) => s.type === "video" || /youtube\.com/.test(s.url)),
-        sit: all.filter((s) => ["web", "context", "seo"].includes(s.type)),
-        nouvel: all.filter((s) => ["local", "regional", "news"].includes(s.type)),
-        tandans: all.filter((s) => s.type === "social"),
+      const produce = async () => {
+        const [connected, ddg] = await Promise.all([
+          gatherConnectedSources(query, mode, body.user_location || "",
+            { region: body.region, city: body.city, topics: body.topics, fast: true }).catch(() => []),
+          searchWebZeroCost(query, false).catch(() => []),
+        ]);
+        const seen = new Set(), all = [];
+        for (const s of [...connected, ...ddg.map((d) => ({ ...d, type: "web", source: "DuckDuckGo" }))]) {
+          if (!s || !/^https?:\/\//i.test(s.url || "")) continue;
+          const k = s.url.split("#")[0].toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+          all.push({ title: String(s.title || query).slice(0, 140), url: s.url,
+            snippet: String(s.snippet || "").slice(0, 320), source: s.source || "",
+            type: s.type || "web", image: s.image || "", published_at: s.published_at || "",
+            source_label: s.source_label || s.source || "", source_tier: s.source_tier || 0,
+            rumor_label: s.rumor_label || "" });
+        }
+        const byTab = {
+          tout: all,
+          imaj: all.filter((s) => s.image || s.type === "image"),
+          videyo: all.filter((s) => s.type === "video" || /youtube\.com/.test(s.url)),
+          sit: all.filter((s) => ["web", "context", "seo"].includes(s.type)),
+          nouvel: all.filter((s) => ["local", "regional", "news"].includes(s.type)),
+          tandans: all.filter((s) => s.type === "social"),
+        };
+        return { results: (byTab[tab] || all).slice(0, 24),
+          metrics: gatherConnectedSources.lastMetrics || {} };
       };
-      return json({ query, tab, results: (byTab[tab] || all).slice(0, 24),
+      const cached = await _cachedSearch(_searchCacheKey(query, tab, body), produce);
+      const m = cached.value.metrics || {};
+      return json({ query, tab, results: cached.value.results,
+        diag: { search_ms: Date.now() - t0,
+          upstream_count: (m.upstream || 0) + (cached.cache_hit ? 0 : 2),
+          jobs: m.jobs || 0, completed: m.completed || 0,
+          timed_out: m.timed_out || 0, partial: !!m.partial,
+          cache_hit: cached.cache_hit, cache_stale: cached.cache_stale,
+          gdelt_waits: _gdeltStats.waits, gdelt_wait_ms: _gdeltStats.waitMs,
+          param_mismatch },
         providers: ["Faces of Haiti (sous priyorite, GDELT domain, pa scrape)", "AlterPresse/HaitiLibre/VOA/Le Nouvelliste/Juno7/Haiti24/Rezo/Haitian Times (RSS dirèk)", "UN News Americas/France24/DW/RFI (RSS monn)", "GDELT (gratis, site GDELT)", "DuckDuckGo Instant (pa rechèch web)", "Wikimedia Commons", "Mastodon/HN (rimè/sosyal etikete)", "Crossref/OpenAlex (rechèch pwofon)"],
         sponsor: { enabled: false, note: "Sponsor slot reserved, disabled; no pay-to-rank." },
         generated_at: new Date().toISOString() });
