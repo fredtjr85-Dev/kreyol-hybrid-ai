@@ -138,6 +138,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private TextToSpeech nativeTts;
     private boolean ttsReady = false;
     private volatile boolean offlineMode = false; // Phase 2.1 D: bundled UI same-origin
+    private volatile String webSource = "bundled"; // 2.5.7: bundled assets are source of truth on launch
+    private volatile boolean allowRemoteWeb = false;
     private String activeVoiceInfo = "unavailable";
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -209,12 +211,22 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     }
                 } catch (Exception ignored) {
                 }
-                // Phase 2.1 D: offline -> bundled assets/web under SAME https
-                // origin /studio (localStorage/settings + API base preserved).
-                if (offlineMode && request != null && request.getUrl() != null
+                // 2.5.7 ROOT FIX: bundled assets/web are ALWAYS source of truth on launch
+                // (online or offline). Remote UI only loads if allowRemoteWeb is true
+                // (remote versionCode > installed versionCode). API calls pass through.
+                if (request != null && request.getUrl() != null
                         && "kreyol-hybrid-ai.fjtrealestate.workers.dev".equals(request.getUrl().getHost())) {
-                    WebResourceResponse local = serveBundledWeb(request.getUrl().getPath());
-                    if (local != null) return local;
+                    String p = request.getUrl().getPath();
+                    boolean isApi = p != null && (p.startsWith("/api/") || p.equals("/health") || p.equals("/app-version") || p.startsWith("/download/"));
+                    if (!isApi && (!allowRemoteWeb || offlineMode)) {
+                        WebResourceResponse local = serveBundledWeb(p);
+                        if (local != null) { webSource = "bundled"; return local; }
+                    } else if (isApi && offlineMode) {
+                        WebResourceResponse local = serveBundledWeb(p);
+                        if (local != null) return local;
+                    } else if (!isApi && allowRemoteWeb) {
+                        webSource = "remote";
+                    }
                 }
                 return super.shouldInterceptRequest(view, request);
             }
@@ -303,6 +315,25 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 webView.clearCache(true);
                 prefs.edit().putInt("last_version_code", currentCode).apply();
             }
+            // 2.5.7: stamp versionCode; clean stale extracted web-* dirs & HTTP cache on upgrade
+            // WITHOUT clearing localStorage, history, or user settings.
+            try {
+                android.content.SharedPreferences uiPrefs = getSharedPreferences("baz_ui", Context.MODE_PRIVATE);
+                int curCode = getInstalledVersionCode();
+                int prevCode = uiPrefs.getInt("last_web_version_code", -1);
+                if (prevCode != curCode) {
+                    File[] files = getFilesDir().listFiles();
+                    if (files != null) {
+                        for (File f : files) {
+                            String n = f.getName();
+                            if (n.startsWith("web-") && !n.equals("web-" + curCode)) deleteDirRecursive(f);
+                        }
+                    }
+                    webView.clearCache(true);
+                    uiPrefs.edit().putInt("last_web_version_code", curCode).apply();
+                    Log.i("BAZ_BUNDLE", "upgraded web stamp " + prevCode + " -> " + curCode + " source=bundled");
+                }
+            } catch (Exception e) { Log.w("BAZ_BUNDLE", "stamp check failed: " + e); }
             if (!hasNetwork()) offlineMode = true;
             webView.loadUrl(BAZ_URL + (offlineMode ? "?offline=1&v=" : "?v=") + getInstalledVersionName() + "&t=" + System.currentTimeMillis());
         }
@@ -347,6 +378,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             else if (asset.endsWith(".css")) mime = "text/css";
             else if (asset.endsWith(".json")) mime = "application/json";
             else if (asset.endsWith(".png")) mime = "image/png";
+            else if (asset.endsWith(".svg")) mime = "image/svg+xml";
             else if (asset.endsWith(".gif")) mime = "image/gif";
             Map<String,String> h = new HashMap<>(); h.put("Cache-Control","no-cache");
             return new WebResourceResponse(mime,"UTF-8",200,"OK",h,is);
@@ -354,6 +386,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             Log.w("BAZ_OFFLINE","serveBundledWeb "+path+": "+e);
             return null;
         }
+    }
+    private void deleteDirRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteDirRecursive(k);
+        }
+        try { f.delete(); } catch (Exception ignored) {}
     }
     public boolean isOfflineMode() { return offlineMode; }
 
@@ -469,7 +509,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
         @JavascriptInterface public boolean isNativeLoaded() { return fatiman.isLoaded(); }
         @JavascriptInterface public boolean hasNativeModel() { return fatiman.hasEmbeddedModel(); }
-        @JavascriptInterface public String getNativeDiag() { return fatiman.diag() + " offline=" + offlineMode; }
+        @JavascriptInterface public String getNativeDiag() {
+            String ver = getInstalledVersionName().replace("-offline", "");
+            return "native=" + ver + " bundle=" + ver + " source=" + webSource + " " + fatiman.diag() + " offline=" + offlineMode;
+        }
+        @JavascriptInterface public String getBundleSource() { return webSource; }
+        @JavascriptInterface public String getBundleVersion() { return getInstalledVersionName().replace("-offline", ""); }
         @JavascriptInterface public void preloadNative() { fatiman.preloadAsync(); }
         @JavascriptInterface public boolean isNativeSttAvailable() {
             return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
@@ -667,6 +712,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
 
     private final class AndroidSystemBridge {
+        @JavascriptInterface public String getBundleVersion() { return getInstalledVersionName().replace("-offline", ""); }
+        @JavascriptInterface public String getBundleSource() { return webSource; }
+        @JavascriptInterface public String getNativeDiag() {
+            String ver = getInstalledVersionName().replace("-offline", "");
+            return "native=" + ver + " bundle=" + ver + " source=" + webSource + " " + fatiman.diag() + " offline=" + offlineMode;
+        }
         @JavascriptInterface
         public String getLocalDateTime() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

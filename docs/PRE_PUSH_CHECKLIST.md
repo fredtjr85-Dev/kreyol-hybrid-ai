@@ -9,3 +9,4 @@ Before every push to feat/baz-native-tts-phase2, ALL gates must pass:
 7. node --check web/app.js cloudflare/src/index.js; bash -n build_offline_apk.sh.
 No merge main, keystore untouched.
 8. Splash/windowBackground: NEVER `<bitmap android:src="@mipmap/ic_launcher"/>` (API 26+ resolves to adaptive-icon XML -> BitmapDrawable inflate crash on open, 2.5.0 incident). Layer item drawable=vector foreground only.
+9. Version single source: repo-root `version.json` only. Web source carries `__BAZ_VERSION__`/`__BAZ_VERSION_CODE__` tokens; build injects into staged assets/web and FAILS on any stale version-bearing string != current or leftover token. Never hardcode a release version in web/app.js, web/index.html, gradle, or build script.

@@ -18,8 +18,12 @@ ORT_VERSION="1.20.0"
 ORT_CACHE="$DIR/.ort-cache"
 ORT_AAR="$ORT_CACHE/onnxruntime-android-$ORT_VERSION.aar"
 ORT_URL="https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$ORT_VERSION/onnxruntime-android-$ORT_VERSION.aar"
-VERSION_CODE=256
-VERSION_NAME="2.5.6-offline"
+# Single source: repo-root version.json (build-injected into staged web)
+VERSION_JSON="$REPO_ROOT/version.json"
+BAZ_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$VERSION_JSON" | head -1)"
+VERSION_CODE="$(sed -n 's/.*"code"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$VERSION_JSON" | head -1)"
+[ -n "$BAZ_VERSION" ] && [ -n "$VERSION_CODE" ] || { echo "ERROR: cannot parse $VERSION_JSON"; exit 1; }
+VERSION_NAME="$BAZ_VERSION-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
 if [ ! -f "$MODEL_DIR/bundle.json" ]; then
@@ -37,7 +41,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v2.5.6-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v$BAZ_VERSION-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -80,6 +84,21 @@ for f in "${WEB_ASSETS[@]}"; do
   cp "$REPO_ROOT/web/$f" "$ASSETS_TMP/web/$f"
 done
 echo "bundled web assets: ${#WEB_ASSETS[@]} files"
+# Inject single-source version into staged web, then GATE: any stale
+# version-bearing string != current fails the build (2.5.3-in-2.5.6 incident).
+find "$ASSETS_TMP/web" -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" \) -exec sed -i "s/__BAZ_VERSION_CODE__/$VERSION_CODE/g; s/__BAZ_VERSION__/$BAZ_VERSION/g" {} +
+if grep -rn "__BAZ_VERSION" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" >/dev/null 2>&1; then
+  echo "ERROR: uninjected version token in staged web assets:"
+  grep -rn "__BAZ_VERSION" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css"
+  exit 1
+fi
+STALE="$(grep -rhoE '(app=|\?v=|BAZ v|>BAZ |VERSION[^=]*= ?"|APP_VER[^;]*")2\.[0-9]+\.[0-9]+' "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" | grep -oE '2\.[0-9]+\.[0-9]+' | sort -u | grep -vx "$BAZ_VERSION" || true)"
+if [ -n "$STALE" ]; then
+  echo "ERROR: stale version(s) in staged web assets (current $BAZ_VERSION): $STALE"
+  grep -rnE "(app=|\?v=|BAZ v|>BAZ |VERSION[^=]*= ?\")($STALE)" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" | head -20
+  exit 1
+fi
+echo "version gate OK: staged web = $BAZ_VERSION/$VERSION_CODE"
 
 echo "==> 2/8 Compiling resources (aapt2 compile)..."
 "$BT/aapt2" compile --dir "$SRC/res" -o "$BUILD/res_zip/res.zip"

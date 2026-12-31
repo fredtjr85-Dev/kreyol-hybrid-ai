@@ -11,8 +11,10 @@ android {
         applicationId = "com.baz.creole"
         minSdk = 24
         targetSdk = 35
-        versionCode = 254
-        versionName = "2.5.4"
+        // Single source: repo-root version.json
+        val bazVersionJson = file("../../version.json").readText()
+        versionCode = Regex("\"code\"\\s*:\\s*(\\d+)").find(bazVersionJson)!!.groupValues[1].toInt()
+        versionName = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"").find(bazVersionJson)!!.groupValues[1]
         // 1.6.7 lean: no x86/x86_64 native libs in the shipped APK.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

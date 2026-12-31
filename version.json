@@ -1,0 +1,5 @@
+{
+  "version": "2.5.7",
+  "code": 257,
+  "_comment": "SINGLE SOURCE for BAZ app/bundle version. Build script + gradle read this; staged web tokens __BAZ_VERSION__/__BAZ_VERSION_CODE__ are injected from it. Worker /app-version latest_* bumps only after APK upload."
+}
