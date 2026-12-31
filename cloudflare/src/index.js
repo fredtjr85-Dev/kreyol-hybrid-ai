@@ -3752,6 +3752,17 @@ export default {
 
             const flushSentences = (force = false) => {
               while (true) {
+                // spec9: first chunk early (clause/48ch) for first-audio <1.5s
+                if (sentIdx === 0) {
+                  const c = sentBuf.match(/^([\s\S]{8,}?[,;:—])(\s+|$)/);
+                  const cap = !c && sentBuf.trim().length >= 48 ? sentBuf.lastIndexOf(" ", 48) : -1;
+                  const chunk0 = c ? c[1].trim() : (cap >= 24 ? sentBuf.slice(0, cap).trim() : "");
+                  if (chunk0) {
+                    sentBuf = sentBuf.slice(c ? c[0].length : cap + 1);
+                    send("sentence", { text: chunk0, tts_text: userLang === "ht" ? normalizeKreyolTextV2(chunk0) : chunk0, index: sentIdx++ });
+                    continue;
+                  }
+                }
                 const m = sentBuf.match(/^(.*?[.!?…]+(?:\s+|$))/s);
                 if (m && m[1].trim().length >= 8) {
                   const chunk = m[1].trim();

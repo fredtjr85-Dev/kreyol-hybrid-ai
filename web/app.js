@@ -1038,7 +1038,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     renderChat();
     updateInspector(data);
 
-    if (ttsToggle.checked && autoplayToggle.checked) {
+    if (localStorage.getItem("baz_auto_speak")!=="false") { // spec8 auto-read full, never ask
       const voiceStatus = $("voice-status");
       if (fullAudioUrl) {
         if (voiceStatus) voiceStatus.textContent = "Vwa: MMS-TTS (WAV)";
@@ -1112,11 +1112,11 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       updateInspector(data);
       // Bug 3: voice reply must speak even when audio_url is null.
       try { if (state.audioCtx && state.audioCtx.state === "suspended") await state.audioCtx.resume(); } catch (_) {}
-      if (fullAudioUrl && autoplayToggle.checked) {
+      if (fullAudioUrl && localStorage.getItem("baz_auto_speak")!=="false") {
         const audios = chatStream.querySelectorAll("audio");
         const lastAudio = audios[audios.length - 1];
         if (lastAudio) lastAudio.play().catch(() => {});
-      } else if (data.tts_text && autoplayToggle.checked) {
+      } else if (data.tts_text && localStorage.getItem("baz_auto_speak")!=="false") {
         speakBazText(data.tts_text);
       }
     } catch (err) {
@@ -1701,7 +1701,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       });
       if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
       renderChat();
-      if (ttsToggle.checked && autoplayToggle.checked && data.tts_text) {
+      if (localStorage.getItem("baz_auto_speak")!=="false" && data.tts_text) {
         speakBazText(data.tts_text);
       }
     } catch (err) {
@@ -8255,12 +8255,14 @@ window.__bazStreamVoice = {
     return r.json();
   },
   async streamChat(opts) {
-    opts = opts || {}; var queue = [], speaking = false;
-    function pump() {
-      if (speaking || !queue.length || opts.autoSpeak === false) return;
-      var next = queue.shift(); if (!next || typeof window.__bazSpeakBazText !== "function") return;
-      speaking = true; window.__bazSpeakBazText(next, { onEnd: function () { speaking = false; pump(); }, onError: function () { speaking = false; pump(); } });
-    }
+    opts = opts || {};
+    var autoRead = opts.autoSpeak !== false && (!window.BazStreamTTS || window.BazStreamTTS.autoReadEnabled(localStorage));
+    var pipe = (autoRead && window.BazStreamTTS) ? window.BazStreamTTS.createPipeline({
+      speak: function (txt, cb) { if (typeof window.__bazSpeakBazText === "function") window.__bazSpeakBazText(txt, cb); else cb.onEnd(); },
+      prepare: function (txt) { try { if (window.NativeBridge && window.NativeBridge.prewarm) window.NativeBridge.prewarm(txt); } catch (_) {} return txt; },
+      onMetrics: function (m) { try { localStorage.setItem("baz268_stream_metrics", JSON.stringify(m)); } catch (_) {} if (opts.onMetrics) opts.onMetrics(m); }
+    }) : null;
+    window.__baz268Pipeline = pipe;
     var r = await fetch(apiBase + "/api/chat/stream", { method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" }, body: JSON.stringify({ message: opts.message || "", history: opts.history || [], language: opts.language || "ht", research_mode: Boolean(opts.research_mode), region_profile: lsGet("baz_region_profile", null) }), signal: opts.signal });
     if (!r.ok || !r.body) throw new Error("stream HTTP " + r.status);
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", evName = "message", finalData = null;
@@ -8270,7 +8272,7 @@ window.__bazStreamVoice = {
       for (var i = 0; i < lines.length; i++) {
         var ln = lines[i].trim(); if (!ln) { evName = "message"; continue; }
         if (ln.indexOf("event:") === 0) { evName = ln.slice(6).trim(); continue; }
-        if (ln.indexOf("data:") === 0) { try { var data = JSON.parse(ln.slice(5).trim()); if (evName === "token" && opts.onToken) opts.onToken(data.text || ""); else if (evName === "sentence") { if (opts.onSentence) opts.onSentence(data); queue.push(data.tts_text || data.text || ""); pump(); } else if (evName === "done") { finalData = data; if (opts.onDone) opts.onDone(data); } else if (evName === "error" && opts.onError) opts.onError(data); } catch (_) {} }
+        if (ln.indexOf("data:") === 0) { try { var data = JSON.parse(ln.slice(5).trim()); if (evName === "token") { if (pipe) pipe.token(); if (opts.onToken) opts.onToken(data.text || ""); } else if (evName === "sentence") { if (opts.onSentence) opts.onSentence(data); if (pipe) pipe.push(data.tts_text || data.text || "", data.index); } else if (evName === "done") { finalData = data; if (pipe) pipe.close(); if (opts.onDone) opts.onDone(data); } else if (evName === "error" && opts.onError) opts.onError(data); } catch (_) {} }
       }
     }
     return finalData;
