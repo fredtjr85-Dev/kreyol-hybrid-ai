@@ -1873,6 +1873,11 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       if (_sents.length > 1) return speakBazText(_sents[0], { ...callbacks, _session });
     }
     _session.speaking = true; _session.startedAt = Date.now();
+    if (_session.idx === 0) {
+      try { if (typeof bazWakeLock === "function") bazWakeLock(true); } catch (_) {}
+      try { if (window.AndroidSystem && window.AndroidSystem.notifyTtsStarted) window.AndroidSystem.notifyTtsStarted(); } catch (_) {}
+      if (typeof pauseWakeListener === "function") pauseWakeListener();
+    }
     const _cb = _session.callbacks || {};
     callbacks = { ...callbacks,
       onStart: (n) => { if (_session.idx === 0 && _cb.onStart) _cb.onStart(n); },
@@ -1884,11 +1889,20 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         } else {
           _session.speaking = false;
           if (_playback === _session) _playback = null;
+          try { if (window.AndroidSystem && window.AndroidSystem.notifyTtsFinished) window.AndroidSystem.notifyTtsFinished(); } catch (_) {}
+          if (typeof wakeEnabled !== "undefined" && wakeEnabled && !document.hidden && !state.recording && !state.busy) {
+            setTimeout(() => {
+              if (wakeEnabled && !document.hidden && !state.recording && !state.busy && !(_playback && _playback.speaking)) {
+                if (typeof startWakeListener === "function") startWakeListener();
+              }
+            }, 450);
+          }
           if (_cb.onEnd) _cb.onEnd();
         }
       },
       onError: (e) => { _session.speaking = false;
         if (_playback === _session) _playback = null;
+        try { if (window.AndroidSystem && window.AndroidSystem.notifyTtsFinished) window.AndroidSystem.notifyTtsFinished(); } catch (_) {}
         if (_cb.onError) _cb.onError(e); } };
     const rate = getSpeechRate();
     const pitch = getSpeechPitch();
@@ -4705,7 +4719,18 @@ console.log(data.backend, data.response, data.audio_url);`;
     LS.rawSet("baz_clean_exit", "1"); saveDraft();
   });
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) saveDraft();
+    if (document.hidden) {
+      saveDraft();
+      try { if (typeof pauseWakeListener === "function") pauseWakeListener(); } catch (_) {}
+      try { if (window.__bazWakeLock) window.__bazWakeLock(false); } catch (_) {}
+    } else {
+      try { if (window.__bazWakeLock) window.__bazWakeLock(true); } catch (_) {}
+      try {
+        if (typeof wakeEnabled !== "undefined" && wakeEnabled && !state.recording && !state.busy && !(_playback && _playback.speaking)) {
+          if (typeof startWakeListener === "function") startWakeListener();
+        }
+      } catch (_) {}
+    }
   });
   var promptEl = document.getElementById("prompt-input");
   var draftTimer = null;

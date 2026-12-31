@@ -100,6 +100,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private String sttLastPartial = "";
     private boolean wakeEnabled = false;
     private boolean wakeListening = false;
+    private boolean isForeground = false;
+    private volatile boolean jsSpeaking = false;
     // 1.6.3 silent wake: long-lived session, exponential backoff (never
     // 800ms cycling), on-device recognizer preferred (no system beep),
     // beep suppression otherwise, side-button ignored unless opted in.
@@ -727,12 +729,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             String v = getSharedPreferences("baz_ui", Context.MODE_PRIVATE).getString("baz_theme", "");
             return v != null ? v : "";
         }
+        @JavascriptInterface public void setKeepScreenOn(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+        @JavascriptInterface public void notifyTtsStarted() {
+            jsSpeaking = true;
+            runOnUiThread(() -> {
+                stopWakeListening();
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
         @JavascriptInterface public void notifyTtsFinished() {
+            jsSpeaking = false;
             wakeCooldownUntil = System.currentTimeMillis() + 2000; // ignore own voice echo
         }
         @JavascriptInterface public void pauseWakeWord() { runOnUiThread(() -> stopWakeListening()); }
         @JavascriptInterface public void resumeWakeWord() {
-            runOnUiThread(() -> { if (wakeEnabled) startWakeListening(); });
+            runOnUiThread(() -> { if (isForeground && wakeEnabled && !jsSpeaking && !sttListening) startWakeListening(); });
         }
 
         @JavascriptInterface
@@ -1078,9 +1094,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         else am.abandonAudioFocus(null);
     }
     private void startWakeListening() {
-        if (!wakeEnabled || wakeListening) return;
+        if (!isForeground || !wakeEnabled || wakeListening || jsSpeaking || sttListening) return;
         if (!micTransition("WAKE_ARMED", "wake-start")) {
-            mainHandler.postDelayed(() -> { if (wakeEnabled && !wakeListening) startWakeListening(); }, 420);
+            mainHandler.postDelayed(() -> { if (isForeground && wakeEnabled && !wakeListening && !jsSpeaking && !sttListening) startWakeListening(); }, 420);
             return;
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -1096,7 +1112,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
                 : SpeechRecognizer.createSpeechRecognizer(this);
             wakeRecognizer.setRecognitionListener(new RecognitionListener() {
-                public void onResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b, true); if (wakeEnabled && !wakeListening) restartWakeSoon(0); }
+                public void onResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b, true); if (isForeground && wakeEnabled && !wakeListening && !jsSpeaking && !sttListening) restartWakeSoon(0); }
                 public void onPartialResults(Bundle b) { if (wakeGen != micGeneration) return; handleWakeResults(b, false); }
                 public void onError(int error) {
                     if (wakeGen != micGeneration) return;
@@ -1138,7 +1154,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     private void restartWakeSoon(int errorCode) {
         wakeListening = false;
-        if (!wakeEnabled) { micTransition("IDLE", "wake-off", "system"); return; }
+        if (!isForeground || !wakeEnabled || jsSpeaking || sttListening) { micTransition("IDLE", "wake-off-or-bg", "system"); return; }
         // Exponential backoff: 3s,6s,12s,24s,30s cap. Retries reset ONLY on
         // a true wake or a session that lived >60s - never onReady (that
         // reset made the old 800ms loop infinite + audible).
@@ -1148,7 +1164,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         Log.i("BAZ_MIC", "WAKE_ARMED silent-restart delayMs=" + delay
             + " error=" + errorCode + " retries=" + micRetries + " trigger=system");
         final int gen = micGeneration;
-        mainHandler.postDelayed(() -> { if (wakeEnabled && gen == micGeneration && !wakeListening) startWakeListening(); }, delay);
+        mainHandler.postDelayed(() -> { if (isForeground && wakeEnabled && !jsSpeaking && !sttListening && gen == micGeneration && !wakeListening) startWakeListening(); }, delay);
     }
     private void stopWakeListening() {
         wakeListening = false;
@@ -1335,8 +1351,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
-            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800);
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 0);
             intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, sttOnDevice);
             if (Build.VERSION.SDK_INT >= 33) intent.putStringArrayListExtra(
@@ -1368,6 +1384,38 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         String js = "window.__bazWakeWord && window.__bazWakeWord("
             + JSONObject.quote(type) + "," + JSONObject.quote(trailing) + ");";
         runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        isForeground = true;
+        // Keep phone screen awake while BAZ is open and active (prevents timeout mid-reading)
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (wakeEnabled && !jsSpeaking && !sttListening && !wakeListening) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startWakeListening();
+            }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        isForeground = false;
+        // Release microphone immediately so other apps (phone, recorder, Gemini, etc.) have full access
+        stopNativeSttTurn(false);
+        stopWakeListening();
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        isForeground = false;
+        stopNativeSttTurn(false);
+        stopWakeListening();
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onStop();
     }
 
     @Override
