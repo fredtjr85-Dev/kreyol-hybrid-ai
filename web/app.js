@@ -8603,8 +8603,30 @@ new MutationObserver(function(){
 /* --- Data proof diag: what is real/cached, with timestamps --- */
 window.__baz259={diag:function(){
   var disc=lsGet("baz_discovery_cache",null);
-  return {version:"2.5.9",discoveryCacheAt:disc?disc.t:null,
+  return {version:"2.5.10",discoveryCacheAt:disc?disc.t:null,
     discoveryCards:disc&&disc.cards?disc.cards.length:0,
     voice:lsGet("baz258_voice_diag",{}),online:navigator.onLine};
 }};
+})();
+
+/* ===== BAZ 2.5.10 hooks wiring: function only, Antigravity styles .baz260-*.
+   Delegation: [data-baz-lightbox] JSON list, [data-baz-miniplayer] JSON item,
+   [data-baz-plis] JSON [{label,action}] -> window.__baz260.onAction(action,item). */
+(function baz260(){"use strict";if(window.__baz260||!window.BazMediaHooks)return;
+var mp=BazMediaHooks.miniPlayer(document),lb=BazMediaHooks.lightbox(document),
+    pl=BazMediaHooks.plisOpsyon(document);
+window.__baz260={miniPlayer:mp,lightbox:lb,plisOpsyon:pl,
+  cacheState:BazMediaHooks.cacheState,embedBlocked:BazMediaHooks.embedBlocked,
+  rankSports:BazMediaHooks.rankSports,onAction:null};
+document.addEventListener("click",function(e){
+  var t=e.target.closest&&e.target.closest("[data-baz-lightbox],[data-baz-miniplayer],[data-baz-plis]");
+  if(!t)return;
+  try{
+    if(t.dataset.bazLightbox)lb.open(JSON.parse(t.dataset.bazLightbox),+(t.dataset.bazIndex||0));
+    else if(t.dataset.bazMiniplayer)mp.open(JSON.parse(t.dataset.bazMiniplayer));
+    else if(t.dataset.bazPlis)pl.open(JSON.parse(t.dataset.bazPlis).map(function(i){
+      return {label:i.label,disabled:!!i.disabled,onSelect:function(){
+        if(window.__baz260.onAction)window.__baz260.onAction(i.action,i);}};}),t);
+  }catch(_){}
+});
 })();
