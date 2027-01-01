@@ -5421,11 +5421,21 @@ console.log(data.backend, data.response, data.audio_url);`;
         var yt = href.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([\w-]{6,})/);
         var media = document.createElement("div"); media.className = "baz180-media";
         if (yt) {
+          var ytIdInline = esc(yt[1]);
+          var ytWatchUrl = "https://www.youtube.com/watch?v=" + ytIdInline;
           var btn = document.createElement("button"); btn.type = "button";
           btn.innerHTML = "▶ Videyo: " + esc((a.textContent || "YouTube").trim().slice(0, 70));
           btn.addEventListener("click", function () {
-            media.innerHTML = '<iframe loading="lazy" allowfullscreen title="Videyo" src="https://www.youtube-nocookie.com/embed/' +
-              esc(yt[1]) + '?autoplay=1"></iframe>';
+            media.classList.add("is-open");
+            media.innerHTML = '<div class="baz180-yt-bar"><button type="button" class="baz180-yt-close" aria-label="Fèmen">✕ Fèmen</button>' +
+              '<a class="baz180-yt-ext" href="' + esc(ytWatchUrl) + '" target="_blank" rel="noopener noreferrer">Louvri nan YouTube ↗</a></div>' +
+              '<iframe loading="lazy" allowfullscreen title="Videyo" src="https://www.youtube-nocookie.com/embed/' +
+              ytIdInline + '?autoplay=1"></iframe>';
+            media.querySelector(".baz180-yt-close").addEventListener("click", function () {
+              media.classList.remove("is-open");
+              media.innerHTML = "";
+              media.appendChild(btn);
+            });
           });
           media.appendChild(btn);
         } else if (/\.(mp3|wav|m4a|ogg)(\?|$)/i.test(href)) {
@@ -8877,10 +8887,18 @@ function init(){
 window.__baz253.open=function(k){if(V[k])V[k]()};
 window.__baz253.backStack=function(){return _backStack.slice();};
 window.__bazBack=function(){
+  var more=document.getElementById("baz-msg-more-sheet");
+  if(more){more.remove();var mbd=document.getElementById("baz-msg-more-bd");if(mbd)mbd.remove();return "more";}
+  var lb=document.querySelector(".baz260-lightbox");
+  if(lb){lb.remove();return "lightbox";}
   var frame=document.querySelector(".baz258-frame-wrap");
   if(frame){frame.remove();return "frame";}
   var modal=document.querySelector(".baz255-modal-wrap");
   if(modal){modal.remove();return "modal";}
+  var det=document.querySelector(".baz203-detail");
+  if(det){det.remove();return "detail";}
+  var inlineYt=document.querySelector(".baz180-media.is-open");
+  if(inlineYt){var x=inlineYt.querySelector(".baz180-yt-close");if(x)x.click();else inlineYt.innerHTML="";return "inline-yt";}
   var drawer=document.getElementById("settings-drawer");
   if(drawer&&!drawer.hidden){drawer.hidden=true;return "drawer";}
   if(activePanelKey){
@@ -9126,17 +9144,22 @@ function openMediaFrame(item){
     :frameBlocked?'<div class="baz258-reader" data-reader-url="'+esc(url)+'"><p class="baz253-sub">Ap chaje tèks atik la anndan BAZ...</p></div>'
     :url?'<iframe class="baz258-webframe" src="'+esc(url)+'" title="'+esc(item.title||"Sous")+'" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>'
     :'<p class="baz253-sub">'+esc(item.snippet||item.summary||"")+'</p>';
-  w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head"><span><b>'+esc(item.title||"Sous")+'</b>'+
+  var ytUrl=id?("https://www.youtube.com/watch?v="+id):url;
+  w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head baz-nav-topbar">'+
+    '<button type="button" class="baz258-back" aria-label="Tounen">←</button>'+
+    '<span class="baz258-head-txt"><b>'+esc(item.title||"Sous")+'</b>'+
     '<small class="baz253-sub" style="display:block">'+esc(item.source||"")+(url?" · "+esc(url.replace(/^https?:\/\//,"").split("/")[0]):"")+'</small></span>'+
-    '<button type="button" class="baz258-x" aria-label="Fèmen">✕</button></div>'+
+    '<button type="button" class="baz258-x" aria-label="Fèmen">✕ Fèmen</button></div>'+
     '<div class="baz258-frame-body">'+body+
     (item.snippet?'<p class="baz253-sub">'+esc(item.snippet)+'</p>':"")+
     '<div class="baz253-row" style="margin-top:10px">'+
     '<button type="button" class="baz253-btn grad-warm" id="b258-listen">Koute</button>'+
-    (url?'<a class="baz253-btn alt" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Louvri deyò ↗</a>':"")+
+    (id?'<a class="baz253-btn alt" href="'+esc(ytUrl)+'" target="_blank" rel="noopener noreferrer">Louvri nan YouTube ↗</a>'
+       :(url?'<a class="baz253-btn alt" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Louvri deyò ↗</a>':""))+
     '<button type="button" class="baz253-btn alt" id="b258-fav">'+STAR+' Pi renmen</button></div>'+
     '</div></div>';
   document.body.appendChild(w);
+  w.querySelector(".baz258-back").onclick=function(){w.remove()};
   w.querySelector(".baz258-x").onclick=function(){w.remove()};
   w.addEventListener("click",function(e){if(e.target===w)w.remove()});
   if(frameBlocked){
@@ -9255,8 +9278,10 @@ setInterval(function(){
 function baz261OpenRecaps(items){
   var old=document.querySelector(".baz258-frame-wrap");if(old)old.remove();
   var w=document.createElement("div");w.className="baz258-frame-wrap baz261-recaps";
-  w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head"><span><b>Rezime match</b></span>'+
-    '<button type="button" class="baz258-x" aria-label="Fèmen">✕</button></div>'+
+  w.innerHTML='<div class="baz258-frame"><div class="baz258-sheet-head baz-nav-topbar">'+
+    '<button type="button" class="baz258-back" aria-label="Tounen">←</button>'+
+    '<span class="baz258-head-txt"><b>Rezime match</b></span>'+
+    '<button type="button" class="baz258-x" aria-label="Fèmen">✕ Fèmen</button></div>'+
     '<div class="baz258-frame-body">'+items.map(function(it){
       var url=bazCleanUrlClient(it.url||it.link||"");
       var m=String(url).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
@@ -9268,6 +9293,7 @@ function baz261OpenRecaps(items){
         (url?'<a class="baz253-btn alt" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Louvri deyò ↗</a>':"")+'</section>';
     }).join("")+'</div></div>';
   document.body.appendChild(w);
+  w.querySelector(".baz258-back").onclick=function(){w.remove()};
   w.querySelector(".baz258-x").onclick=function(){w.remove()};
   w.addEventListener("click",function(e){if(e.target===w)w.remove()});
 }

@@ -5491,3 +5491,64 @@ body[data-baz-state="speaking"] .baz-mic-svg .baz-bar,
   .composer-box,#chat-main[data-baz-state] .composer-box,.baz-mic-svg .baz-bar{animation:none !important}
 }
 
+/* ===== SAFE-AREA PERSISTENT BACK / CLOSE BAR (YouTube & In-App Pages) ===== */
+.baz258-sheet-head.baz-nav-topbar{
+  position:sticky;
+  top:0;
+  z-index:20;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  background:rgba(7,20,30,.96);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  border-bottom:1px solid rgba(130,255,222,.16);
+}
+.baz258-head-txt{
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+}
+.baz258-head-txt b{
+  display:block;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-size:13.5px;
+  color:#f2fbf8;
+}
+.baz258-back,
+.baz258-sheet-head.baz-nav-topbar .baz258-x{
+  flex:0 0 auto;
+  padding:6px 12px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.28);
+  background:rgba(255,255,255,.08);
+  color:#f2fbf8;
+  font:inherit;
+  font-size:12.5px;
+  font-weight:700;
+  cursor:pointer;
+  white-space:nowrap;
+}
+.baz180-yt-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:6px;
+}
+.baz180-yt-close,.baz180-yt-ext{
+  padding:5px 11px;
+  border-radius:999px;
+  border:1px solid rgba(130,255,222,.28);
+  background:rgba(7,20,30,.92);
+  color:#f2fbf8;
+  font-size:12px;
+  font-weight:700;
+  text-decoration:none;
+  cursor:pointer;
+}
+
+
