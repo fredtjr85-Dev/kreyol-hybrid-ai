@@ -2881,6 +2881,7 @@ const HAITIAN_SOURCES = [
   { name: "Balistrad", domain: "balistrad.com", tier: 1, mode: "search", topics: "nouvel" },
   { name: "VOA Kreyol", domain: "voanouvel.com", tier: 1, mode: "rss", feed: "https://www.voanouvel.com/api/z-$qre$e_q", topics: "nouvel" },
   { name: "Haitian Times", domain: "haitiantimes.com", tier: 2, mode: "rss", feed: "https://haitiantimes.com/feed/", topics: "dyaspora nouvel" },
+  { name: "L'union Suite", domain: "lunionsuite.com", tier: 2, mode: "rss", feed: "https://www.lunionsuite.com/feed/", topics: "kilti lavi mòd nouvel dyaspora" }, // diaspora Kilti/Lavi & Mòd/Nouvèl, feed 200 valid RSS verified 2027-01-01
   { name: "Haiti Liberte", domain: "haitiliberte.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
   { name: "Loop Haiti", domain: "haiti.loopnews.com", tier: 2, mode: "search", topics: "nouvel espò kilti" },
   { name: "Miami Herald Haiti", domain: "miamiherald.com", tier: 2, mode: "search", topics: "dyaspora nouvel" },
@@ -4161,7 +4162,7 @@ export default {
         version: "2.5.5",
         source_limits: SOURCE_LIMITS,
         integrations: [
-          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Haiti24/Rezo Nodwes/Haitian Times RSS","UN News Americas","GDELT domain search","Google News RSS"], endpoint:"/api/discovery" },
+          { id:"news", name:"Nouvèl sou Ayiti", kind:"rss+api", status:"live", sources:["AlterPresse","HaitiLibre","VOA Kreyòl","Le Nouvelliste/Juno7/Vant Bèf Info/RHINews/Rezo Nodwes/Haitian Times/L'union Suite RSS","UN News Americas","GDELT domain search","Google News RSS"], endpoint:"/api/discovery" },
           { id:"search", name:"Rechèch", kind:"api", status:"live", sources:["DuckDuckGo Instant (not web search)","GDELT","Wikimedia","Mastodon hashtag/HN","Crossref/OpenAlex deep"], endpoint:"/api/search" },
           { id:"research", name:"Rechèch pwofon", kind:"api", status:"live", endpoint:"/api/research" },
           { id:"weather", name:"Meteyo", kind:"api", status:"live", sources:["Open-Meteo forecast+geocoding (gratis, san kle)"], endpoint:"/api/weather", link:"https://open-meteo.com" },
@@ -4386,7 +4387,7 @@ export default {
           edge_get_hits: _edgeStats.getHits, edge_last_error: _edgeStats.lastError,
           gdelt_waits: _gdeltStats.waits, gdelt_wait_ms: _gdeltStats.waitMs,
           param_mismatch },
-        providers: ["Faces of Haiti (sous priyorite, GDELT domain, pa scrape)", "AlterPresse/HaitiLibre/VOA/Le Nouvelliste/Juno7/Haiti24/Rezo/Haitian Times (RSS dirèk)", "UN News Americas/France24/DW/RFI (RSS monn)", "GDELT (gratis, site GDELT)", "DuckDuckGo Instant (pa rechèch web)", "Wikimedia Commons", "Mastodon/HN (rimè/sosyal etikete)", "Crossref/OpenAlex (rechèch pwofon)"],
+        providers: ["Faces of Haiti (sous priyorite, GDELT domain, pa scrape)", "AlterPresse/HaitiLibre/VOA/Le Nouvelliste/Juno7/Vant Bèf Info/RHINews/Rezo/Haitian Times/L'union Suite (RSS dirèk)", "UN News Americas/France24/DW/RFI (RSS monn)", "GDELT (gratis, site GDELT)", "DuckDuckGo Instant (pa rechèch web)", "Wikimedia Commons", "Mastodon/HN (rimè/sosyal etikete)", "Crossref/OpenAlex (rechèch pwofon)"],
         sponsor: { enabled: false, note: "Sponsor slot reserved, disabled; no pay-to-rank." },
         generated_at: new Date().toISOString() });
     }
