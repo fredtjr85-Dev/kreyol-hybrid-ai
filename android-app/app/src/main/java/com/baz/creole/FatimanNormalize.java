@@ -397,8 +397,23 @@ public final class FatimanNormalize {
         while (num.find()) num.appendReplacement(sb, Matcher.quoteReplacement(
             intWords(Long.parseLong(num.group().replace(",", "")))));
         num.appendTail(sb); out = sb.toString();
+        // P0.6: Preserve foreign/proper nouns from Kreyòl hard-g (ge/gi -> gue/gui) distortion
+        String[] _pn = {"Wyclef Jean","Jean-Jacques Dessalines","Toussaint Louverture","Nemours Jean-Baptiste",
+            "Jacques Roumain","Dany Laferrière","Edwidge Danticat","Alix Didier Fils-Aimé",
+            "Scotiabank Arena","ClipperVision","Toronto Raptors","LA Clippers","New Jersey",
+            "Los Angeles","San Francisco","Fort Lauderdale","Coral Gables","West Palm Beach",
+            "Georges","Geraldine","Genevieve","Giselle","Gilbert","Geoffrey","Gideon",
+            "Google","Gemini","ChatGPT","YouTube","Facebook","Cloudflare","OpenRouter","Microsoft","Netflix","Spotify","WhatsApp"};
+        java.util.LinkedHashMap<String, String> _pnMap = new java.util.LinkedHashMap<>();
+        for (int _i = 0; _i < _pn.length; _i++) {
+            String _ph = "zzpn" + _i + "zz";
+            Matcher _pm = Pattern.compile("(?i)\\b" + Pattern.quote(_pn[_i]) + "\\b").matcher(out);
+            if (_pm.find()) { _pnMap.put(_ph, _pm.group()); out = _pm.replaceAll(_ph); }
+        }
         // Hard g before front vowels: ge/gi/gè... -> gue/gui/guè (TTS only)
         out = out.replaceAll("([gG])(?=[eèéêiyEÈÉÊIY])", "$1u");
+        for (java.util.Map.Entry<String, String> _e : _pnMap.entrySet())
+            out = out.replace(_e.getKey(), _e.getValue());
         out = fuseHyphenCompounds(out) // MD fused, never hyphen-preserved
                  .replaceAll("([a-zA-Zà-ÿÀ-Ÿ])-([a-zA-Zà-ÿÀ-Ÿ])", "$1 $2")
                  .replace("\u0001", "-")

@@ -5569,5 +5569,96 @@ body[data-baz-state="speaking"] .baz-mic-svg .baz-bar,
   flex:0 0 auto !important;
 }
 
+/* ===== Post-d018786 QA Polish ===== */
+/* P1.7 Leaner bottom input pill */
+.composer-box{
+  padding:5px 8px !important;
+  min-height:44px !important;
+  border-radius:26px !important;
+}
+.composer-box textarea,
+.composer-box #prompt-input{
+  padding-top:6px !important;
+  padding-bottom:6px !important;
+  min-height:28px !important;
+  line-height:1.35 !important;
+}
+
+/* P1.8 Compact anchored popup replacing large bottom overflow sheet */
+.baz-msg-more-sheet.baz-more-popup{
+  position:fixed !important;
+  border-radius:16px !important;
+  padding:6px !important;
+  max-height:70vh !important;
+  overflow-y:auto !important;
+  transform:none !important;
+  margin:0 !important;
+  background:rgba(18,22,34,.96) !important;
+  backdrop-filter:blur(18px) !important;
+  -webkit-backdrop-filter:blur(18px) !important;
+  border:1px solid rgba(255,255,255,.14) !important;
+  box-shadow:0 12px 32px rgba(0,0,0,.55) !important;
+}
+.baz-msg-more-sheet.baz-more-popup .baz-more-item{
+  padding:9px 10px !important;
+  border-radius:10px !important;
+}
+.baz-msg-more-sheet.baz-more-popup .baz-more-item span{
+  font-size:13px !important;
+}
+.baz-msg-more-sheet.baz-more-popup .baz-more-item small{
+  font-size:11px !important;
+}
+
+/* P1.11 Prevent vertical clipping/overlap on numbered list headlines in chat */
+.msg-bubble ol,
+.msg-bubble ul{
+  margin:8px 0 !important;
+  padding-left:20px !important;
+}
+.msg-bubble ol li,
+.msg-bubble ul li{
+  line-height:1.52 !important;
+  margin-bottom:8px !important;
+  padding-top:1px !important;
+  overflow-wrap:break-word !important;
+}
+
+/* P1.13 Trending social video & music icon badges */
+.baz-soc-icon.tt{background:linear-gradient(135deg,#fe2c55,#25f4ee);color:#fff;}
+.baz-soc-icon.sp{background:linear-gradient(135deg,#ff6a00,#ff9a3c);color:#fff;}
+
+/* P1.9 History Collections toolbar */
+.history-col-bar{
+  display:flex;
+  gap:6px;
+  overflow-x:auto;
+  padding:4px 0 8px;
+  margin-bottom:4px;
+  scrollbar-width:none;
+}
+.history-col-bar::-webkit-scrollbar{display:none;}
+.history-col-chip{
+  flex:0 0 auto;
+  font-size:11.5px;
+  padding:4px 10px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.06);
+  color:#d9e0ef;
+  cursor:pointer;
+}
+.history-col-chip.on{
+  background:rgba(94,234,184,.18);
+  border-color:rgba(94,234,184,.55);
+  color:#7ff5cc;
+  font-weight:600;
+}
+.history-col-chip.add{
+  border-style:dashed;
+  color:#9fb0cf;
+}
+
+
 
 

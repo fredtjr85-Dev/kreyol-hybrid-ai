@@ -766,8 +766,21 @@
       return _v2Int(parseInt(raw, 10));
     });
 
+    // P0.6: Preserve foreign/proper nouns from Kreyòl hard-g (ge/gi -> gue/gui) distortion
+    const _pnList = ["Wyclef Jean","Jean-Jacques Dessalines","Toussaint Louverture","Nemours Jean-Baptiste",
+      "Jacques Roumain","Dany Laferrière","Edwidge Danticat","Alix Didier Fils-Aimé",
+      "Scotiabank Arena","ClipperVision","Toronto Raptors","LA Clippers","New Jersey",
+      "Los Angeles","San Francisco","Fort Lauderdale","Coral Gables","West Palm Beach",
+      "Georges","Geraldine","Genevieve","Giselle","Gilbert","Geoffrey","Gideon",
+      "Google","Gemini","ChatGPT","YouTube","Facebook","Cloudflare","OpenRouter","Microsoft","Netflix","Spotify","WhatsApp"];
+    const _pnSaved = [];
+    for (let _i = 0; _i < _pnList.length; _i++) {
+      const _re = new RegExp(`\\b${_pnList[_i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+      out = out.replace(_re, (m) => { const k = `zzpn${_pnSaved.length}zz`; _pnSaved.push([k, m]); return k; });
+    }
     // Haitian Creole hard 'g' rule before front vowels
     out = out.replace(/([gG])(?=[eèéêiyEÈÉÊIY])/g, "$1u");
+    for (const [k, v] of _pnSaved) out = out.replace(k, v);
 
     // Smooth punctuation, contractions, hyphens, and lowercase (avoids missing uppercase accented tokens like È/Ò/Ê/Ç)
     out = out

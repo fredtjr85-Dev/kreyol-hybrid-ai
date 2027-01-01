@@ -170,7 +170,7 @@ await t("client wiring: weather/news/aprann/back/reload/session", () => {
     "data-wx-bg", "wxBgKind", "_bazWxTimer", "openWxDetail",
     "data-dynfilter", "is-paused", "_bazDragged", "dynMatches",
     "data-qcat", "aria-pressed", "bazCelebrationSound", "QUIZ_SOURCES",
-    "data-learn", "LEARN_INLINE", "Glise ankò pou fèmen BAZ", "__bazBack",
+    "data-learn", "LEARN_INLINE", "Glise/peze ankò pou sòti nan BAZ", "__bazBack",
     "b269-reload", "Rechaje BAZ", "baz269-connectors", "b269-col-files",
     "baz_session_coords", "__bazWakeResume", "__bazTogglePlayback",
   ]) assert.ok(appSrc.includes(needle), needle);

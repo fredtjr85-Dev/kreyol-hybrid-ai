@@ -887,9 +887,22 @@ function spellOutNumbersForCreoleTTS(text) {
   ];
   for (const [re, rep] of ABBREV_MAP) out = out.replace(re, rep);
 
+  // P0.6: Preserve foreign/proper nouns from Kreyòl hard-g (ge/gi -> gue/gui) distortion
+  const _pnList = ["Wyclef Jean","Jean-Jacques Dessalines","Toussaint Louverture","Nemours Jean-Baptiste",
+    "Jacques Roumain","Dany Laferrière","Edwidge Danticat","Alix Didier Fils-Aimé",
+    "Scotiabank Arena","ClipperVision","Toronto Raptors","LA Clippers","New Jersey",
+    "Los Angeles","San Francisco","Fort Lauderdale","Coral Gables","West Palm Beach",
+    "Georges","Geraldine","Genevieve","Giselle","Gilbert","Geoffrey","Gideon",
+    "Google","Gemini","ChatGPT","YouTube","Facebook","Cloudflare","OpenRouter","Microsoft","Netflix","Spotify","WhatsApp"];
+  const _pnSaved = [];
+  for (let _i = 0; _i < _pnList.length; _i++) {
+    const _re = new RegExp(`\\b${_pnList[_i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+    out = out.replace(_re, (m) => { const k = `zzpn${_pnSaved.length}zz`; _pnSaved.push([k, m]); return k; });
+  }
   // Haitian Creole 'g' is ALWAYS hard /ɡ/ (like "gue"/"guerre"), NEVER soft /ʒ/ ("j"),
   // even before front vowels (e, è, é, ê, i, y). Apply only to TTS text; UI keeps IPN spelling.
   out = out.replace(/([gG])(?=[eèéêiyEÈÉÊIY])/g, "$1u");
+  for (const [k, v] of _pnSaved) out = out.replace(k, v);
 
   // Clean stray hyphens & dotted letter spelling (e.g. "B.A.Z" -> "Baz", "P-A-U-L" -> "paul")
   out = out.replace(/\b([A-Za-z])\.([A-Za-z])\.([A-Za-z])\.?/g, "$1$2$3");
@@ -2482,9 +2495,25 @@ function cleanUrl(raw){
 }
 export const __bazUrls = { cleanUrl, frameBlockedDomain,
   frameBlockedDomains: FRAME_BLOCKED_DOMAINS };
-function _xmlDecode(s){return String(s||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
-  .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'")
-  .replace(/&amp;/g,"&").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();}
+function _xmlDecode(s){
+  let t=String(s||"").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
+    .replace(/<[^>]+>/g," ")
+    .replace(/&#0?38;|#038;/g,"&")
+    .replace(/&#(\d+);/g,(_,n)=>{const c=Number(n);return c>=32&&c<1114112?String.fromCodePoint(c):" ";})
+    .replace(/&#x([0-9a-f]+);/gi,(_,h)=>{const c=parseInt(h,16);return c>=32&&c<1114112?String.fromCodePoint(c):" ";})
+    .replace(/&rsquo;|&lsquo;|&#39;|&apos;/gi,"'")
+    .replace(/&rdquo;|&ldquo;|&quot;/gi,'"')
+    .replace(/&ndash;|&mdash;/gi,"—")
+    .replace(/&hellip;/gi,"…")
+    .replace(/&nbsp;/gi," ")
+    .replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&amp;/gi,"&")
+    .replace(/<[^>]+>/g," ")
+    .replace(/\b(?:class|href|aria-labelledby|aria-label|data-[a-z0-9-]+|target|rel|style|name)="[^"]*"/gi," ")
+    .replace(/\bname="description"\s*\/?>?/gi," ")
+    .replace(/\bshare-[a-z0-9_-]+/gi," ")
+    .replace(/@bookstadon\b/gi," ");
+  return t.replace(/\s+/g," ").trim();
+}
 function _parseRss(xml,type){
   const out=[]; const items=String(xml||"").match(/<item>[\s\S]*?<\/item>/g)||[];
   for(const it of items.slice(0,12)){
@@ -3206,15 +3235,25 @@ async function fetchSportsFree(opts={},signal){
       if(!r.ok) return []; const d=await r.json();
       return (d.events||[]).slice(0,8).map(ev=>{
         const comp=(ev.competitions||[])[0]||{}; const cs=comp.competitors||[];
-        const side=c=>({name:c?.team?.displayName||"",score:c?.score??"",logo:c?.team?.logo||""});
+        const state=ev.status?.type?.state||"";
+        const isPre = state === "pre";
+        const isLive = state === "in";
+        const statusLabel = isPre ? "Pwograme" : isLive ? "An dirèk" : "Final";
+        const detail=ev.status?.type?.shortDetail||ev.status?.type?.detail||ev.date||"";
+        const venue=comp.venue?.fullName||"";
+        const broadcasts=[...new Set((comp.broadcasts||[]).flatMap(b=>Array.isArray(b.names)?b.names:[]).filter(Boolean))].slice(0,4);
+        const rawScore=(c)=>isPre?"":(c?.score??"");
+        const side=c=>({name:c?.team?.displayName||"",score:rawScore(c),logo:c?.team?.logo||""});
         const home=side(cs.find(c=>c.homeAway==="home")||cs[0]),away=side(cs.find(c=>c.homeAway==="away")||cs[1]);
-        const state=ev.status?.type?.state||""; const detail=ev.status?.type?.detail||ev.date||"";
         const mine=teams.length&&teams.some(tm=>(home.name+" "+away.name).toLowerCase().includes(tm));
         const isHaiti=/\bhaiti\b|grenadye/i.test(home.name+" "+away.name);
         const league=(path==="soccer/fifa.world"&&isHaiti)?"Foutbòl Ayiti / Grenadye":
           (LEAGUE_LABEL_BY_PATH[path]||d.leagues?.[0]?.name||name);
-        return {league,competition:league,title:`${away.name} ${away.score} — ${home.score} ${home.name}`.trim(),
-          home,away,state,detail,date:ev.date||"",mine:!!mine,
+        const title = isPre
+          ? `${away.name} vs ${home.name}`
+          : `${away.name} ${away.score} — ${home.score} ${home.name}`.trim();
+        return {league,competition:league,title,
+          home,away,state,status:statusLabel,detail,date:ev.date||"",venue,broadcasts,mine:!!mine,
           url:ev.links?.[0]?.href||"https://www.espn.com",source:"ESPN",image:home.logo||away.logo||""};
       }).filter(g=>g.home.name&&g.away.name);
     }catch{return[];}
@@ -3222,7 +3261,9 @@ async function fetchSportsFree(opts={},signal){
   let games=(await Promise.all(jobs)).flat();
   games.sort((a,b)=>(b.mine-a.mine)||String(a.date).localeCompare(String(b.date)));
   return {games:games.slice(0,16),leagues:Object.keys(SPORT_LEAGUES),source:"ESPN scoreboard (gratis, san kle)",
-    spoken:games.length?games.slice(0,6).map(g=>`${g.league}: ${g.away.name} ${g.away.score}, ${g.home.name} ${g.home.score} (${g.detail}).`).join(" ")
+    spoken:games.length?games.slice(0,6).map(g=>g.state==="pre"
+      ? `${g.league}: ${g.away.name} kont ${g.home.name} (${g.detail}${g.broadcasts?.length?", "+g.broadcasts.join("/"):""}).`
+      : `${g.league}: ${g.away.name} ${g.away.score}, ${g.home.name} ${g.home.score} (${g.detail}).`).join(" ")
       :"Pa gen match nan lig ou chwazi yo kounye a."};
 }
 
@@ -3930,6 +3971,25 @@ export default {
             asr_candidates: models.asr,
             duckai_fallback: models.duckai,
           },
+          provider_priority: {
+            llm: ["groq", "gemini", "openrouter_byok", "duckai"],
+            stt: ["groq", "local_whisper", "browser"],
+            tts: ["server_tts", "fish_audio_byok", "fatiman_onnx_offline"],
+            search: ["tavily", "exa", "brightdata", "rss_local", "searxng_public"],
+            routing: ["openrouteservice", "osrm"],
+          },
+          rss_feeds: HAITIAN_SOURCES
+            .filter((s) => s.mode === "rss" && s.feed)
+            .map((s) => ({ name: s.name, domain: s.domain, feed: s.feed, tier: s.tier || 2, lang: s.lang || "ht", enabled: true })),
+          feature_flags: {
+            news_auto_translate: true,
+            news_full_reader: true,
+            sports_upcoming_schedule: true,
+            local_maps_geo_links: true,
+            remote_config_enabled: true,
+            profile_sync_scaffold: true,
+            zero_cost_guard: true,
+          },
           updated_at: new Date().toISOString(),
         }),
         {
@@ -4252,14 +4312,30 @@ export default {
             }, 9000);
             if (!r.ok) throw new Error(`overpass HTTP ${r.status}`);
             const j = await r.json();
-            return (j.elements || []).map(el => ({
-              id: el.id,
-              name: el.tags?.name || el.tags?.brand || amenity,
-              amenity: el.tags?.amenity || amenity,
-              lat: el.lat ?? el.center?.lat ?? null,
-              lon: el.lon ?? el.center?.lon ?? null,
-              address: [el.tags?.["addr:housenumber"], el.tags?.["addr:street"], el.tags?.["addr:city"]].filter(Boolean).join(" "),
-            }));
+            return (j.elements || []).map(el => {
+              const pLat = el.lat ?? el.center?.lat ?? null;
+              const pLon = el.lon ?? el.center?.lon ?? null;
+              const pName = el.tags?.name || el.tags?.brand || amenity;
+              const addr = [el.tags?.["addr:housenumber"], el.tags?.["addr:street"], el.tags?.["addr:city"]].filter(Boolean).join(" ");
+              const qStr = addr ? `${pName}, ${addr}` : (pLat != null && pLon != null ? `${pLat},${pLon}` : pName);
+              const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(qStr)}`;
+              const geoUrl = (pLat != null && pLon != null)
+                ? `geo:${pLat},${pLon}?q=${encodeURIComponent(addr ? `${pName} ${addr}` : pName)}`
+                : `geo:0,0?q=${encodeURIComponent(qStr)}`;
+              const info = [el.tags?.cuisine, el.tags?.opening_hours, el.tags?.phone].filter(Boolean).join(" · ");
+              return {
+                id: el.id,
+                name: pName,
+                amenity: el.tags?.amenity || amenity,
+                category: el.tags?.cuisine || el.tags?.amenity || amenity,
+                info,
+                lat: pLat,
+                lon: pLon,
+                address: addr,
+                maps_url: mapsUrl,
+                geo_url: geoUrl,
+              };
+            });
           },
         })),
         env,
