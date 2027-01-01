@@ -502,10 +502,12 @@
     ["Facebook","fesbouk"],["YouTube","youtoub"],["Grenadiers","grenadye"],
     ["Port-au-Prince","pòtoprens"],["Cap-Haïtien","kap ayisyen"],["Gonaïves","gonayiv"],
     ["Les Cayes","okay"],["Saint-Marc","sen mak"],["Petit-Goâve","tigwav"],
-    ["Croix-des-Bouquets","kwadèboukè"],["Rezo Nodwes","rezo nòdwès"]];
+    ["Croix-des-Bouquets","kwadèboukè"],["Rezo Nodwes","rezo nòdwès"],
+    ["Little Haiti","litèl ayiti"],["Port Saint Lucie","pòt sen lisi"],["Port St. Lucie","pòt sen lisi"]];
   for (const [w, s] of _BRAND)
-    out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/-/g, "\\-") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
+    out = out.replace(new RegExp("(?<![A-Za-zÀ-ÿ0-9])" + w.replace(/[.-]/g, "\\$&") + "(?![A-Za-zÀ-ÿ0-9])", "gi"), s);
   const _LOAN = [["used car","youzd ka"],["real estate","riyel esteyt"],["down payment","dawn peyman"],
+    ["iCloud","Ay-Klawd"],["southeast","Sawth-Is"],["vibe","vayb"],["Boulevard","boulva"],["Blvd","boulva"],
     ["credit score","kredi skò"],["merci beaucoup","mèsi anpil"],["por favor","pò favò"],
     ["buenos días","bwenos diyas"],["buenos dias","bwenos diyas"],["rendez-vous","randevou"],
     ["used","youzd"],["job","djòb"],["boss","bòs"],["store","stò"],["phone","fòn"],["text","tèks"],

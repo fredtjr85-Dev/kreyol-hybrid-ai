@@ -2873,9 +2873,9 @@ const HAITIAN_SOURCES = [
   { name: "HaitiLibre", domain: "haitilibre.com", tier: 1, mode: "rss", feed: "https://www.haitilibre.com/rss/flash.xml", topics: "nouvel espò" },
   { name: "Le Nouvelliste", domain: "lenouvelliste.com", tier: 1, mode: "rss", feed: "https://lenouvelliste.com/feed", topics: "nouvel kilti" },
   { name: "Le National", domain: "lenational.org", tier: 1, mode: "search", topics: "nouvel" },
-  { name: "AyiboPost", domain: "ayibopost.com", tier: 1, mode: "search", topics: "nouvel kilti" },
+  { name: "RHINews", domain: "rhinews.com", tier: 1, mode: "rss", feed: "https://www.rhinews.com/feed/", topics: "nouvel kilti" },
   { name: "Juno7", domain: "juno7.ht", tier: 1, mode: "rss", feed: "https://juno7.ht/feed", topics: "nouvel espò" },
-  { name: "Haiti24", domain: "haiti24.net", tier: 1, mode: "search", topics: "nouvel" }, // feed 403 verified 2026-12-31; search-only, health auto-hide
+  { name: "Vant Bèf Info", domain: "vantbefinfo.com", tier: 1, mode: "rss", feed: "https://vantbefinfo.com/feed/", topics: "nouvel" },
   { name: "Gazette Haiti", domain: "gazettehaiti.com", tier: 1, mode: "search", topics: "nouvel" },
   { name: "Rezo Nodwes", domain: "rezonodwes.com", tier: 1, mode: "rss", feed: "https://rezonodwes.com/feed/", topics: "nouvel" },
   { name: "Balistrad", domain: "balistrad.com", tier: 1, mode: "search", topics: "nouvel" },
@@ -3694,6 +3694,70 @@ async function checkFrameable(rawUrl, fetchFn) {
     return { url, frameable:true, reason:"no_blocking_header" };
   } catch { return { url, frameable:false, reason:"check_failed" }; }
 }
+const LOCAL_POLICY_HINTS = {
+  location_storage: "session_only_no_log",
+  opt_in_required: true,
+  keyless_fallbacks: ["nominatim", "osrm", "overpass", "open-meteo", "photon"],
+  optional_key_hooks: ["TAVILY_API_KEY", "EXA_API_KEY", "BRIGHTDATA_API_KEY", "OPENROUTESERVICE_API_KEY"],
+};
+const _fallbackCooldownMem = new Map();
+async function _reverseGeoSafe(lat, lon) {
+  try {
+    const r = await _fetchTimeout(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=12`,
+      { headers: { "User-Agent": BAZ_OSM_USER_AGENT } },
+      5000
+    );
+    if (!r.ok) return null;
+    const j = await r.json();
+    return {
+      display_name: j.display_name || "",
+      city: j.address?.city || j.address?.town || j.address?.village || j.address?.suburb || "",
+      state: j.address?.state || "",
+      country: j.address?.country || "",
+      country_code: (j.address?.country_code || "").toUpperCase(),
+    };
+  } catch {
+    return null;
+  }
+}
+async function runWithFallback(routes, env, opts = {}) {
+  const ns = opts.namespace || "default";
+  const cooldownSec = Math.max(15, Number(opts.cooldownSec || 60));
+  const kv = env && env.SEARCH_CACHE_KV ? env.SEARCH_CACHE_KV : null;
+  const attempts = [];
+  const now = Date.now();
+  for (const route of routes || []) {
+    const key = `cb:${ns}:${route.name}`;
+    let cooling = false;
+    const memUntil = _fallbackCooldownMem.get(key) || 0;
+    if (now < memUntil) cooling = true;
+    else if (kv) {
+      try {
+        const raw = await kv.get(key);
+        if (raw && now < Number(raw)) cooling = true;
+      } catch {}
+    }
+    if (cooling) {
+      attempts.push({ name: route.name, skipped: "cooldown" });
+      continue;
+    }
+    const t0 = Date.now();
+    try {
+      const value = await route.fn();
+      attempts.push({ name: route.name, ok: true, ms: Date.now() - t0 });
+      return { ok: true, provider: route.name, value, attempts };
+    } catch (e) {
+      const until = Date.now() + cooldownSec * 1000;
+      _fallbackCooldownMem.set(key, until);
+      if (kv) {
+        try { await kv.put(key, String(until), { expirationTtl: cooldownSec + 10 }); } catch {}
+      }
+      attempts.push({ name: route.name, ok: false, error: String(e?.message || e).slice(0, 120), ms: Date.now() - t0 });
+    }
+  }
+  return { ok: false, provider: null, value: null, attempts };
+}
 async function fetchDirectionsOSRM(opts, fetchFn) {
   const profile = ["driving","walking","cycling"].includes(opts?.profile)
     ? opts.profile : "driving";
@@ -4127,6 +4191,115 @@ export default {
       const resp = json(payload, payload.error ? 502 : 200);
       resp.headers.set("Cache-Control", "no-store");
       return resp;
+    }
+    if (pathname === "/api/local/context" && (request.method === "GET" || request.method === "POST")) {
+      let body = {}; try { if (request.method === "POST") body = await request.json(); } catch {}
+      const lat = Number(body.lat ?? url.searchParams.get("lat"));
+      const lon = Number(body.lon ?? url.searchParams.get("lon"));
+      const city = String(body.city || url.searchParams.get("city") || "").trim();
+      const hasCoords = Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
+      const place = hasCoords ? await _reverseGeoSafe(lat, lon) : (city ? { display_name: city } : null);
+      const weather = (hasCoords || city) ? await fetchWeatherFree({ city, lat: hasCoords ? lat : undefined, lon: hasCoords ? lon : undefined }).catch(() => null) : null;
+      return json({
+        ok: true,
+        coords: hasCoords ? { lat, lon } : null,
+        place,
+        weather,
+        policy_hints: LOCAL_POLICY_HINTS,
+        providers_configured: {
+          tavily: Boolean(String(env.TAVILY_API_KEY || "").trim()),
+          exa: Boolean(String(env.EXA_API_KEY || "").trim()),
+          brightdata: Boolean(String(env.BRIGHTDATA_API_KEY || "").trim()),
+          openrouteservice: Boolean(String(env.OPENROUTESERVICE_API_KEY || "").trim()),
+        },
+      });
+    }
+    if (pathname === "/api/local/places" && (request.method === "GET" || request.method === "POST")) {
+      let body = {}; try { if (request.method === "POST") body = await request.json(); } catch {}
+      const lat = Number(body.lat ?? url.searchParams.get("lat"));
+      const lon = Number(body.lon ?? url.searchParams.get("lon"));
+      const amenity = String(body.amenity || url.searchParams.get("amenity") || "restaurant").replace(/[^a-z_]/gi, "").toLowerCase() || "restaurant";
+      const radius = Math.max(200, Math.min(10000, Number(body.radius || url.searchParams.get("radius") || 2500)));
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) {
+        return json({ error: "valid lat/lon required", places: [] }, 400);
+      }
+      const ovQuery = `[out:json][timeout:10];(node["amenity"="${amenity}"](around:${radius},${lat},${lon});way["amenity"="${amenity}"](around:${radius},${lat},${lon}););out center 15;`;
+      const mirrors = [
+        "https://overpass-api.de/api/interpreter",
+        "https://lz4.overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+      ];
+      const out = await runWithFallback(
+        mirrors.map((m, idx) => ({
+          name: `overpass_${idx}`,
+          fn: async () => {
+            const r = await _fetchTimeout(m, {
+              method: "POST",
+              headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": BAZ_OSM_USER_AGENT },
+              body: `data=${encodeURIComponent(ovQuery)}`,
+            }, 9000);
+            if (!r.ok) throw new Error(`overpass HTTP ${r.status}`);
+            const j = await r.json();
+            return (j.elements || []).map(el => ({
+              id: el.id,
+              name: el.tags?.name || el.tags?.brand || amenity,
+              amenity: el.tags?.amenity || amenity,
+              lat: el.lat ?? el.center?.lat ?? null,
+              lon: el.lon ?? el.center?.lon ?? null,
+              address: [el.tags?.["addr:housenumber"], el.tags?.["addr:street"], el.tags?.["addr:city"]].filter(Boolean).join(" "),
+            }));
+          },
+        })),
+        env,
+        { namespace: "overpass", cooldownSec: 90 }
+      );
+      return json({
+        ok: Boolean(out.ok),
+        provider: out.provider || null,
+        attribution: "© OpenStreetMap contributors",
+        places: out.value || [],
+        attempts: out.attempts,
+      });
+    }
+    if (pathname === "/api/local/autocomplete" && (request.method === "GET" || request.method === "POST")) {
+      let body = {}; try { if (request.method === "POST") body = await request.json(); } catch {}
+      const q = String(body.q || body.query || url.searchParams.get("q") || "").trim();
+      if (q.length < 2) return json({ ok: true, results: [], nominatim_submit_only: true });
+      const out = await runWithFallback([
+        {
+          name: "open_meteo_geo",
+          fn: async () => {
+            const r = await _fetchTimeout(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=fr&format=json`, {}, 5000);
+            if (!r.ok) throw new Error(`open-meteo HTTP ${r.status}`);
+            const j = await r.json();
+            return (j.results || []).map(x => ({
+              label: [x.name, x.admin1, x.country].filter(Boolean).join(", "),
+              lat: x.latitude, lon: x.longitude, source: "open-meteo",
+            }));
+          },
+        },
+        {
+          name: "photon_osm",
+          fn: async () => {
+            const r = await _fetchTimeout(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`, {}, 5000);
+            if (!r.ok) throw new Error(`photon HTTP ${r.status}`);
+            const j = await r.json();
+            return (j.features || []).map(f => ({
+              label: [f.properties?.name, f.properties?.city, f.properties?.state, f.properties?.country].filter(Boolean).join(", "),
+              lat: f.geometry?.coordinates?.[1] ?? null,
+              lon: f.geometry?.coordinates?.[0] ?? null,
+              source: "photon",
+            }));
+          },
+        },
+      ], env, { namespace: "autocomplete", cooldownSec: 60 });
+      return json({
+        ok: Boolean(out.ok),
+        provider: out.provider || null,
+        nominatim_submit_only: true,
+        results: out.value || [],
+        attempts: out.attempts,
+      });
     }
     if (pathname === "/api/openrouter/verify" && request.method === "POST") {
       // BYOK verify: key arrives per-request in the header, is forwarded

@@ -8021,7 +8021,8 @@ function loadWeatherCard(slot){
   if(slot._bazWxTimer){clearInterval(slot._bazWxTimer);slot._bazWxTimer=null;}
   var cities=getWxCities(), idx=0, useF=localStorage.getItem("baz_wx_unit")==="F";
   var wxPaused=false;
-  var deviceCoords=cities.length?null:wxDeviceCoords();
+  var deviceCoords=wxDeviceCoords();
+  if(deviceCoords && !cities.includes("__gps__")) cities=["__gps__"].concat(cities.filter(function(c){return c!=="__gps__";}));
   if(!cities.length&&!deviceCoords){
     slot.innerHTML='<div class="baz-wx-card"><small class="baz253-sub">Chwazi yon kote pou meteyo, oswa aktive lokalizasyon aparèy la.</small>'+
       '<div style="margin-top:8px"><button type="button" class="baz253-btn alt" id="b262-wx-choose">Chwazi kote</button></div></div>';
@@ -8031,7 +8032,7 @@ function loadWeatherCard(slot){
   }
   function fmt(c){if(c==null||!isFinite(c))return"—";return useF?Math.round(c*9/5+32)+"°":Math.round(c)+"°";}
   function showCity(){
-    var city=cities[idx]||"";
+    var city=cities[idx]==="__gps__"?"":(cities[idx]||"");
     function draw(w){
       var cur=w.current||{},days=Array.isArray(w.days)?w.days:[];
       var lows=days.map(function(d){return +d.low_c||0}),highs=days.map(function(d){return +d.high_c||0});
@@ -9695,6 +9696,51 @@ setTimeout(attachBaz260Triggers,800);
           out.textContent="Pa gen metadata MediaSession aktif kounye a (asire yon mizik/videyo ap jwe).";
         }
       };
+    }
+    /* 5. Collapsed-by-default BYOK Search & Routing card (Tavily, Exa, Keenable, Brave Search, OpenRouteService) */
+    if(updRow&&updRow.parentNode&&!pv.querySelector("#baz-byok-search-card")){
+      var fields=[
+        ["tavily","Tavily API Key","baz_byok_tavily"],
+        ["exa","Exa API Key","baz_byok_exa"],
+        ["keenable","Keenable API Key","baz_byok_keenable"],
+        ["brave","Brave Search API Key","baz_byok_brave"],
+        ["ors","OpenRouteService API Key","baz_byok_ors"]
+      ];
+      var det=document.createElement("details");
+      det.id="baz-byok-search-card";
+      det.className="baz269-ws-card";
+      det.innerHTML=
+        '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px">'+
+          '<span class="baz269-ws-title"><span class="baz269-ws-ic">K</span><span>Rechèch &amp; Kat BYOK (opsyonèl)</span></span>'+
+          '<span class="baz269-ws-badge missing" id="baz-byok-route-lbl">Route: san kle (gratis)</span>'+
+        '</summary>'+
+        '<p class="baz269-ws-sub" style="margin-top:8px">Kle yo rete sou aparèy ou sèlman (zero kle devlopè). San kle, BAZ sèvi ak route gratis yo (Open-Meteo, Photon, Nominatim, Overpass, OSRM).</p>'+
+        fields.map(function(f){
+          return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#cfe6de;margin-top:6px">'+f[1]+
+            '<input id="baz-byok-in-'+f[0]+'" data-ls="'+f[2]+'" type="password" autocomplete="off" placeholder="kle '+f[0]+' pa w" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(130,255,222,.20);background:rgba(6,16,24,.78);color:#f2fbf8"></label>';
+        }).join("");
+      updRow.parentNode.appendChild(det);
+      function refreshByokRoute(){
+        var active=[];
+        fields.forEach(function(f){try{if(localStorage.getItem(f[2]))active.push(f[0]);}catch(_){}});
+        var lbl=det.querySelector("#baz-byok-route-lbl");
+        if(lbl){
+          lbl.textContent=active.length?("Route: BYOK ("+active.join(", ")+")"):"Route: san kle (gratis)";
+          lbl.className="baz269-ws-badge "+(active.length?"connected":"missing");
+        }
+      }
+      fields.forEach(function(f){
+        var inp=det.querySelector("#baz-byok-in-"+f[0]);
+        if(!inp)return;
+        try{if(localStorage.getItem(f[2]))inp.placeholder="•••••••• (kle sove sou aparèy la)";}catch(_){}
+        inp.onchange=function(){
+          var v=inp.value.trim();
+          if(!v){try{localStorage.removeItem(f[2]);}catch(_){}inp.placeholder="kle "+f[0]+" pa w";}
+          else{try{localStorage.setItem(f[2],v);}catch(_){}inp.value="";inp.placeholder="•••••••• (kle sove sou aparèy la)";}
+          refreshByokRoute();
+        };
+      });
+      refreshByokRoute();
     }
   }
   new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
