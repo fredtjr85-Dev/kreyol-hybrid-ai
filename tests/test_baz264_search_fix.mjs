@@ -55,5 +55,6 @@ globalThis.fetch=realFetch; S.setGdeltSpacing(5000); S.reset();
 // speed wiring present, blocked stays zero
 ok(worker.includes("fast: true")&&worker.includes("cap: fast ? 12 : 20"),"search fast cap wired");
 ok(worker.includes("timeoutMs: fast ? 1800 : 3500"),"per-source 1.8s fast timeout (2.5.15 <2.5s first results)");
-ok(!/reddit|bluesky|facebook\.com|instagram\.com|tiktok\.com|reliefweb/i.test(app+worker),"zero blocked refs");
+ok(!/reddit|bluesky|instagram\.com|tiktok\.com|reliefweb/i.test(app+worker),"zero blocked refs");
+ok((app.match(/facebook\.com\/share\//g)||[]).length===1&&app.includes("Louvri nan Facebook"),"only verified facebook external card");
 console.log(`baz264 search-fix ${n}/${n}`);

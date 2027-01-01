@@ -8281,6 +8281,14 @@ function bazFrameBlocked(url){
 }
 window.__bazCleanUrl=bazCleanUrlClient;
 window.__bazFrameBlocked=bazFrameBlocked;
+/* Verified external social (L'union Suite Facebook): external intent only.
+   No server scraping, no in-app iframe/reader fetch (Facebook blocks both). */
+function bazExternalOnly(url){
+  try{var h=new URL(url).hostname.toLowerCase().replace(/^www\./,"");
+    return h==="facebook.com"||h.endsWith(".facebook.com");
+  }catch(_){return false;}
+}
+window.__bazExternalOnly=bazExternalOnly;
 function openInTabReader(slot,item,onBack){
   item=Object.assign({},item,{url:bazCleanUrlClient(item.url||""),
     image:bazCleanUrlClient(item.image||"")});
@@ -8425,13 +8433,14 @@ function loadPersonalizedSocial(tagSlot,socSlot){
   }
   if(!socSlot)return;
   var links=[
+    {cls:"fb",icon:"f",live:false,external:true,verified:true,group:"L'union Suite",title:"L'union Suite — Facebook",sub:"Sous sosyal verifye · Louvri nan Facebook ↗",url:"https://www.facebook.com/share/1ABNCjv1nY/"},
     {cls:"yt",icon:"YT",live:true,title:"Videyo an dirèk — #"+topTag,sub:"YouTube · Dènye videyo ak dirèk",url:"https://www.youtube.com/results?search_query="+q+"&sp=CAI%253D"},
     {cls:"sc",icon:"SC",live:false,title:"SoundCloud — "+topTag,sub:"Son · Mizik ak podcast",url:"https://soundcloud.com/search?q="+q},
     {cls:"ms",icon:"M",live:false,title:"Mastodon — #"+topTag,sub:"Rezo ouvè · Dènye pòs",url:"https://mastodon.social/tags/"+encodeURIComponent(topTag.toLowerCase())},
     {cls:"hn",icon:"HN",live:false,title:"Hacker News — "+topTag,sub:"Atik ak diskisyon resan",url:"https://hn.algolia.com/?query="+encodeURIComponent(topTag)}
   ];
   socSlot.innerHTML='<div class="baz-soc-grid">'+links.map(function(l){
-    return '<a class="baz-soc-card" href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer"><span class="baz-soc-icon '+l.cls+'">'+l.icon+'</span><div class="baz-soc-body"><b>'+esc(l.title)+'</b><small>'+esc(l.sub)+'</small></div>'+(l.live?'<span class="baz-live-dot">LIVE</span>':'<span style="opacity:.5">↗</span>')+'</a>';
+    return '<a class="baz-soc-card"'+(l.external?' data-baz-external-social="1" data-baz-group="'+esc(l.group||"")+'"':"")+' href="'+esc(l.url)+'" target="_blank" rel="noopener noreferrer"><span class="baz-soc-icon '+l.cls+'">'+l.icon+'</span><div class="baz-soc-body"><b>'+esc(l.title)+'</b><small>'+esc(l.sub)+'</small></div>'+(l.live?'<span class="baz-live-dot">LIVE</span>':'<span style="opacity:.5">↗</span>')+'</a>';
   }).join("")+'</div>';
 }
 
@@ -9167,10 +9176,12 @@ function ytId(url){var m=String(url||"").match(/(?:youtube\.com\/(?:watch\?v=|sh
 function openMediaFrame(item){
   if(!item)return;
   var url=bazCleanUrlClient(item.url||item.link||""),id=ytId(url);
-  var frameBlocked=!id&&url&&(item.frame_blocked||bazFrameBlocked(url));
+  var externalOnly=!id&&url&&bazExternalOnly(url);
+  var frameBlocked=!externalOnly&&!id&&url&&(item.frame_blocked||bazFrameBlocked(url));
   var old=document.querySelector(".baz258-frame-wrap");if(old)old.remove();
   var w=document.createElement("div");w.className="baz258-frame-wrap";
   var body=id?'<div class="baz258-yt"><iframe src="https://www.youtube-nocookie.com/embed/'+id+'?rel=0" title="Videyo" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>'
+    :externalOnly?'<p class="baz253-sub">'+esc(item.snippet||item.summary||"Sous sosyal verifye — li louvri deyò BAZ, nan Facebook.")+'</p>'
     :frameBlocked?'<div class="baz258-reader" data-reader-url="'+esc(url)+'"><p class="baz253-sub">Ap chaje tèks atik la anndan BAZ...</p></div>'
     :url?'<iframe class="baz258-webframe" src="'+esc(url)+'" title="'+esc(item.title||"Sous")+'" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>'
     :'<p class="baz253-sub">'+esc(item.snippet||item.summary||"")+'</p>';
@@ -9185,7 +9196,7 @@ function openMediaFrame(item){
     '<div class="baz253-row" style="margin-top:10px">'+
     '<button type="button" class="baz253-btn grad-warm" id="b258-listen">Koute</button>'+
     (id?'<a class="baz253-btn alt" href="'+esc(ytUrl)+'" target="_blank" rel="noopener noreferrer">Louvri nan YouTube ↗</a>'
-       :(url?'<a class="baz253-btn alt" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Louvri deyò ↗</a>':""))+
+       :(url?'<a class="baz253-btn alt" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+(externalOnly?"Louvri nan Facebook ↗":"Louvri deyò ↗")+'</a>':""))+
     '<button type="button" class="baz253-btn alt" id="b258-fav">'+STAR+' Pi renmen</button></div>'+
     '</div></div>';
   document.body.appendChild(w);

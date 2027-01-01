@@ -2440,6 +2440,13 @@ function extractSuggestions(rawText, userLanguage = "ht") {
 // Bing redirect wrappers, strip tracking params. A raw bing.com URL is
 // never returned (blank/blocked in the in-app frame) -> "".
 const FRAME_BLOCKED_DOMAINS = ["rezonodwes.com", "lenouvelliste.com"];
+// Verified external social only (L'union Suite Facebook card): never scraped
+// server-side, never iframed; client opens it via external intent.
+const EXTERNAL_ONLY_DOMAINS = ["facebook.com"];
+function externalOnlyDomain(url){
+  const h = _hostOf(url);
+  return EXTERNAL_ONLY_DOMAINS.some(d => h === d || h.endsWith("." + d));
+}
 function _hostOf(u){ try { return new URL(u).hostname.toLowerCase().replace(/^www\./,""); } catch { return ""; } }
 function frameBlockedDomain(url){
   const h = _hostOf(url);
@@ -3647,6 +3654,8 @@ async function fetchReaderText(rawUrl, fetchFn) {
   const url = cleanUrl(rawUrl);
   if (!url) return { error:"url_invalid", error_ht:"Lyen an pa valid." };
   const host = _hostOf(url);
+  if (externalOnlyDomain(url)) return { error:"external_only", external_only:true,
+    error_ht:"Sous sosyal sa a louvri deyò BAZ sèlman. Sèvi ak Louvri nan Facebook." };
   if (_isPrivateHost(host)) return { error:"url_private", error_ht:"Adrès prive pa otorize." };
   const doFetch = fetchFn || ((u, i) => _fetchTimeout(u, i, 8000));
   let resp;
@@ -3678,6 +3687,8 @@ async function fetchReaderText(rawUrl, fetchFn) {
 async function checkFrameable(rawUrl, fetchFn) {
   const url = cleanUrl(rawUrl);
   if (!url) return { url:"", frameable:false, reason:"url_invalid" };
+  if (externalOnlyDomain(url))
+    return { url, frameable:false, external_only:true, reason:"external_only_social" };
   if (frameBlockedDomain(url))
     return { url, frameable:false, reason:"blocked_domain_known" };
   const doFetch = fetchFn || ((u, i) => _fetchTimeout(u, i, 6000));

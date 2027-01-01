@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 let n = 0; const t = (name, fn) => { fn(); n++; console.log("ok", name); };
 const W = await import("../cloudflare/src/index.js");
 const worker = readFileSync(new URL("../cloudflare/src/index.js", import.meta.url), "utf8");
+const app = readFileSync(new URL("../web/app.js", import.meta.url), "utf8");
 t("rss swaps, haitian times kept, lunionsuite added", () => {
   assert.ok(worker.includes('feed: "https://haitiantimes.com/feed/"'));
   assert.ok(worker.includes('feed: "https://vantbefinfo.com/feed/"'));
@@ -23,5 +24,13 @@ t("local endpoints + policy hints + env hooks", () => {
 t("app-version held 2.5.5/255", () => {
   assert.ok(worker.includes('CURRENT_APP_VERSION = "2.5.5"'));
   assert.ok(worker.includes("CURRENT_APP_VERSION_CODE = 255"));
+});
+t("lunion suite facebook verified external card, no scrape/iframe", () => {
+  assert.ok(app.includes("L'union Suite — Facebook"));
+  assert.ok(app.includes("Sous sosyal verifye · Louvri nan Facebook ↗"));
+  assert.ok(app.includes('url:"https://www.facebook.com/share/1ABNCjv1nY/"'));
+  assert.ok(!app.includes("1ABNCjv1nY/?"));
+  assert.ok(app.includes("data-baz-external-social") && app.includes("bazExternalOnly"));
+  assert.ok(worker.includes("EXTERNAL_ONLY_DOMAINS") && worker.includes("external_only_social"));
 });
 console.log(`baz-queued ${n}/${n}`);
