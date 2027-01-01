@@ -2195,29 +2195,44 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     let fallbackReason = "";
 
     // 2.5.21 hybrid: OpenRouter free TTS first ONLY with user's own key +
-    // online; Worker caps TTFA 2s. Any failure -> Fatiman native below.
+    // online; Worker caps TTFA 2s. 60s circuit breaker prevents per-sentence
+    // stalls when free tier returns 402/429/5xx/empty.
     try {
       var _orKey = (localStorage.getItem("baz_openrouter_key") || "").trim();
-      if (_orKey && navigator.onLine !== false) { var apiBase = ((typeof state!=="undefined" && state.apiUrl) || DEFAULT_ORIGIN).replace(/\/+$/,"");
+      var _orCool = Number(window.__bazOrTtsCooldownUntil || 0);
+      if (_orKey && navigator.onLine !== false && Date.now() >= _orCool) {
+        var apiBase = ((typeof state!=="undefined" && state.apiUrl) || DEFAULT_ORIGIN).replace(/\/+$/,"");
         var _rp = {}; try { _rp = JSON.parse(localStorage.getItem("baz_region_profile") || "{}"); } catch (_) {}
-        var _ctl = new AbortController(); var _tm = setTimeout(function(){ _ctl.abort(); }, 3500);
-        var _r = await fetch(apiBase + "/api/tts", { method:"POST", signal:_ctl.signal,
-          headers:{ "Content-Type":"application/json", "x-baz-openrouter-key":_orKey },
-          body: JSON.stringify({ text: ttsText, voice: voiceId, region: _rp.region_id || "" }) });
-        clearTimeout(_tm);
-        if (_r.ok && !isStale()) {
-          var _d = await _r.json();
-          if (_d && _d.audio_base64) {
-            var _bin = atob(_d.audio_base64), _bytes = new Uint8Array(_bin.length);
-            for (var _i=0;_i<_bin.length;_i++) _bytes[_i]=_bin.charCodeAt(_i);
-            await playWavBlob(new Blob([_bytes],{type:"audio/mpeg"}),
-              "Vwa: OpenRouter gratis (" + (_d.model||"") + ")", "OpenRouter");
-            return;
+        var _ctl = new AbortController(); var _tm = setTimeout(function(){ try { _ctl.abort(); } catch (_) {} }, 2400);
+        try {
+          var _r = await fetch(apiBase + "/api/tts", { method:"POST", signal:_ctl.signal,
+            headers:{ "Content-Type":"application/json", "x-baz-openrouter-key":_orKey },
+            body: JSON.stringify({ text: ttsText, voice: voiceId, region: _rp.region_id || "" }) });
+          if (_r.ok && !isStale()) {
+            var _d = await _r.json();
+            if (_d && _d.audio_base64) {
+              var _bin = atob(_d.audio_base64), _bytes = new Uint8Array(_bin.length);
+              for (var _i=0;_i<_bin.length;_i++) _bytes[_i]=_bin.charCodeAt(_i);
+              var _mime = (_d.audio_format === "wav") ? "audio/wav" : "audio/mpeg";
+              window.__bazOrTtsCooldownUntil = 0;
+              await playWavBlob(new Blob([_bytes],{type:_mime}),
+                "Vwa: OpenRouter gratis (" + (_d.model||"") + ")", "OpenRouter");
+              return;
+            }
+            window.__bazOrTtsCooldownUntil = Date.now() + 60000;
+            fallbackReason = "OpenRouter TTS: " + ((_d && _d.fallback && _d.fallback.reason) || "pa gen odyo");
+          } else {
+            window.__bazOrTtsCooldownUntil = Date.now() + 60000;
+            fallbackReason = "OpenRouter TTS HTTP " + _r.status;
           }
-          fallbackReason = "OpenRouter TTS: " + ((_d && _d.fallback && _d.fallback.reason) || "pa gen odyo");
+        } finally {
+          clearTimeout(_tm);
         }
       }
-    } catch (_e) { fallbackReason = "OpenRouter TTS: " + String(_e && _e.name || _e); }
+    } catch (_e) {
+      window.__bazOrTtsCooldownUntil = Date.now() + 60000;
+      fallbackReason = "OpenRouter TTS: " + String(_e && _e.name || _e);
+    }
     if (isStale()) return;
 
     // Phase 2 Tier 0: native Fatiman (onnxruntime-android) inside the APK.
@@ -2244,17 +2259,17 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
           done(false);
         }, 180000);
         window.__bazNativeTtsEvent = (ev) => {
-          if (!ev) return;
+          if (!ev || settled) return;
           if (ev.type === "started") {
             if (voiceStatus && !isStale()) voiceStatus.textContent = `Vwa: Fatiman Natif Offline (${ev.voiceId || voiceId})`;
             voiceController.markSpeakingUi(true);
             if (window.__setBazState) window.__setBazState("speaking", "");
-            callbacks.onStart && callbacks.onStart("Fatiman Natif");
+            try { callbacks.onStart && callbacks.onStart("Fatiman Natif"); } catch (_) {}
           } else if (ev.type === "finished") {
             clearTimeout(timer);
             if (!isStale()) {
-              callbacks.onEnd && callbacks.onEnd(); // advances sentence idx
-              const _more = _playback && _playback.speaking;
+              try { callbacks.onEnd && callbacks.onEnd(); } catch (_) {}
+              const _more = typeof _playback !== "undefined" && _playback && _playback.speaking;
               if (!_more) {
                 voiceController.markSpeakingUi(false);
                 if (window.__setBazState) window.__setBazState("idle", "");
@@ -8828,12 +8843,26 @@ function wireGlobalRetract(){
 window.__bazStreamVoice = {
   apiBase: apiBase,
   async transcribeFast(audioBlob, language) {
-    var fd = new FormData(); fd.append("file", audioBlob, "voice.webm"); fd.append("language", language || "ht");
+    var lang = (!language || language === "auto") ? "ht" : language;
+    var fd = new FormData(); fd.append("file", audioBlob, "voice.webm"); fd.append("language", lang);
     try { var _rp2 = JSON.parse(localStorage.getItem("baz_region_profile") || "{}"); if (_rp2.region_id) fd.append("region", _rp2.region_id); } catch (_) {}
     var _h = {}; try { var _k2 = (localStorage.getItem("baz_openrouter_key") || "").trim(); if (_k2) _h["x-baz-openrouter-key"] = _k2; } catch (_) {}
-    var r = await fetch(apiBase + "/api/transcribe", { method: "POST", body: fd, headers: _h });
-    if (!r.ok) throw new Error("transcribe HTTP " + r.status);
-    return r.json();
+    var ctl = new AbortController(); var tm = setTimeout(function(){ try { ctl.abort(); } catch (_) {} }, 8000);
+    try {
+      var r = await fetch(apiBase + "/api/transcribe", { method: "POST", body: fd, headers: _h, signal: ctl.signal });
+      if (!r.ok) throw new Error("transcribe HTTP " + r.status);
+      var d = await r.json();
+      var txt = String((d && (d.corrected_transcript || d.raw_transcript)) || "").trim();
+      var loop = /^(\[music\]|\(music\)|♪+|\.+|thank you( for watching)?\.?|thanks for watching\.?|please subscribe\.?)$/i.test(txt)
+        || /(.{3,24}?)\s*(?:,\s*|\s+)\1(?:\s*(?:,\s*|\s+)\1){2,}/i.test(txt);
+      if (d && (d.stt_gibberish || d.stt_noise_loop || loop)) {
+        d.corrected_transcript = "";
+        d.stt_gibberish = true;
+      }
+      return d;
+    } finally {
+      clearTimeout(tm);
+    }
   },
   async translateFast(text, targetLang) {
     var r = await fetch(apiBase + "/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, target_lang: targetLang || "ht" }) });

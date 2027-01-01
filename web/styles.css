@@ -5551,4 +5551,23 @@ body[data-baz-state="speaking"] .baz-mic-svg .baz-bar,
   cursor:pointer;
 }
 
+/* Fix 360px text/button touch inside Paramèt Konektè ak Koleksyon */
+.baz269-connectors .baz255-row{
+  display:flex !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:10px !important;
+}
+.baz269-connectors .baz255-row .lbl{
+  flex:1 1 auto !important;
+  min-width:0 !important;
+  overflow-wrap:break-word;
+  text-align:left;
+}
+.baz269-connectors .baz255-row .baz255-switch,
+.baz269-connectors .baz255-row .baz253-btn{
+  flex:0 0 auto !important;
+}
+
+
 
