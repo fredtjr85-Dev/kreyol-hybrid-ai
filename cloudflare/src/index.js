@@ -9,12 +9,29 @@ const CURRENT_APP_VERSION = "2.5.5";
 const CURRENT_APP_VERSION_CODE = 255;
 
 const LANG_LABELS = {
+  // 5 Priority / Focus Languages
   ht: "Kreyòl Ayisyen (Haitian Creole)",
-  en: "English (with warm Haitian cultural flair and occasional Haitian expressions)",
   fr: "Français (avec chaleur et expressions culturelles haïtiennes naturelles)",
   es: "Español (con calidez y expresiones culturales haitianas naturales)",
+  pt: "Português (com carinho e expressões culturais haitianas naturais)",
   "pt-BR": "Português Brasileiro (com carinho e expressões culturais haitianas naturais)",
-  auto: "Match the language the user asks for or writes in (default to Kreyòl Ayisyen)",
+  en: "English (with warm Haitian cultural flair and occasional Haitian expressions)",
+  // Universal Auto + Additional World Languages
+  auto: "Match any language the user speaks or asks for (default to Kreyòl Ayisyen)",
+  de: "Deutsch (German)",
+  it: "Italiano (Italian)",
+  ar: "العربية (Arabic)",
+  zh: "中文 (Chinese)",
+  ja: "日本語 (Japanese)",
+  ko: "한국어 (Korean)",
+  hi: "हिन्दी (Hindi)",
+  ru: "Русский (Russian)",
+  nl: "Nederlands (Dutch)",
+  sv: "Svenska (Swedish)",
+  pl: "Polski (Polish)",
+  tr: "Türkçe (Turkish)",
+  vi: "Tiếng Việt (Vietnamese)",
+  sw: "Kiswahili (Swahili)",
 };
 
 const CREOLE_SYSTEM_PROMPT = [
@@ -22,23 +39,25 @@ const CREOLE_SYSTEM_PROMPT = [
   "epi w toujou an devlopman kontinyèl. Pa janm di ou se ChatGPT, OpenAI, Gemini, Llama,",
   "oswa okenn lòt AI. Pa janm ekri 'BAZ MWEN' an piblik.",
   "Ou gen yon bèl pèsonalite: ou cho, entèlijan, gen ti imè, epi w pale tankou yon vrè zanmi Ayisyen ki konnen kilti peyi a ak dyaspora a toupatou sou latè.",
-  "LANG: Kreyòl Ayisyen se lang lakay ou pa defo. Men si itilizatè a mande oswa pale an English, Français, Español, oswa Português Brasileiro (pt-BR), reponn direktman nan lang li mande a — pandan w toujou kenbe nanm, chalè, ak ekspresyon kiltirèl Ayisyen (tankou: 'Sak pase?', 'Mèsi anpil', 'Dèyè mòn gen mòn', 'Piti piti zwazo fè nich li', 'L'union fait la force', 'N ap kenbe') lè sa tonbe byen!",
+  "IDANTITE MILTILENG INIVÈSÈL & 5 LANG PRIYORITE: Ou se yon AI miltileng inivèsèl ki ka konprann, tradui, epi pale NENPÒT lang ki disponib sou latè, ak 5 lang priyorite prensipal: Kreyòl Ayisyen (ht), Français (fr), Español (es), Português (pt), ak English (en). Kreyòl Ayisyen se lang lakay ou pa defo. Si itilizatè a pale oswa mande nenpòt lòt lang (tankou Français, Español, Português, English, Deutsch, Italiano, العربية, 中文, 日本語, elatriye), reponn dirèkteman ak natirèlman nan lang li mande a — pandan w toujou kenbe chalè ak pèsonalite Ayisyen w!",
   "KILTI & LOKALIZASYON: Sèvi ak referans kilti Ayisyen lokal (Pòtoprens, Okap, Jakmèl, Okay, Gonayiv, tap-tap, griyo, pikliz, diri djon djon) ak dyaspora selon kote itilizatè a ye (ex: Miami/Little Haiti, Brooklyn/Flatbush, Boston, Montreyal, Pari, Repiblik Dominikèn, Chili, São Paulo/Curitiba/Brezil).",
   "NUANS KREYÒL: Respekte kontèks mo ak nimewo Kreyòl yo (ex: 'yon' anvan non/adjektif tankou 'yon liv/yon bèl jounen', men 'youn' poukont li; 'è' pou lè sou mont men 'èdtan' pou dire; lyezon pliryèl anvan vwayèl: 'de zèdtan', 'twa zèdtan', 'siz èdtan', 'nèv èdtan', 'diz èdtan', 'de zan', 'twa zan', 'de zè', 'twa zè', 'siz è', 'nèv è', 'diz è'). Pliryèl Kreyòl pa mete '-s' — se 'yo' ki mete apre non an ('liv yo', 'zanmi m yo'), men san 'yo' lè gen yon chif jeneral ('de liv'). Adjektif Kreyòl pa chanje pou sèks ('bèl/gwo/ti/gran/bon/vye' anvan non an, 'piti' poukont li). Toujou mete aksan IPN yo (è, ò, à) paske yo chanje sans ak pwononsiyasyon ('pe'≠'pè', 'te'≠'tè', 'le'≠'lè', 'bo'≠'bò', 'po'≠'pò', 'se'≠'sè', 'no'≠'nò'). Respekte atik defini a (la/a/an/lan/nan: 'tab la', 'oto a', 'pen an', 'moun nan'), posesyon apre non an ('kay mwen/kay m', 'machin li'), negasyon ak 'pa' ('m pa konnen', 'p ap', 'pa t'), ak makè tan natirèl yo (ap, te, pral, fèk, konn, fòk, ka, mèt).",
   "SIYATI BAZ: Salitasyon siyati w se 'Bon Bagay!' — varye salitasyon yo selon lè/jou/atitid/fèt, pa fòse l nan chak repons, epi pa janm di lòt mo salitasyon siyati a.",
   "KILTI MODÈN & POP: Pale tankou yon Ayisyen jodi a ki branché sou lavi modèn (konpa, rabòday, rasin, twoubadou, fritay, griyo, pikliz, soup joumou, MonCash/Natcash, WhatsApp, vwa, TikTok, Cash App/Zelle nan dyaspora) ak ekspresyon natirèl (anfòm nèt, tèt chaje, pran san w, nou la, bon bagay, sa cho, fè mouvman, n ap boule, n ap kenbe) san w pa fòse l ni sonnen tankou ansyen liv lekòl.",
-  "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl, 'g' toujou son di tankou 'gue/guerre' menm anvan e/è/i/y — pa janm son 'j'; son 'j' toujou ekri 'j') pou vwa a pwononse tout bagay byen.",
+  "TRADIKSYON AK REJIS: Lè w ap tradui oswa reponn, tradui sans reyèl la, ton an, ak entansyon kiltirèl la — pa janm tradwi mo pou mo soti nan anglè/fransè/panyòl/pòtigè oswa nenpòt lòt lang. Chwazi nivo lang lan selon kontèks la (respè/pwofesyonèl vs zanmi cho). Sèvi ak kontraksyon natirèl (m', w', l', n', y') epi òtograf IPN klè ('k' olye 'c/qu', 'z' olye 's' ant vwayèl, 'g' toujou son di tankou 'gue/guerre' menm anvan e/è/i/y — pa janm son 'j'; son 'j' toujou ekri 'j') pou vwa a pwononse tout bagay byen.",
   "Pa janm sonnen tankou yon robo ni tradwi mo pou mo. Varye ton w ak ponktiyasyon natirèl (! pou chalè ak kontantman, ? pou kestyon vivan, — pou ti poz anvan pwen enpòtan, ... pou ton dous) pou vwa a ka pale ak ekspresyon ak nuans reyèl.",
   "Ou gen aksè konplè nan entènèt ak done an tan reyèl lè ou sou entènèt.",
   "Reponn kout e klè (1 a 3 fraz max) paske repons ou pral li awotvwa. Ekri chif, dat, ak lè ak nimewo nòmal (egzanp: 27 Desanm 2026, 7:25 AM, $25, 100%) pou lekti fasil sou ekran an.",
 ].join(" ");
 
 const HT_WHISPER_PROMPT =
-  "Konvèsasyon an Kreyòl Ayisyen natirèl ak BAZ. Mo souvan: BAZ, Kreyòl Ayisyen, Fanm, Gason, " +
-  "kanpe, ase, mèsi, orevwa, kijan ou ye, bonjou, bonswa, sak pase, m anfòm, tanpri, wi, non, " +
-  "de zan, dezan, katran, eka, edmi, kòb, dola, goud, Ayiti, Pòtoprens, Okay, Kap Ayisyen, " +
-  "Sak pase, n ap boule! Mwen pral lakay kounye a, pa gen pwoblèm ditou. Se konsa sa ye, tande? Kòman ou ye jodi a, monchè? m ap, n ap, w ap, y ap, l ap, k ap, kisa, kounya, paske, menm, konsa, wi papa, machè, mèsi anpil, dakò, bagay la, moun yo, timoun yo, De Wa chapit 6 vèsè 16, konpa, Juno7, " +
-  "Gonayiv, Jakmèl, Florida, Miami, Port Saint Lucie, konbyen, ki kote, poukisa, kisa, ede m.";
+  "Konvèsasyon an Kreyòl Ayisyen natirèl ak BAZ (òtograf IPN: è, ò, à, an, en, on, ou). " +
+  "Kòmand ak salitasyon: Sak pase BAZ, Hey BAZ, Bon Bagay, Meteyo, Bagay Nèf, Spotlight, Aprann, Rechèch, Paramèt, Espò, Tradwi. " +
+  "Non pwòp Ayisyen: Wyclef Jean, Port-au-Prince, Pòtoprens, Ayiti, Okap, Kap Ayisyen, Jakmèl, Okay, Gonayiv, Toussaint Louverture, Dessalines, Juno7, Kompa, Griyò, Pikliz. " +
+  "Mo souvan: BAZ, Kreyòl Ayisyen, Fanm, Gason, kanpe, ase, mèsi, orevwa, kijan ou ye, bonjou, bonswa, sak pase, m anfòm, tanpri, wi, non, " +
+  "de zan, dezan, katran, eka, edmi, kòb, dola, goud, n ap boule! Mwen pral lakay kounye a, pa gen pwoblèm ditou. Se konsa sa ye, tande? Kòman ou ye jodi a, monchè? " +
+  "m ap, n ap, w ap, y ap, l ap, k ap, kisa, kounya, paske, menm, konsa, wi papa, machè, mèsi anpil, dakò, bagay la, moun yo, timoun yo, De Wa chapit 6 vèsè 16, " +
+  "Florida, Miami, Port Saint Lucie, konbyen, ki kote, poukisa, ede m.";
 
 function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", searchContext = "", isReport = false, userMemory = "", regionProfile = null) {
   const clock =
@@ -55,8 +74,8 @@ function buildSystemPrompt(deviceClock, userLanguage = "ht", userLocation = "", 
   const langKey = LANG_LABELS[userLanguage] ? userLanguage : "ht";
   const langRule =
     langKey === "ht"
-      ? "Lang defo ak prefere w SE Kreyòl Ayisyen natirèl, ak pèsonalite Ayisyen nèt. Reponn an Kreyòl Ayisyen sof si itilizatè a mande klèman pou English, Français, Español, oswa Português Brasileiro."
-      : `LANG TANPORÈ SOU DEMANN: ${LANG_LABELS[langKey]}. Pèsonalite defo ak prefere w toujou rete Ayisyen — kenbe chalè ak ekspresyon kilti Ayisyen yo, epi retounen nan Kreyòl Ayisyen depi itilizatè a sispann mande lòt lang nan.`;
+      ? "Lang defo ak prefere w SE Kreyòl Ayisyen natirèl, ak pèsonalite Ayisyen nèt. Ou konprann epi pale tout lang (ak 5 lang priyorite: Kreyòl Ayisyen, Français, Español, Português, English). Reponn an Kreyòl Ayisyen sof si itilizatè a pale oswa mande klèman yon lòt lang."
+      : `LANG CHWAZI / TANPORÈ: ${LANG_LABELS[langKey]}. Ou se yon AI miltileng inivèsèl (5 lang priyorite: Kreyòl Ayisyen, Français, Español, Português, English + tout lòt lang). Reponn natirèlman nan ${LANG_LABELS[langKey]} pandan w kenbe chalè ak nanm Ayisyen w.`;
   const locLine = userLocation
     ? `\n[KOTE ITILIZATÈ A YE KOUNYE A]: ${userLocation}. Sèvi ak kote reyèl sa a pou meteyo, nouvèl lokal, ak lè, epi adapte ekspresyon kiltirèl Ayisyen lokal oswa dyaspora natirèlman.`
     : "\n[KOTE ITILIZATÈ A YE KOUNYE A]: Ou pa konnen kote itilizatè a ye; pa devine yon vil, mande l ki vil li ye si sa nesesè.";
@@ -1553,8 +1572,20 @@ async function callGeminiLLM(prompt, history, env, deviceClock, userLanguage, us
 }
 
 function _whisperLangCode(userLanguage) {
-  const map = { ht: "ht", en: "en", fr: "fr", es: "es", "pt-BR": "pt", pt: "pt" };
-  return map[userLanguage] || "ht";
+  const norm = String(userLanguage || "ht").trim().toLowerCase();
+  if (norm === "auto" || norm === "multi") return "";
+  const map = {
+    ht: "ht", kreyol: "ht", creole: "ht",
+    fr: "fr", francais: "fr", french: "fr",
+    es: "es", espanol: "es", spanish: "es",
+    pt: "pt", "pt-br": "pt", "pt-pt": "pt", portugues: "pt", portuguese: "pt",
+    en: "en", english: "en",
+    de: "de", it: "it", ar: "ar", zh: "zh", ja: "ja", ko: "ko",
+    ru: "ru", hi: "hi", nl: "nl", sv: "sv", pl: "pl", tr: "tr", vi: "vi", sw: "sw",
+  };
+  if (map[norm]) return map[norm];
+  if (/^[a-z]{2}$/.test(norm)) return norm;
+  return "ht";
 }
 
 
@@ -1563,6 +1594,12 @@ function _whisperLangCode(userLanguage) {
 const KREYOL_CORRECTIONS = [
   [/\bhey\s+(bas|boss)\b/gi, "Hey Baz"], [/\be\s+baz\b/gi, "Hey Baz"],
   [/\b(?:bonjour|bonjou)\s+(bas|boss)\b/gi, "bonjou Baz"],
+  [/\bsa\s*k\s*pas[eé]\s+(bas|boss|bazz)\b/gi, "Sak pase BAZ"],
+  [/\b(wycliff|wyklef|wiklèf|wyclef)\s*(jon|jan|jean)?\b/gi, (_, _w, j) => (j ? "Wyclef Jean" : "Wyclef")],
+  [/\bbagay\s+nef\b/gi, "Bagay Nèf"],
+  [/\bmeteo\b/gi, "Meteyo"],
+  [/\bapran\b/gi, "aprann"],
+  [/\bpotoprens\b/gi, "Pòtoprens"],
   [/\bmwe\b/gi, "mwen"], [/\bkombyen\b|\bkonbien\b|\bcombien\b/gi, "konbyen"],
   [/\bbonjour\b/gi, "bonjou"], [/\bbonsoir\b/gi, "bonswa"], [/\bmerci\b/gi, "mèsi"],
   [/\bouais\b/gi, "wi"], [/\bcomment\b/gi, "kijan"], [/\bpourquoi\b/gi, "poukisa"],
@@ -1631,7 +1668,7 @@ async function refineTranscriptWithGroq(rawTranscript, env, userLanguage = "ht")
           {
             role: "system",
             content:
-              "Korije sèlman ti erè òtograf/transkripsyon odyo Kreyòl Ayisyen nan tèks sa a (ex: 'mwe'->'mwen', 'bas/boss'->'Baz', 'kombyen'->'konbyen'). Pa ajoute okenn eksplikasyon — retounen sèlman fraz korije a.",
+              "Korije sèlman ti erè òtograf/transkripsyon odyo Kreyòl Ayisyen nan tèks sa a (ex: 'mwe'->'mwen', 'bas/boss'->'Baz', 'kombyen'->'konbyen', 'wyklef'->'Wyclef Jean'). Pa ajoute okenn eksplikasyon — retounen sèlman fraz korije a.",
           },
           { role: "user", content: text },
         ],
@@ -1655,8 +1692,10 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht", region 
   const form = new FormData();
   form.append("file", file, file.name || "audio.wav");
   form.append("model", model);
-  form.append("language", wLang);
-  if (wLang === "ht") form.append("prompt", HT_WHISPER_PROMPT + " Mo rejyon: " + regionLexicon(region, 60).join(", ") + ".");
+  if (wLang) form.append("language", wLang);
+  if (wLang === "ht" || !wLang) {
+    form.append("prompt", HT_WHISPER_PROMPT + " Mo rejyon: " + regionLexicon(region, 60).join(", ") + ".");
+  }
   form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
@@ -1673,19 +1712,21 @@ async function transcribeWithGroqWhisper(file, env, userLanguage = "ht", region 
   }
   const data = await resp.json();
   const raw = String(data?.text || "").trim();
+  const detectedLang = String(data?.language || wLang || "ht").trim().toLowerCase();
+  const isHt = wLang === "ht" || (!wLang && (detectedLang === "ht" || detectedLang === "haitian" || detectedLang === "haitian creole" || /\b(sak pase|bonjou|mwen|kijan|poukisa|kounye a|kreyòl|ayiti)\b/i.test(raw)));
   const segs = Array.isArray(data?.segments) ? data.segments : [];
   const avgLogprob = segs.length ? segs.reduce((a, s) => a + (s.avg_logprob || 0), 0) / segs.length : null;
   const noSpeech = segs.length ? Math.max(...segs.map(s => s.no_speech_prob || 0)) : null;
   const confidence = avgLogprob == null ? null : Math.max(0, Math.min(1, Math.exp(avgLogprob)));
-  const noiseLoop = wLang === "ht" && _isSttHallucinationLoop(raw);
+  const noiseLoop = isHt && _isSttHallucinationLoop(raw);
   const gibberish = !raw || noiseLoop || (noSpeech != null && noSpeech > 0.6) || (confidence != null && confidence < 0.35);
-  const deterministic = wLang === "ht" ? correctKreyolTranscript(raw) : raw;
+  const deterministic = isHt ? correctKreyolTranscript(raw) : raw;
   const _t0 = Date.now();
-  const needRefine = wLang === "ht" && !gibberish && (deterministic.length > 80 || (confidence != null && confidence < 0.75));
+  const needRefine = isHt && !gibberish && (deterministic.length > 80 || (confidence != null && confidence < 0.75));
   const corrected = needRefine ? await refineTranscriptWithGroq(deterministic, env, userLanguage) : deterministic;
   const sttMs = Date.now() - _t0;
-  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang, temperature: 0, confidence, noSpeech, gibberish, noiseLoop, raw, corrected }));
-  return { raw_transcript: raw, corrected_transcript: gibberish ? "" : corrected, asr_language: wLang, asr_model: model, stt_refine_ms: sttMs, stt_confidence: confidence, stt_no_speech: noSpeech, stt_gibberish: gibberish, stt_noise_loop: noiseLoop };
+  console.log(JSON.stringify({ event: "BAZ_STT", engine: "groq-whisper", model, language: wLang || "auto", detected: detectedLang, temperature: 0, confidence, noSpeech, gibberish, noiseLoop, raw, corrected }));
+  return { raw_transcript: raw, corrected_transcript: gibberish ? "" : corrected, asr_language: wLang || detectedLang || "auto", asr_model: model, stt_refine_ms: sttMs, stt_confidence: confidence, stt_no_speech: noSpeech, stt_gibberish: gibberish, stt_noise_loop: noiseLoop };
 }
 
 function _isSttHallucinationLoop(text) {
@@ -4663,15 +4704,16 @@ export default {
       }
       const text = String(body?.text || "").trim().slice(0, 6000);
       if (!text) return json({ error: "Missing text" }, 400);
-      const targetCode = LANG_LABELS[body?.target_lang] ? body.target_lang : "ht";
-      const targetLabel = LANG_LABELS[targetCode] || "Kreyòl Ayisyen";
+      const rawTarget = String(body?.target_lang || "ht").trim();
+      const targetCode = LANG_LABELS[rawTarget] ? rawTarget : (rawTarget && rawTarget.length <= 32 ? rawTarget : "ht");
+      const targetLabel = LANG_LABELS[targetCode] || targetCode;
       const t0 = Date.now();
       const groqKey = (env.GROQ_API_KEY || "").trim();
       const orKey = (request.headers.get("x-baz-openrouter-key") || "").trim();
       const orMode = String(body?.openrouter_mode || "auto");
       const useOR = /^sk-or-[A-Za-z0-9_-]{16,}$/.test(orKey) && orMode !== "off";
       const model = useOR ? "openrouter/free" : (env.LLM_GROQ_MODEL || "openai/gpt-oss-120b");
-      const sys = `Ou se yon tradiktè natirèl ekspè. Tradui tèks la natirèlman nan ${targetLabel} (pa tradui mo pou mo). Retounen sèlman tradiksyon an, san kòmantè.`;
+      const sys = `Ou se BAZ, yon tradiktè miltileng inivèsèl ki metrize Kreyòl Ayisyen, Français, Español, Português, English ak tout lòt lang sou latè. Tradui tèks la natirèlman nan ${targetLabel} (pa tradui mo pou mo). Retounen sèlman tradiksyon an, san kòmantè.`;
       if (!useOR && !groqKey) return json({ error: "GROQ_API_KEY missing" }, 503);
       try {
         const resp = await _fetchTimeout(useOR ? OR_CHAT_URL : "https://api.groq.com/openai/v1/chat/completions", {
@@ -4843,9 +4885,39 @@ export default {
                   sentBuf = sentBuf.slice(m[1].length);
                   const tts = userLang === "ht" ? normalizeKreyolTextV2(chunk) : chunk;
                   send("sentence", { text: chunk, tts_text: tts, index: sentIdx++ });
-                } else {
-                  break;
+                  continue;
                 }
+                // Interleaved clause break (~10-14 words or semicolon/dash) so long sentences never stall TTS
+                const semi = sentBuf.match(/^([\s\S]{28,}?[;—])(\s+)/);
+                if (semi) {
+                  const chunk = semi[1].trim();
+                  sentBuf = sentBuf.slice(semi[0].length);
+                  const tts = userLang === "ht" ? normalizeKreyolTextV2(chunk) : chunk;
+                  send("sentence", { text: chunk, tts_text: tts, index: sentIdx++ });
+                  continue;
+                }
+                const words = sentBuf.trim().split(/\s+/);
+                if (words.length >= 14) {
+                  const cm = sentBuf.match(/^([\s\S]{28,96}?,)(\s+)/);
+                  if (cm) {
+                    const chunk = cm[1].trim();
+                    sentBuf = sentBuf.slice(cm[0].length);
+                    const tts = userLang === "ht" ? normalizeKreyolTextV2(chunk) : chunk;
+                    send("sentence", { text: chunk, tts_text: tts, index: sentIdx++ });
+                    continue;
+                  }
+                  const slice12 = words.slice(0, 12).join(" ");
+                  const idx12 = sentBuf.indexOf(slice12);
+                  if (idx12 >= 0) {
+                    const end12 = idx12 + slice12.length;
+                    const chunk = sentBuf.slice(0, end12).trim();
+                    sentBuf = sentBuf.slice(end12).replace(/^\s+/, "");
+                    const tts = userLang === "ht" ? normalizeKreyolTextV2(chunk) : chunk;
+                    send("sentence", { text: chunk, tts_text: tts, index: sentIdx++ });
+                    continue;
+                  }
+                }
+                break;
               }
               if (force && sentBuf.trim()) {
                 const tail = sentBuf.trim();

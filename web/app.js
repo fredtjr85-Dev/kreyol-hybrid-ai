@@ -106,6 +106,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
           a.currentTime = 0;
         });
       } catch (_) {}
+      try { window.__bazWebAudioScheduler && typeof window.__bazWebAudioScheduler.stop === "function" && window.__bazWebAudioScheduler.stop(); } catch (_) {}
       try { window.NativeBridge && typeof window.NativeBridge.stop === "function" && window.NativeBridge.stop(); } catch (_) {}
       try { window.AndroidTTS && typeof window.AndroidTTS.stop === "function" && window.AndroidTTS.stop(); } catch (_) {}
       try { if (SDK && typeof SDK.stopBrowserSpeech === "function") SDK.stopBrowserSpeech(); } catch (_) {}
@@ -538,18 +539,34 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     chatStream.innerHTML = "";
     state.messages.forEach((msg, msgIdx) => {
       const el = document.createElement("div");
-      el.className = `msg msg-${msg.role}`;
+      el.className = `msg msg-${msg.role}${msg.streaming ? " msg-streaming" : ""}`;
+      el.setAttribute("data-msg-idx", String(msgIdx));
 
       const bubble = document.createElement("div");
       bubble.className = "msg-bubble";
+      const validSources = (msg.role === "assistant" && Array.isArray(msg.sources))
+        ? msg.sources.filter((s) => s && s.url && /^https?:\/\//i.test(s.url))
+        : [];
+      const cleanDisplayText = (raw) => {
+        let t = String(raw || "");
+        if (validSources.length > 0 && !msg.isReport) {
+          // Strip raw URL clutter from body prose; verified links live inside the collapsible Sous (N) drawer
+          t = t.replace(/\s*\(https?:\/\/[^)\s]+\)/gi, "")
+               .replace(/(^|\s)https?:\/\/\S+/gi, "$1")
+               .replace(/\n{3,}/g, "\n\n")
+               .trim();
+        }
+        return t;
+      };
       if (msg.role === "assistant" && window.BazExportConnectors) {
-        const parts = String(msg.content || "").split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim());
+        const displayBody = cleanDisplayText(msg.content);
+        const parts = displayBody.split(/\[\[\s*PAGE_BREAK\s*\]\]/i).filter((p) => p.trim());
         if (parts.length > 1) {
           bubble.innerHTML = parts
             .map((p, idx) => `<div class="report-page"><span class="report-page-badge">Paj ${idx + 1} / ${parts.length}</span>${window.BazExportConnectors.formatMarkdownToHtml(p.trim())}</div>`)
             .join('<hr class="report-page-break" />');
         } else {
-          bubble.innerHTML = window.BazExportConnectors.formatMarkdownToHtml(msg.content);
+          bubble.innerHTML = window.BazExportConnectors.formatMarkdownToHtml(displayBody);
         }
       } else {
         bubble.textContent = msg.content;
@@ -587,42 +604,67 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         el.appendChild(uActions);
       }
 
-      if (msg.role === "assistant" && Array.isArray(msg.sources) && msg.sources.length > 0) {
-        const pills = document.createElement("div");
-        pills.className = "baz-source-cards";
+      if (msg.role === "assistant" && validSources.length > 0) {
         const maxPills = msg.expandedSearch ? 15 : 8;
-        msg.sources.slice(0, maxPills).forEach((src) => {
-          if (!src || !src.url || !/^https?:\/\//i.test(src.url)) return;
-          const a = document.createElement("a");
-          a.className = "baz-source-card";
-          a.href = src.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-          if (src.image && /^https?:\/\//i.test(src.image)) {
-            const img = document.createElement("img");
-            img.src = src.image;
-            img.alt = "";
-            img.loading = "lazy";
-            a.appendChild(img);
+        const shownSources = validSources.slice(0, maxPills);
+        const wrap = document.createElement("div");
+        wrap.className = "baz-src-collapse";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "baz-src-toggle";
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.innerHTML = `<span>Sous (${shownSources.length})</span><span class="baz-src-chev" aria-hidden="true">▾</span>`;
+        const drawer = document.createElement("div");
+        drawer.className = "baz-src-drawer";
+        drawer.hidden = true;
+        shownSources.forEach((src, sIdx) => {
+          const cleanHref = typeof window.__bazCleanUrl === "function" ? (window.__bazCleanUrl(src.url) || src.url) : src.url;
+          let domain = src.source || "";
+          if (!domain) {
+            try { domain = new URL(cleanHref).hostname.replace(/^www\./, ""); } catch (_) { domain = "Sous"; }
           }
-          const span = document.createElement("span");
-          const typeEl = document.createElement("span");
-          const rawType = String(src.type || "web").toLowerCase();
-          const typeLabels = { local: "Lokal", regional: "Rejyonal", social: "Sosyal", seo: "SEO", news: "Nouvèl", video: "Videyo", audio: "Odyo", image: "Imaj", web: "Web", wiki: "Wiki" };
-          typeEl.className = "baz-card-type";
-          typeEl.setAttribute("data-t", rawType);
-          typeEl.textContent = typeLabels[rawType] || rawType;
+          const a = document.createElement("a");
+          a.className = "baz-src-row";
+          a.href = cleanHref;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.addEventListener("click", (ev) => {
+            if (window.__baz258 && typeof window.__baz258.openMediaFrame === "function"
+                && !(window.__bazExternalOnly && window.__bazExternalOnly(cleanHref))) {
+              ev.preventDefault();
+              window.__baz258.openMediaFrame({
+                title: String(src.title || domain).slice(0, 120),
+                url: cleanHref,
+                src: domain,
+                text: src.snippet || "",
+                summary: src.snippet || "",
+              });
+            }
+          });
+          const num = document.createElement("span");
+          num.className = "baz-src-num";
+          num.textContent = String(sIdx + 1);
+          const info = document.createElement("span");
+          info.className = "baz-src-info";
           const titleEl = document.createElement("strong");
-          titleEl.textContent = String(src.title || src.url).slice(0, 110);
-          const metaEl = document.createElement("small");
-          const when = src.published_at ? new Date(src.published_at).toLocaleString() : "";
-          const meta = [src.source, when].filter(Boolean).join(" · ");
-          metaEl.textContent = meta || String(src.snippet || "").slice(0, 110);
-          span.appendChild(typeEl);
-          span.appendChild(titleEl);
-          span.appendChild(metaEl);
-          a.appendChild(span);
-          pills.appendChild(a);
+          titleEl.textContent = String(src.title || domain).slice(0, 110);
+          const domEl = document.createElement("span");
+          domEl.className = "baz-src-dom";
+          domEl.textContent = domain + " ↗";
+          info.appendChild(titleEl);
+          info.appendChild(domEl);
+          a.appendChild(num);
+          a.appendChild(info);
+          drawer.appendChild(a);
         });
-        if (pills.children.length) el.appendChild(pills);
+        toggle.addEventListener("click", () => {
+          const open = drawer.hidden;
+          drawer.hidden = !open;
+          toggle.setAttribute("aria-expanded", String(open));
+        });
+        wrap.appendChild(toggle);
+        wrap.appendChild(drawer);
+        el.appendChild(wrap);
       }
 
       if (msg.role === "assistant") {
@@ -1018,8 +1060,21 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     const autoRead = localStorage.getItem("baz_auto_speak") !== "false";
     let pipe = null;
     if (autoRead && window.BazStreamTTS) {
+      try {
+        if (window.BazFatimanOnnx && typeof window.BazFatimanOnnx.preload === "function") {
+          window.BazFatimanOnnx.preload(getFatimanVoice()).catch(() => {});
+        }
+      } catch (_) {}
       pipe = window.BazStreamTTS.createPipeline({
-        speak: (txt, cb) => speakBazText(txt, { owner: ownerIdx, onEnd: cb.onEnd, onError: cb.onError }),
+        preRollMs: 240,
+        lookaheadDepth: 2,
+        speak: (txt, cb) => speakBazText(txt, {
+          owner: ownerIdx,
+          lang: payload && payload.language,
+          _streaming: true,
+          onEnd: cb.onEnd,
+          onError: cb.onError,
+        }),
         prepare: (txt) => {
           try {
             if (window.NativeBridge && window.NativeBridge.prewarm) {
@@ -1100,6 +1155,16 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     submitText(next, { skipUserAppend: true, userIdx, inPlace: true });
     return true;
   };
+  function scrollAssistantToTop(msgIdx) {
+    if (!chatStream) return;
+    requestAnimationFrame(() => {
+      const target = chatStream.querySelector(`.msg[data-msg-idx="${msgIdx}"]`);
+      if (target) {
+        const topOffset = Math.max(0, target.offsetTop - 10);
+        chatStream.scrollTo({ top: topOffset, behavior: "smooth" });
+      }
+    });
+  }
   async function submitText(text, opts = {}) {
     if (window.__bazConversationStopCheck && window.__bazConversationStopCheck(text)) return;
     const cleaned = String(text || "").trim();
@@ -1191,17 +1256,38 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         const ownerIdx = replaceIdx >= 0 ? replaceIdx : state.messages.length - 1;
         opts._placeholderIdx = ownerIdx;
         renderChat();
-        let lastRender = 0;
+        // Top-anchored streaming: position the TOP of the assistant's reply at the top
+        // of the viewport and NEVER force-scroll to bottom while tokens arrive.
+        scrollAssistantToTop(ownerIdx);
+        let streamRaf = null;
+        let anchoredFirstToken = false;
+        const paintStreamBubble = () => {
+          streamRaf = null;
+          if (window.__bazEditingPrompt) return;
+          const msgEl = chatStream && chatStream.querySelector(`.msg[data-msg-idx="${ownerIdx}"]`);
+          const bubbleEl = msgEl && msgEl.querySelector(".msg-bubble");
+          if (!bubbleEl) { renderChat(); return; }
+          if (window.BazExportConnectors) {
+            bubbleEl.innerHTML = window.BazExportConnectors.formatMarkdownToHtml(placeholder.content);
+          } else {
+            bubbleEl.textContent = placeholder.content;
+          }
+          if (!anchoredFirstToken && placeholder.content.trim().length > 0) {
+            anchoredFirstToken = true;
+            scrollAssistantToTop(ownerIdx);
+          }
+        };
         const onTokenText = (txt) => {
           placeholder.content += txt;
-          const nowMs = Date.now();
-          if (nowMs - lastRender > 140) { lastRender = nowMs; renderChat(); scrollChatIfNearBottom(false); }
+          if (!streamRaf) streamRaf = requestAnimationFrame(paintStreamBubble);
         };
         try {
           const streamed = await window.__bazStreamMainTurn(payload, myAbort.signal, ownerIdx, onTokenText);
+          if (streamRaf) { cancelAnimationFrame(streamRaf); streamRaf = null; }
           data = streamed.data; opts._streamSpoken = streamed.spoken;
           markLiveOnline();
         } catch (streamErr) {
+          if (streamRaf) { cancelAnimationFrame(streamRaf); streamRaf = null; }
           if (streamErr && streamErr.name === "AbortError") throw streamErr;
           if (streamErr && streamErr.partial) {
             data = { user_text: cleaned, response: placeholder.content || "Repons lan koupe nan mitan.",
@@ -1284,15 +1370,26 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       rawResult: data,
       streamError: data.stream_error || "",
     };
+    let _finalIdx = state.messages.length - 1;
     if (opts && opts._placeholderIdx != null && state.messages[opts._placeholderIdx]) {
       state.messages[opts._placeholderIdx] = _finalMsg;
+      _finalIdx = opts._placeholderIdx;
     } else if (opts && opts.replaceAssistantIdx != null && state.messages[opts.replaceAssistantIdx]) {
       state.messages[opts.replaceAssistantIdx] = _finalMsg;
+      _finalIdx = opts.replaceAssistantIdx;
     } else {
       state.messages.push(_finalMsg);
+      _finalIdx = state.messages.length - 1;
     }
     if (typeof window.__saveBazConversation === "function") window.__saveBazConversation();
+    const _savedScrollTop = chatStream ? chatStream.scrollTop : 0;
+    const _wasPlaceholder = opts && opts._placeholderIdx != null;
     renderChat();
+    if (_wasPlaceholder && chatStream) {
+      chatStream.scrollTop = _savedScrollTop;
+    } else {
+      scrollAssistantToTop(_finalIdx);
+    }
     updateInspector(data);
 
     if (!(opts && opts._streamSpoken) && localStorage.getItem("baz_auto_speak")!=="false") { // spec8 auto-read full, never ask; 269 pipeline already spoke it
@@ -1303,7 +1400,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         const lastAudio = audios[audios.length - 1];
         if (lastAudio) lastAudio.play().catch(() => {});
       } else if (data.tts_text) {
-        speakBazText(data.tts_text, { owner: state.messages.length - 1 });
+        speakBazText(data.tts_text, { owner: _finalIdx, lang: data.language || getUserLanguage() });
       }
     }
   }
@@ -1603,7 +1700,11 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         (_, p1) => p1.toLowerCase() + " ap")
       .replace(/\bde\s+wa\b(?=\s+chapit\b)/gi, "De Wa")
       .replace(/\bv[eè]s[eè]\b/gi, "vèsè");
-    const rules = [[/\bhey\s+(bas|boss)\b/gi,"Hey Baz"],[/\bmwe\b/gi,"mwen"],
+    const rules = [[/\bhey\s+(bas|boss)\b/gi,"Hey Baz"],
+      [/\bsa\s*k\s*pas[eé]\s+(bas|boss|bazz)\b/gi,"Sak pase BAZ"],
+      [/\b(wycliff|wyklef|wiklèf|wyclef)\s*(jon|jan|jean)?\b/gi,(_, _w, j) => (j ? "Wyclef Jean" : "Wyclef")],
+      [/\bbagay\s+nef\b/gi,"Bagay Nèf"],[/\bmeteo\b/gi,"Meteyo"],[/\bapran\b/gi,"aprann"],[/\bpotoprens\b/gi,"Pòtoprens"],
+      [/\bmwe\b/gi,"mwen"],
       [/\bkombyen\b|\bcombien\b/gi,"konbyen"],[/\bbonjour\b/gi,"bonjou"],
       [/\bbonsoir\b/gi,"bonswa"],[/\bmerci\b/gi,"mèsi"],[/\bcomment\b/gi,"kijan"],
       [/\bpourquoi\b/gi,"poukisa"],[/\bport[- ]au[- ]prince\b/gi,"Pòtoprens"],
@@ -2245,10 +2346,48 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     return "Android TTS";
   }
 
+  const _TTS_BCP47 = {
+    ht: "ht-HT", fr: "fr-FR", es: "es-ES", pt: "pt-BR", "pt-BR": "pt-BR", en: "en-US",
+    de: "de-DE", it: "it-IT", ar: "ar-SA", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR",
+    hi: "hi-IN", ru: "ru-RU", nl: "nl-NL", sv: "sv-SE", pl: "pl-PL", tr: "tr-TR", vi: "vi-VN", sw: "sw-KE",
+  };
+  function _detectSpeechLang(text, explicitLang) {
+    const raw = String(explicitLang || getUserLanguage() || "ht").trim();
+    const lc = raw.toLowerCase();
+    if (lc && lc !== "auto" && lc !== "ht") return lc === "pt-br" ? "pt-BR" : lc;
+    const s = String(text || "");
+    if (/[\u0600-\u06FF]/.test(s)) return "ar";
+    if (/[\u4E00-\u9FFF]/.test(s)) return "zh";
+    if (/[\u3040-\u30FF]/.test(s)) return "ja";
+    if (/[\uAC00-\uD7AF]/.test(s)) return "ko";
+    if (/[\u0900-\u097F]/.test(s)) return "hi";
+    if (/[\u0400-\u04FF]/.test(s)) return "ru";
+    const htHits = (s.match(/\b(mwen|kreyòl|ayiti|bonjou|mèsi|kijan|kounye a|paske|bagay|anpil|poukisa|pou|nan|ak|yo)\b/gi) || []).length;
+    if (lc === "ht" && htHits >= 1) return "ht";
+    if (htHits >= 2) return "ht";
+    const esHits = (s.match(/\b(el|la|los|las|para|con|una|qué|cómo|pero|también|gracias|hola|está|están)\b/gi) || []).length;
+    const ptHits = (s.match(/\b(não|você|para|com|uma|obrigado|olá|está|estão|também|isso|muito|como|tudo)\b/gi) || []).length;
+    const frHits = (s.match(/\b(le|la|les|des|est|sont|avec|pour|dans|merci|bonjour|très|mais|c'est|vous|nous)\b/gi) || []).length;
+    const enHits = (s.match(/\b(the|and|that|have|with|this|from|your|about|what|when|where|thank|hello|there)\b/gi) || []).length;
+    const maxHit = Math.max(esHits, ptHits, frHits, enHits);
+    if (maxHit >= 3 && maxHit > htHits * 2) {
+      if (ptHits === maxHit) return "pt-BR";
+      if (esHits === maxHit) return "es";
+      if (frHits === maxHit) return "fr";
+      if (enHits === maxHit) return "en";
+    }
+    return "ht";
+  }
+
   async function speakBazText(rawText, callbacks = {}) {
     window.__bazSpeakBazText = speakBazText;
-    const _baseTts = window.__bazPronApply ? window.__bazPronApply(window.__bazExpressiveText ? window.__bazExpressiveText(SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText)) : SDK.stripMarkdownForTTS(rawText);
-    const ttsText = window.__bazPrepPronounce ? window.__bazPrepPronounce(_baseTts) : _baseTts;
+    const speechLang = _detectSpeechLang(rawText, callbacks.lang);
+    const isKreyolSpeech = speechLang === "ht";
+    const _stripped = SDK.stripMarkdownForTTS(rawText);
+    const _baseTts = isKreyolSpeech
+      ? (window.__bazPronApply ? window.__bazPronApply(window.__bazExpressiveText ? window.__bazExpressiveText(_stripped) : _stripped) : _stripped)
+      : _stripped;
+    const ttsText = isKreyolSpeech && window.__bazPrepPronounce ? window.__bazPrepPronounce(_baseTts) : _baseTts;
     if (!ttsText) return;
     // 2.0.6 sentence queue: idx = sentence being spoken, so a barge-in
     // pause resumes at THIS sentence, not the article start.
@@ -2257,9 +2396,9 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       const _sents = _splitSentences(ttsText);
       _session = { sentences: _sents, idx: 0, speaking: false, paused: false,
                    owner: (callbacks.owner != null ? callbacks.owner : null),
-                   callbacks: { onStart: callbacks.onStart, onEnd: callbacks.onEnd, onError: callbacks.onError } };
+                   callbacks: { onStart: callbacks.onStart, onEnd: callbacks.onEnd, onError: callbacks.onError, lang: speechLang, _streaming: Boolean(callbacks._streaming) } };
       _playback = _session;
-      if (_sents.length > 1) return speakBazText(_sents[0], { ...callbacks, _session });
+      if (_sents.length > 1) return speakBazText(_sents[0], { ...callbacks, lang: speechLang, _session });
     }
     _session.speaking = true; _session.startedAt = Date.now();
     if (_session.idx === 0) {
@@ -2302,15 +2441,115 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     const voiceStatus = $("voice-status");
     const fatimanUrl = getFatimanUrl();
 
-    voiceController.stopAll();
+    if (!callbacks._streaming) voiceController.stopAll();
     const myToken = voiceController.playbackToken;
     const isStale = () => myToken !== voiceController.playbackToken;
+
+    // Non-Kreyòl target-language TTS routing (native Android TTS or browser BCP-47 voice)
+    // so French, Spanish, Portuguese, English, and other languages use natural target phonetics.
+    if (!isKreyolSpeech) {
+      const bcp47 = _TTS_BCP47[speechLang] || speechLang || "en-US";
+      if (window.AndroidTTS && typeof window.AndroidTTS.speakLang === "function") {
+        const playedNativeLang = await new Promise((resolve) => {
+          let settled = false;
+          const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+          const guard = setTimeout(() => finish(false), 18000);
+          window.__bazNativeTtsEvent = (ev) => {
+            if (!ev || settled) return;
+            if (ev.type === "started") {
+              voiceController.markSpeakingUi(true);
+              if (window.__setBazState) window.__setBazState("speaking", "");
+              if (voiceStatus && !isStale()) voiceStatus.textContent = `Vwa: ${bcp47}`;
+              try { callbacks.onStart && callbacks.onStart(`Android (${bcp47})`); } catch (_) {}
+            } else if (ev.type === "finished") {
+              clearTimeout(guard);
+              if (!isStale()) {
+                try { callbacks.onEnd && callbacks.onEnd(); } catch (_) {}
+                if (!(_playback && _playback.speaking)) {
+                  voiceController.markSpeakingUi(false);
+                  if (window.__setBazState) window.__setBazState("idle", "");
+                }
+              }
+              finish(true);
+            } else if (ev.type === "error") {
+              clearTimeout(guard);
+              finish(false);
+            }
+          };
+          let accepted = false;
+          try { accepted = Boolean(window.AndroidTTS.speakLang(ttsText, bcp47, rate, pitch)); } catch (_) {}
+          if (!accepted) { clearTimeout(guard); finish(false); }
+        });
+        if (playedNativeLang || isStale()) return;
+      }
+      if (typeof window.speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined") {
+        const voices = window.speechSynthesis.getVoices() || [];
+        const prefix = bcp47.split("-")[0].toLowerCase();
+        const match = voices.find((v) => String(v.lang || "").toLowerCase() === bcp47.toLowerCase())
+          || voices.find((v) => String(v.lang || "").toLowerCase().startsWith(prefix));
+        if (match) {
+          const playedWebLang = await new Promise((resolve) => {
+            try {
+              const u = new SpeechSynthesisUtterance(ttsText);
+              u.voice = match;
+              u.lang = match.lang || bcp47;
+              u.rate = rate;
+              u.pitch = pitch;
+              u.onstart = () => {
+                if (isStale()) return;
+                voiceController.markSpeakingUi(true);
+                if (window.__setBazState) window.__setBazState("speaking", "");
+                if (voiceStatus) voiceStatus.textContent = `Vwa: ${match.lang}`;
+                callbacks.onStart && callbacks.onStart(match.name || bcp47);
+              };
+              u.onend = () => {
+                if (!isStale()) {
+                  voiceController.markSpeakingUi(false);
+                  if (window.__setBazState) window.__setBazState("idle", "");
+                  callbacks.onEnd && callbacks.onEnd();
+                }
+                resolve(true);
+              };
+              u.onerror = () => resolve(false);
+              window.speechSynthesis.speak(u);
+            } catch (_) { resolve(false); }
+          });
+          if (playedWebLang || isStale()) return;
+        }
+      }
+    }
 
     const voiceId = getFatimanVoice();
     const audioCacheKey = `/__baz_tts_cache__/${encodeURIComponent(voiceId)}/${encodeURIComponent(ttsText.slice(0, 220))}`;
 
     const playWavBlob = async (blob, labelText, startName) => {
       if (isStale()) return;
+      // Seamless Web Audio API pre-roll jitter buffer (~240ms) for streamed chunks
+      if (callbacks._streaming && window.BazFatimanOnnx && typeof window.BazFatimanOnnx.createAudioScheduler === "function") {
+        if (!window.__bazWebAudioScheduler) {
+          window.__bazWebAudioScheduler = window.BazFatimanOnnx.createAudioScheduler({ preRollMs: 240 });
+        }
+        const ok = await window.__bazWebAudioScheduler.enqueueBlob(blob, plan[0]?.rate || rate, {
+          onStart: () => {
+            if (isStale()) return;
+            voiceController.markSpeakingUi(true);
+            if (window.__setBazState) window.__setBazState("speaking", "");
+            if (voiceStatus) voiceStatus.textContent = labelText;
+            callbacks.onStart && callbacks.onStart(startName);
+          },
+          onEnd: () => {
+            if (!isStale()) {
+              if (!(_playback && _playback.speaking)) {
+                voiceController.markSpeakingUi(false);
+                if (window.__setBazState) window.__setBazState("idle", "");
+                if (voiceStatus) voiceStatus.textContent = "Vwa Kreyòl OK";
+              }
+              callbacks.onEnd && callbacks.onEnd();
+            }
+          },
+        });
+        if (ok) return;
+      }
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       audio.playbackRate = plan[0]?.rate || rate;
@@ -8807,10 +9046,25 @@ function openInTabReader(slot,item,onBack){
     (item.image?'<img src="'+esc(item.image)+'" alt="" referrerpolicy="no-referrer" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-bottom:10px" onerror="this.remove()"/>':'')+
     '<div class="baz253-row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap">'+
     '<button type="button" class="baz253-btn alt" id="r-tr" style="padding:4px 10px;font-size:11.5px">Tradwi ('+esc(targetLang.toUpperCase())+')</button>'+
-    '<select id="r-tr-lang" aria-label="Lang tradiksyon" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:4px 6px;font-size:11.5px">'+
-    '<option value="ht"'+(targetLang==="ht"?" selected":"")+'>Kreyòl</option>'+
-    '<option value="fr"'+(targetLang==="fr"?" selected":"")+'>Français</option>'+
-    '<option value="es"'+(targetLang==="es"?" selected":"")+'>Español</option></select></div>'+
+    '<select id="r-tr-lang" aria-label="Lang tradiksyon" style="background:var(--baz-t-btn-bg, rgba(255,255,255,.08));color:var(--baz-t-ink, #fff);border:1px solid var(--baz-t-line, rgba(255,255,255,.16));border-radius:8px;padding:4px 6px;font-size:11.5px">'+
+    '<optgroup label="★ 5 Lang Priyorite">'+
+    '<option value="ht"'+(targetLang==="ht"?" selected":"")+'>🇭🇹 Kreyòl Ayisyen</option>'+
+    '<option value="fr"'+(targetLang==="fr"?" selected":"")+'>🇫🇷 Français</option>'+
+    '<option value="es"'+(targetLang==="es"?" selected":"")+'>🇪🇸 Español</option>'+
+    '<option value="pt"'+(targetLang==="pt"||targetLang==="pt-BR"?" selected":"")+'>🇧🇷 Português</option>'+
+    '<option value="en"'+(targetLang==="en"?" selected":"")+'>🇺🇸 English</option></optgroup>'+
+    '<option disabled>──────────</option>'+
+    '<optgroup label="🌐 Lòt Lang">'+
+    '<option value="de"'+(targetLang==="de"?" selected":"")+'>🇩🇪 Deutsch</option>'+
+    '<option value="it"'+(targetLang==="it"?" selected":"")+'>🇮🇹 Italiano</option>'+
+    '<option value="ar"'+(targetLang==="ar"?" selected":"")+'>🇸🇦 العربية</option>'+
+    '<option value="zh"'+(targetLang==="zh"?" selected":"")+'>🇨🇳 中文</option>'+
+    '<option value="ja"'+(targetLang==="ja"?" selected":"")+'>🇯🇵 日本語</option>'+
+    '<option value="ko"'+(targetLang==="ko"?" selected":"")+'>🇰🇷 한국어</option>'+
+    '<option value="hi"'+(targetLang==="hi"?" selected":"")+'>🇮🇳 हिन्दी</option>'+
+    '<option value="ru"'+(targetLang==="ru"?" selected":"")+'>🇷🇺 Русский</option>'+
+    '<option value="nl"'+(targetLang==="nl"?" selected":"")+'>🇳🇱 Nederlands</option>'+
+    '<option value="sw"'+(targetLang==="sw"?" selected":"")+'>🇰🇪 Kiswahili</option></optgroup></select></div>'+
     '<p id="r-body" style="font-size:14px;line-height:1.55;margin:0 0 8px">'+esc(preview)+'</p>'+
     (full.length>360?'<button type="button" class="baz253-btn alt" id="r-expand" style="padding:4px 10px;font-size:12px;margin-bottom:8px">Li tout atik la</button>':'')+
     '<div class="msg-actions" style="border-top:1px solid rgba(255,255,255,.08)">'+
@@ -8837,8 +9091,8 @@ function openInTabReader(slot,item,onBack){
     if(trBtn)trBtn.textContent="Tradwi ("+targetLang.toUpperCase()+")";
   };
   if(trBtn)trBtn.onclick=function(){
-    var langNames={ht:"Kreyòl Ayisyen",fr:"Français",es:"Español"};
-    ask("Tradwi epi rezime atik sa a nan "+langNames[targetLang]+", ak yon ti analiz klè (pa mete lyen brit): "+item.title+". "+full.slice(0,900));
+    var langNames={ht:"Kreyòl Ayisyen",fr:"Français",es:"Español",pt:"Português","pt-BR":"Português Brasileiro",en:"English",de:"Deutsch",it:"Italiano",ar:"Arabic",zh:"Chinese",ja:"Japanese",ko:"Korean",hi:"Hindi",ru:"Russian",nl:"Nederlands",sw:"Kiswahili"};
+    ask("Tradwi epi rezime atik sa a nan "+(langNames[targetLang]||targetLang)+", ak yon ti analiz klè (pa mete lyen brit): "+item.title+". "+full.slice(0,900));
   };
   slot.querySelector("#b256-back").onclick=function(){if(onBack)onBack();};
   slot.querySelector("#r-spk").onclick=function(){if(window.__bazSpeakBazText)window.__bazSpeakBazText((item.title||"")+". "+full);};
@@ -9843,10 +10097,50 @@ function enhanceParamet(v){
   if(v.dataset.b258)return;v.dataset.b258="1";
   function row(id){return v.querySelector("#"+id)}
   function setVal(id,txt){var r=row(id);if(r){var s=r.querySelector(".val");if(s)s.textContent=txt}}
-  var lang=row("p-lang");if(lang)lang.onclick=function(e){e.stopPropagation();
-    var cur=(lsGet("baz_setup",{}).lang)||"Kreyòl";
-    choiceSheet("Lang",[["Kreyòl","Kreyòl Ayisyen"],["Français","Franse"],["English","English"],["Español","Español"]],cur,function(val){
-      var s=lsGet("baz_setup",{});s.lang=val;lsSet("baz_setup",s);setVal("p-lang",val);},"s");};
+  var LANG_CHOICES=[
+    ["ht","🇭🇹 Kreyòl Ayisyen (Defo)"],
+    ["fr","🇫🇷 Français"],
+    ["es","🇪🇸 Español"],
+    ["pt","🇧🇷 Português"],
+    ["en","🇺🇸 English"],
+    ["__div__","— Tout Lòt Lang (Inivèsèl) —"],
+    ["auto","🌐 Otomatik (Tout lang)"],
+    ["de","🇩🇪 Deutsch"],
+    ["it","🇮🇹 Italiano"],
+    ["ar","🇸🇦 العربية (Arabic)"],
+    ["zh","🇨🇳 中文 (Chinese)"],
+    ["ja","🇯🇵 日本語 (Japanese)"],
+    ["ko","🇰🇷 한국어 (Korean)"],
+    ["hi","🇮🇳 हिन्दी (Hindi)"],
+    ["ru","🇷🇺 Русский"],
+    ["nl","🇳🇱 Nederlands"],
+    ["sw","🇰🇪 Kiswahili"]
+  ];
+  var lang=row("p-lang");if(lang){
+    var curCode=localStorage.getItem("baz_lang")||"ht";
+    var curHit=LANG_CHOICES.find(function(x){return x[0]===curCode;});
+    if(curHit)setVal("p-lang",curHit[1].replace(/^[^\wÀ-ÿ]+\s*/,""));
+    lang.onclick=function(e){e.stopPropagation();
+      var cur=localStorage.getItem("baz_lang")||"ht";
+      var sheet=choiceSheet("Lang (5 Priyorite + Tout Lang)",LANG_CHOICES.filter(function(x){return x[0]!=="__div__";}),cur,function(val){
+        if(!val||val==="__div__")return;
+        try{localStorage.setItem("baz_lang",val);}catch(_){}
+        var sel=document.getElementById("language-select");
+        if(sel){sel.value=val;sel.dispatchEvent(new Event("change",{bubbles:true}));}
+        var hit=LANG_CHOICES.find(function(x){return x[0]===val;});
+        var lbl=hit?hit[1].replace(/^[^\wÀ-ÿ]+\s*/,""):val;
+        var s=lsGet("baz_setup",{});s.lang=lbl;lsSet("baz_setup",s);setVal("p-lang",lbl);},"l");
+      if(sheet){
+        var btns=sheet.querySelectorAll(".baz258-choice");
+        if(btns.length>5){
+          var div=document.createElement("div");
+          div.className="baz-lang-div";
+          div.textContent="Tout Lòt Lang (Inivèsèl)";
+          btns[5].parentNode.insertBefore(div,btns[5]);
+        }
+      }
+    };
+  }
   var voice=row("p-voice");if(voice)voice.onclick=function(e){e.stopPropagation();
     choiceSheet("Vwa",VOICES,localStorage.getItem("baz_fatiman_voice")||"female2",function(val){
       localStorage.setItem("baz_fatiman_voice",val);

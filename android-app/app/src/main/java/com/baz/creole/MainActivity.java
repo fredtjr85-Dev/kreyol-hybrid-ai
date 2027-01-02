@@ -807,6 +807,39 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         }
 
         @JavascriptInterface
+        public boolean speakLang(String text, String langTag, float rate, float pitch) {
+            if (nativeTts == null || !ttsReady || text == null || text.trim().isEmpty()) return false;
+            try {
+                java.util.Locale loc = (langTag != null && !langTag.trim().isEmpty())
+                    ? java.util.Locale.forLanguageTag(langTag.trim())
+                    : java.util.Locale.US;
+                int avail = nativeTts.isLanguageAvailable(loc);
+                if (avail < TextToSpeech.LANG_AVAILABLE) return false;
+                if (fatiman != null) fatiman.stop();
+                nativeTts.setLanguage(loc);
+                nativeTts.setSpeechRate(Math.max(0.65f, Math.min(1.5f, rate > 0 ? rate : 1.0f)));
+                nativeTts.setPitch(Math.max(0.75f, Math.min(1.3f, pitch > 0 ? pitch : 1.0f)));
+                final String uid = "baz_lang_" + System.currentTimeMillis();
+                final String tag = loc.toLanguageTag();
+                nativeTts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String utteranceId) {
+                        if (uid.equals(utteranceId)) dispatchTtsEvent(uid, "started", tag, null);
+                    }
+                    @Override public void onDone(String utteranceId) {
+                        if (uid.equals(utteranceId)) dispatchTtsEvent(uid, "finished", tag, null);
+                    }
+                    @Override public void onError(String utteranceId) {
+                        if (uid.equals(utteranceId)) dispatchTtsEvent(uid, "error", tag, "android_tts_lang_error");
+                    }
+                });
+                nativeTts.speak(text.trim(), TextToSpeech.QUEUE_FLUSH, null, uid);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void stop() {
             if (fatiman != null) fatiman.stop();
             if (nativeTts != null) nativeTts.stop();

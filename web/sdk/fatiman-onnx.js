@@ -1226,6 +1226,82 @@
     return true;
   }
 
+  /**
+   * Seamless Web Audio API jitter-buffered playback scheduler.
+   * Pre-rolls ~240ms before the first chunk of a turn, then schedules
+   * consecutive AudioBuffers sample-accurately back-to-back (`nextAt`)
+   * so there is zero dead air between streamed sentences.
+   */
+  function createAudioScheduler(opts = {}) {
+    const preRollSec = Math.max(0.05, Math.min(0.45, (Number(opts.preRollMs) || 240) / 1000));
+    let ctx = null;
+    let nextAt = 0;
+    let activeSources = [];
+    let gen = 0;
+
+    function _ensureCtx() {
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx || ctx.state === "closed") ctx = new AC();
+      return ctx;
+    }
+
+    async function enqueueBlob(blob, rate = 1.0, cbs = {}) {
+      const c = _ensureCtx();
+      if (!c) return false;
+      const myGen = gen;
+      try {
+        if (c.state === "suspended") await c.resume();
+        const ab = await blob.arrayBuffer();
+        if (myGen !== gen) return true;
+        const audioBuf = await c.decodeAudioData(ab.slice(0));
+        if (myGen !== gen) return true;
+        const src = c.createBufferSource();
+        src.buffer = audioBuf;
+        const r = Math.max(0.65, Math.min(1.5, Number(rate) || 1.0));
+        src.playbackRate.value = r;
+        src.connect(c.destination);
+        const now = c.currentTime;
+        const startAt = nextAt > now + 0.015 ? nextAt : now + preRollSec;
+        const dur = audioBuf.duration / r;
+        nextAt = startAt + dur;
+        activeSources.push(src);
+        const startDelayMs = Math.max(0, Math.round((startAt - now) * 1000));
+        if (cbs.onStart) {
+          setTimeout(() => { if (myGen === gen) { try { cbs.onStart(); } catch (_) {} } }, startDelayMs);
+        }
+        src.onended = () => {
+          activeSources = activeSources.filter((s) => s !== src);
+          if (myGen === gen && cbs.onEnd) { try { cbs.onEnd(); } catch (_) {} }
+        };
+        src.start(startAt);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function stop() {
+      gen += 1;
+      nextAt = 0;
+      const list = activeSources.slice();
+      activeSources = [];
+      for (const s of list) {
+        try { s.onended = null; s.stop(); s.disconnect(); } catch (_) {}
+      }
+    }
+
+    function pause() {
+      if (ctx && ctx.state === "running") { try { ctx.suspend(); } catch (_) {} }
+    }
+
+    function resume() {
+      if (ctx && ctx.state === "suspended") { try { ctx.resume(); } catch (_) {} }
+    }
+
+    return { enqueueBlob, stop, pause, resume, preRollMs: Math.round(preRollSec * 1000) };
+  }
+
   global.BazFatimanOnnx = {
     MODEL_ID: "jsbeaudry/Fatiman-TTS-v2-onnx",
     FULL_SERVER_MODEL_ID: "jsbeaudry/Fatiman-TTS-v2",
@@ -1240,5 +1316,6 @@
     clearCache,
     normalizeText: normalizeForOfflineTTS,
     synthesizeWav,
+    createAudioScheduler,
   };
 })(typeof window !== "undefined" ? window : globalThis);

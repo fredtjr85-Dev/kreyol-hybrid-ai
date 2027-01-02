@@ -556,7 +556,7 @@ public final class FatimanNativeEngine {
         float r = rate > 0 ? Math.max(0.6f, Math.min(1.5f, rate)) : DEFAULT_RATE;
         float p = pitch > 0 ? Math.max(0.7f, Math.min(1.3f, pitch)) : DEFAULT_PITCH;
         final long t0 = System.currentTimeMillis();
-        java.util.concurrent.ArrayBlockingQueue<byte[]> queue = new java.util.concurrent.ArrayBlockingQueue<>(2);
+        java.util.concurrent.ArrayBlockingQueue<byte[]> queue = new java.util.concurrent.ArrayBlockingQueue<>(6);
         currentQueue = queue;
         Thread player = new Thread(() -> playStream(queue, r, gen, id, voice, listener, t0), "baz-fatiman-player");
         player.setPriority(Thread.MAX_PRIORITY - 1); player.start();
@@ -582,7 +582,7 @@ public final class FatimanNativeEngine {
                         + " chars=" + chunks.get(i).length() + " synthMs=" + (System.currentTimeMillis()-cs));
                     while (!queue.offer(pcm, 100, java.util.concurrent.TimeUnit.MILLISECONDS)) checkCancelled(gen);
                     if (i < chunks.size() - 1) {
-                        byte[] silence = new byte[(int)(sampleRate * 0.18) * 2];
+                        byte[] silence = new byte[(int)(sampleRate * 0.09) * 2];
                         while (!queue.offer(silence, 100, java.util.concurrent.TimeUnit.MILLISECONDS)) checkCancelled(gen);
                     }
                 }
@@ -605,27 +605,27 @@ public final class FatimanNativeEngine {
     static List<String> splitSentences(String spoken) {
         List<String> raw = new ArrayList<>();
         if (spoken == null) return raw;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[^.!?]+[.!?]+|[^.!?]+$").matcher(spoken.trim());
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[^.!?;]+[.!?;]+|[^.!?;]+$").matcher(spoken.trim());
         while (m.find()) { String c = m.group().trim(); if (!c.isEmpty()) raw.add(c); }
         List<String> merged = new ArrayList<>();
         for (String c : raw) {
-            if (!merged.isEmpty() && merged.get(merged.size()-1).length() < 40)
+            if (!merged.isEmpty() && merged.get(merged.size()-1).length() < 36)
                 merged.set(merged.size()-1, merged.get(merged.size()-1) + " " + c);
             else merged.add(c);
         }
-        // Cap ~160 chars at clause boundaries; first chunk target 60-90.
+        // Cap ~110 chars (~12-14 words) at clause boundaries; first chunk target 55-85.
         List<String> out = new ArrayList<>();
         for (String c : merged) {
-            while (c.length() > 160) {
-                int cut = Math.max(c.lastIndexOf(',', 160), c.lastIndexOf(' ', 160));
-                if (cut < 40) cut = 160;
+            while (c.length() > 110) {
+                int cut = Math.max(c.lastIndexOf(',', 110), c.lastIndexOf(' ', 110));
+                if (cut < 35) cut = 110;
                 out.add(c.substring(0, cut).trim()); c = c.substring(cut).trim();
             }
             if (!c.isEmpty()) out.add(c);
         }
-        if (!out.isEmpty() && out.get(0).length() > 90) {
-            String first = out.get(0); int cut = first.indexOf(',', 30);
-            if (cut >= 30 && cut <= 90) { out.set(0, first.substring(0, cut+1).trim()); out.add(1, first.substring(cut+1).trim()); }
+        if (!out.isEmpty() && out.get(0).length() > 85) {
+            String first = out.get(0); int cut = first.indexOf(',', 28);
+            if (cut >= 28 && cut <= 85) { out.set(0, first.substring(0, cut+1).trim()); out.add(1, first.substring(cut+1).trim()); }
         }
         return out;
     }
@@ -643,37 +643,51 @@ public final class FatimanNativeEngine {
     private void playStream(java.util.concurrent.BlockingQueue<byte[]> queue, float rate, int gen,
                             String id, String voice, Listener listener, long t0) {
         int sr = sampleRate; AudioTrack track = null; boolean started = false; long totalFrames = 0;
+        final int preRollTargetBytes = (int)(sr * 0.24) * 2; // ~240ms hardware jitter pre-roll
+        int bufferedBytes = 0;
         try {
             int minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            int bufBytes = Math.max(minBuf * 4, sr * 2); // ~1.0s smooth AudioTrack ring buffer
             track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(new AudioFormat.Builder().setSampleRate(sr)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(Math.max(minBuf * 4, sr)) // ~0.5s PCM
+                .setBufferSizeInBytes(bufBytes)
                 .setTransferMode(AudioTrack.MODE_STREAM).build();
             streamTrack = track; currentTrack = track;
             track.setPlaybackRate(Math.max(4000, (int)(sr * rate)));
             while (true) {
                 byte[] pcm = queue.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (pcm == null) { if (gen != generation.get()) break; continue; }
-                if (pcm.length == 0) break;
+                if (pcm.length == 0) {
+                    if (!started && bufferedBytes > 0 && gen == generation.get()) {
+                        track.play(); started = true;
+                        Log.i(TAG, "ttfaMs=" + (System.currentTimeMillis()-t0) + " preRollBytes=" + bufferedBytes + " gen=" + gen);
+                        if (listener != null) listener.onStarted(id, voice);
+                    }
+                    break;
+                }
                 if (gen != generation.get()) break;
-                if (!started) { track.play(); started = true;
-                    Log.i(TAG, "ttfaMs=" + (System.currentTimeMillis()-t0) + " gen=" + gen);
-                    if (listener != null) listener.onStarted(id, voice); }
                 int off = 0;
                 while (off < pcm.length && gen == generation.get()) {
-                    int w = track.write(pcm, off, pcm.length - off);
+                    int chunkLen = !started ? Math.min(pcm.length - off, Math.max(4096, preRollTargetBytes - bufferedBytes)) : (pcm.length - off);
+                    int w = track.write(pcm, off, chunkLen);
                     if (w < 0) throw new Exception("AudioTrack write " + w);
                     off += w;
+                    bufferedBytes += w;
+                    if (!started && bufferedBytes >= preRollTargetBytes) {
+                        track.play(); started = true;
+                        Log.i(TAG, "ttfaMs=" + (System.currentTimeMillis()-t0) + " preRollBytes=" + bufferedBytes + " gen=" + gen);
+                        if (listener != null) listener.onStarted(id, voice);
+                    }
                 }
                 totalFrames += pcm.length / 2;
             }
             if (started && gen == generation.get()) {
                 long deadline = System.currentTimeMillis() + 10000;
                 while (System.currentTimeMillis() < deadline && gen == generation.get()
-                        && track.getPlaybackHeadPosition() < totalFrames) Thread.sleep(50);
+                        && track.getPlaybackHeadPosition() < totalFrames) Thread.sleep(40);
                 if (gen == generation.get() && listener != null) listener.onFinished(id, voice);
             }
         } catch (Exception e) {
