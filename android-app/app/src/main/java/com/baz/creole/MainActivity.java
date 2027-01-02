@@ -49,7 +49,11 @@ import android.provider.Settings;
 import java.util.List;
 import java.util.Locale;
 import java.util.ArrayList;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -65,7 +69,10 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -138,6 +145,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private AudioFocusRequest wakeFocusRequest;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WebView webView;
+    private LinearLayout externalChromeBar;
+    private TextView externalChromeTitle;
+    private FrameLayout fullscreenContainer;
+    private View customVideoView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private volatile boolean isExternalPage = false;
     private PermissionRequest pendingWebPermission;
     private TextToSpeech nativeTts;
     private boolean ttsReady = false;
@@ -145,6 +158,96 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private volatile String webSource = "bundled"; // 2.5.7: bundled assets are source of truth on launch
     private volatile boolean allowRemoteWeb = false;
     private String activeVoiceInfo = "unavailable";
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private int getStatusBarTopInset() {
+        int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int px = resId > 0 ? getResources().getDimensionPixelSize(resId) : dp(28);
+        return Math.max(px, dp(24));
+    }
+
+    private boolean isBazHost(String url) {
+        if (url == null || url.isEmpty()) return true;
+        try {
+            Uri u = Uri.parse(url);
+            String host = u.getHost();
+            return host == null || host.isEmpty()
+                    || "kreyol-hybrid-ai.fjtrealestate.workers.dev".equalsIgnoreCase(host)
+                    || "baz-local-model.internal".equalsIgnoreCase(host);
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    private void updateExternalChrome(String url) {
+        final boolean ext = !isBazHost(url) || customVideoView != null;
+        isExternalPage = !isBazHost(url);
+        runOnUiThread(() -> {
+            if (externalChromeBar == null) return;
+            externalChromeBar.setVisibility(ext ? View.VISIBLE : View.GONE);
+            if (ext && externalChromeTitle != null) {
+                String label = "BAZ";
+                if (customVideoView != null) {
+                    label = "Videyo";
+                } else if (url != null) {
+                    try {
+                        String host = Uri.parse(url).getHost();
+                        if (host != null && !host.isEmpty()) label = host.replaceFirst("^www\\.", "");
+                    } catch (Exception ignored) {}
+                }
+                externalChromeTitle.setText(label);
+            }
+        });
+    }
+
+    private void exitFullscreenCustomView() {
+        runOnUiThread(() -> {
+            if (customVideoView != null && fullscreenContainer != null) {
+                fullscreenContainer.removeView(customVideoView);
+                fullscreenContainer.setVisibility(View.GONE);
+                customVideoView = null;
+            }
+            if (customViewCallback != null) {
+                try { customViewCallback.onCustomViewHidden(); } catch (Exception ignored) {}
+                customViewCallback = null;
+            }
+            updateExternalChrome(webView != null ? webView.getUrl() : BAZ_URL);
+        });
+    }
+
+    private void returnToBazHome() {
+        if (customVideoView != null) {
+            exitFullscreenCustomView();
+            return;
+        }
+        isExternalPage = false;
+        updateExternalChrome(BAZ_URL);
+        if (webView != null) {
+            webView.loadUrl(BAZ_URL + (offlineMode ? "?offline=1&v=" : "?v=") + getInstalledVersionName());
+        }
+    }
+
+    private Button makeChromePillButton(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.parseColor("#F2FAF7"));
+        b.setTextSize(13f);
+        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#24FFFFFF"));
+        bg.setStroke(dp(1), Color.parseColor("#4882FFDE"));
+        bg.setCornerRadius(dp(999));
+        b.setBackground(bg);
+        return b;
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -163,9 +266,71 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#071826"));
 
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        // Safe-area persistent Back/Close bar for external pages & fullscreen video
+        externalChromeBar = new LinearLayout(this);
+        externalChromeBar.setOrientation(LinearLayout.HORIZONTAL);
+        externalChromeBar.setGravity(Gravity.CENTER_VERTICAL);
+        externalChromeBar.setBackgroundColor(Color.parseColor("#F507141E"));
+        externalChromeBar.setPadding(dp(12), getStatusBarTopInset() + dp(8), dp(12), dp(10));
+        externalChromeBar.setVisibility(View.GONE);
+        externalChromeBar.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = insets != null ? insets.getSystemWindowInsetTop() : getStatusBarTopInset();
+            v.setPadding(dp(12), Math.max(top, dp(24)) + dp(8), dp(12), dp(10));
+            return insets;
+        });
+
+        Button backBtn = makeChromePillButton("← Retounen");
+        backBtn.setOnClickListener(v -> {
+            if (customVideoView != null) {
+                exitFullscreenCustomView();
+            } else if (webView != null && isExternalPage && webView.canGoBack()) {
+                webView.goBack();
+            } else {
+                returnToBazHome();
+            }
+        });
+        externalChromeTitle = new TextView(this);
+        externalChromeTitle.setTextColor(Color.parseColor("#F2FAF7"));
+        externalChromeTitle.setTextSize(13.5f);
+        externalChromeTitle.setSingleLine(true);
+        externalChromeTitle.setEllipsize(TextUtils.TruncateAt.END);
+        externalChromeTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleLp.setMargins(dp(8), 0, dp(8), 0);
+        externalChromeTitle.setLayoutParams(titleLp);
+
+        Button closeBtn = makeChromePillButton("✕ Fèmen");
+        closeBtn.setOnClickListener(v -> returnToBazHome());
+
+        externalChromeBar.addView(backBtn);
+        externalChromeBar.addView(externalChromeTitle);
+        externalChromeBar.addView(closeBtn);
+
+        FrameLayout contentArea = new FrameLayout(this);
+        contentArea.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+        ));
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#071826"));
         webView.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        fullscreenContainer = new FrameLayout(this);
+        fullscreenContainer.setBackgroundColor(Color.BLACK);
+        fullscreenContainer.setVisibility(View.GONE);
+        fullscreenContainer.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
@@ -252,6 +417,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                             Log.w("BAZ_OAUTH", "External browser launch failed: " + e);
                         }
                     }
+                    if (!isBazHost(uri.toString())) {
+                        updateExternalChrome(uri.toString());
+                    }
                 }
                 return super.shouldOverrideUrlLoading(view, request);
             }
@@ -259,7 +427,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                pushPersistedLocationToWeb();
+                updateExternalChrome(url);
+                if (isBazHost(url)) {
+                    pushPersistedLocationToWeb();
+                }
             }
 
             @Override
@@ -286,6 +457,30 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customVideoView != null) {
+                    if (callback != null) callback.onCustomViewHidden();
+                    return;
+                }
+                customVideoView = view;
+                customViewCallback = callback;
+                runOnUiThread(() -> {
+                    fullscreenContainer.removeAllViews();
+                    fullscreenContainer.addView(view, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                    ));
+                    fullscreenContainer.setVisibility(View.VISIBLE);
+                    updateExternalChrome(webView != null ? webView.getUrl() : BAZ_URL);
+                });
+            }
+
+            @Override
+            public void onHideCustomView() {
+                exitFullscreenCustomView();
+            }
+
             // 1.8.0 + upload fix: without onShowFileChooser, <input type=file>
             // taps do nothing in Android WebView (Fred: + button broken).
             @Override
@@ -323,7 +518,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
         });
 
-        root.addView(webView);
+        contentArea.addView(webView);
+        contentArea.addView(fullscreenContainer);
+        shell.addView(externalChromeBar);
+        shell.addView(contentArea);
+        root.addView(shell);
         setContentView(root);
 
         // 1.6.7: no mic/location permission prompt on first open. Mic is
@@ -1604,7 +1803,16 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     @Override
     public void onBackPressed() {
+        if (customVideoView != null) {
+            exitFullscreenCustomView();
+            return;
+        }
         if (webView == null) { super.onBackPressed(); return; }
+        if (isExternalPage) {
+            if (webView.canGoBack()) webView.goBack();
+            else returnToBazHome();
+            return;
+        }
         // In-app history stack first (panel/modal/frame, root double-toast);
         // only a JS "exit" verdict closes the app.
         webView.evaluateJavascript(

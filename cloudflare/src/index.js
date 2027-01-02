@@ -458,14 +458,23 @@ function kreyolPreFix(text, intFn, ordFn, elideFn, vowelFn) {
     : d === 4 ? `${n === 1 ? "yon" : intFn(n)} ka`
     : `${n === 1 ? "yon" : intFn(n)} ${ordFn(String(d))}`;
   out = out.replace(/\b(\d+)\s+(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, w, n, d) => (Number(d) && Number(d) <= 20) ? `${intFn(Number(w))} e ${fracWord(Number(n), Number(d))}` : _);
-  out = out.replace(/\b(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, n, d) => (Number(d) && Number(d) <= 20) ? fracWord(Number(n), Number(d)) : _);
+  out = out.replace(/\b(\d+)\/(\d+)\b(?!\s*\/\d)/g, (_, n, d) => (Number(d) && Number(d) <= 20) ? fracWord(Number(n), Number(d)) : (Number(d) > 20 ? `${intFn(Number(n))} divize pa ${intFn(Number(d))}` : _));
+  // Math operators: ×/* -> fwa, ÷ and spaced / -> divize pa, + -> plis, − and spaced -/– -> mwens, = -> egal
+  out = out.replace(/(?<=\d)\s*[×*]\s*(?=\d)/g, " fwa ")
+    .replace(/\s*×\s*/g, " fwa ")
+    .replace(/\s*÷\s*/g, " divize pa ")
+    .replace(/(?<=\d)\s+\/\s+(?=\d)/g, " divize pa ")
+    .replace(/(?<=\d)\s*\+\s*(?=\d)/g, " plis ")
+    .replace(/(?<=\d)\s*\u2212\s*(?=\d)/g, " mwens ")
+    .replace(/(?<=\d)\s+[-\u2013]\s+(?=\d)/g, " mwens ")
+    .replace(/\s*=\s*/g, " egal ");
   // Decimal + vowel unit before fusion (bug 1)
   out = out.replace(/\b(\d+)\.(\d+)\s+(an|èdtan|òm|èktar)\b/gi, (_, w, f, u) => `${intFn(Number(w))} pwen ${digits(f)} ${u.toLowerCase()}`);
   // Currency: zero-whole -> kòb only, € (bug 7)
   out = out.replace(/[$€]\s*0\.(\d{1,2})\b/g, (_, f) => `${elideFn(intFn(Number(f.padEnd(2, "0"))))} kòb`);
   out = out.replace(/€\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `${Number(n.replace(/,/g, "")) === 1 ? "yon" : elideFn(intFn(Math.trunc(Number(n.replace(/,/g, "")))))} ewo`);
   // Negative + ranges, not phone/date dash chains (bug 4)
-  out = out.replace(/(?<![\d\w])-\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `mwens ${intFn(Math.trunc(Number(n.replace(/,/g, ""))))}`);
+  out = out.replace(/(?<![\d\w])[-\u2212]\s*(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `mwens ${intFn(Math.trunc(Number(n.replace(/,/g, ""))))}`);
   out = out.replace(/(?<![\d-])(1\d{3}|2\d{3})\s*-\s*(1\d{3}|2\d{3})(?![\d-])/g,
     (_, a, b) => `${_v2YearWords(Number(a))} a ${_v2YearWords(Number(b))}`); // bug23 year range
   out = out.replace(/(?<![\d-])\b(\d{1,4})\s*-\s*(\d{1,4})\b(?!\s*-\s*\d)/g, (_, a, b) => `${intFn(Number(a))} a ${intFn(Number(b))}`);

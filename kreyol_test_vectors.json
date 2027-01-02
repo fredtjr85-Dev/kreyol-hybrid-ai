@@ -1316,6 +1316,56 @@
       "bug": 23,
       "input": "PNH ARETE YON MOUN",
       "expected": "polis nasyonal dayiti, pe èn ach arete yon moun"
+    },
+    {
+      "bug": 24,
+      "input": "100 - 38",
+      "expected": "san mwens tranntuit"
+    },
+    {
+      "bug": 24,
+      "input": "100 − 38",
+      "expected": "san mwens tranntuit"
+    },
+    {
+      "bug": 24,
+      "input": "100 - 38 = 62",
+      "expected": "san mwens tranntuit egal swasannde"
+    },
+    {
+      "bug": 24,
+      "input": "25 + 17 = 42",
+      "expected": "vantsenk plis disèt egal karannde"
+    },
+    {
+      "bug": 24,
+      "input": "8 × 9 = 72",
+      "expected": "ui fwa nèf egal swasanndouz"
+    },
+    {
+      "bug": 24,
+      "input": "7 * 6 = 42",
+      "expected": "sèt fwa sis egal karannde"
+    },
+    {
+      "bug": 24,
+      "input": "144 ÷ 12 = 12",
+      "expected": "san karannkat divize pa douz egal douz"
+    },
+    {
+      "bug": 24,
+      "input": "100 / 4 = 25",
+      "expected": "san divize pa kat egal vantsenk"
+    },
+    {
+      "bug": 24,
+      "input": "100/25 = 4",
+      "expected": "san divize pa vantsenk egal kat"
+    },
+    {
+      "bug": 24,
+      "input": "999 - 123 = 876",
+      "expected": "nèf san katrevendiznef mwens san vanttwa egal ui san swasannsez"
     }
   ]
 }

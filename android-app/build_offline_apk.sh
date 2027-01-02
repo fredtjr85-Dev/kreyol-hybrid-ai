@@ -23,6 +23,7 @@ VERSION_JSON="$REPO_ROOT/version.json"
 BAZ_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$VERSION_JSON" | head -1)"
 VERSION_CODE="$(sed -n 's/.*"code"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$VERSION_JSON" | head -1)"
 [ -n "$BAZ_VERSION" ] && [ -n "$VERSION_CODE" ] || { echo "ERROR: cannot parse $VERSION_JSON"; exit 1; }
+SHORT_SHA="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo dev)"
 VERSION_NAME="$BAZ_VERSION-offline"
 
 MODEL_DIR="$REPO_ROOT/Fatiman-TTS-v2-onnx"
@@ -41,7 +42,7 @@ done
 SRC="$DIR/app/src/main"
 BUILD="$DIR/build-cli-offline"
 ASSETS_TMP="$BUILD/assets"
-OUT_APK="$REPO_ROOT/dist/baz-v$BAZ_VERSION-offline.apk"
+OUT_APK="$REPO_ROOT/dist/baz-v$BAZ_VERSION-$SHORT_SHA-offline.apk"
 
 echo "==> 0/8 Fetching onnxruntime-android $ORT_VERSION AAR (Maven Central, cached)..."
 mkdir -p "$ORT_CACHE"
@@ -86,10 +87,10 @@ done
 echo "bundled web assets: ${#WEB_ASSETS[@]} files"
 # Inject single-source version into staged web, then GATE: any stale
 # version-bearing string != current fails the build (2.5.3-in-2.5.6 incident).
-find "$ASSETS_TMP/web" -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" \) -exec sed -i "s/__BAZ_VERSION_CODE__/$VERSION_CODE/g; s/__BAZ_VERSION__/$BAZ_VERSION/g" {} +
-if grep -rn "__BAZ_VERSION" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" >/dev/null 2>&1; then
-  echo "ERROR: uninjected version token in staged web assets:"
-  grep -rn "__BAZ_VERSION" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css"
+find "$ASSETS_TMP/web" -type f \( -name "*.html" -o -name "*.js" -o -name "*.css" \) -exec sed -i "s/__BAZ_VERSION_CODE__/$VERSION_CODE/g; s/__BAZ_VERSION__/$BAZ_VERSION/g; s/__BAZ_BUILD_SHA__/$SHORT_SHA/g" {} +
+if grep -rnE "__BAZ_(VERSION|BUILD_SHA)" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" >/dev/null 2>&1; then
+  echo "ERROR: uninjected version/sha token in staged web assets:"
+  grep -rnE "__BAZ_(VERSION|BUILD_SHA)" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css"
   exit 1
 fi
 STALE="$(grep -rhoE '(app=|\?v=|BAZ v|>BAZ |VERSION[^=]*= ?"|APP_VER[^;]*")2\.[0-9]+\.[0-9]+' "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" | grep -oE '2\.[0-9]+\.[0-9]+' | sort -u | grep -vx "$BAZ_VERSION" || true)"
@@ -98,7 +99,7 @@ if [ -n "$STALE" ]; then
   grep -rnE "(app=|\?v=|BAZ v|>BAZ |VERSION[^=]*= ?\")($STALE)" "$ASSETS_TMP/web" --include="*.html" --include="*.js" --include="*.css" | head -20
   exit 1
 fi
-echo "version gate OK: staged web = $BAZ_VERSION/$VERSION_CODE"
+echo "version gate OK: staged web = $BAZ_VERSION/$VERSION_CODE ($SHORT_SHA)"
 
 echo "==> 2/8 Compiling resources (aapt2 compile)..."
 "$BT/aapt2" compile --dir "$SRC/res" -o "$BUILD/res_zip/res.zip"
@@ -166,7 +167,14 @@ echo "==> 8/8 Verifying signature, native libs & embedded model..."
 "$BT/apksigner" verify --verbose "$OUT_APK" | head -n 8
 unzip -l "$OUT_APK" | grep -E "lib/.*\.so|assets/fatiman-onnx/(bundle|flow_lm_main)|assets/web/(index.html|app.js|styles.css)" | head -n 25
 ls -lh "$OUT_APK"
-sha256sum "$OUT_APK"
+APK_SHA256="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+echo "=== BAZ BUILD MANIFEST ==="
+echo "APK_FILE=$(basename "$OUT_APK")"
+echo "APK_PATH=$OUT_APK"
+echo "VERSION_NAME=$VERSION_NAME"
+echo "VERSION_CODE=$VERSION_CODE"
+echo "GIT_SHA=$SHORT_SHA"
+echo "SHA256=$APK_SHA256"
 echo "Install + device test:"
 echo "  adb install -r $OUT_APK"
 echo "  adb logcat -s BAZ_TTS BAZ_WAKE BAZ_LOC"

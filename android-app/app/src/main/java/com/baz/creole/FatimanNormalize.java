@@ -245,8 +245,18 @@ public final class FatimanNormalize {
         });
         out = sub(out, "\\b(\\d+)/(\\d+)\\b(?!\\s*/\\d)", m -> {
             int d = Integer.parseInt(m.group(2));
-            return (d > 0 && d <= 20) ? frac.apply(Integer.parseInt(m.group(1)), d) : m.group(0);
+            return (d > 0 && d <= 20) ? frac.apply(Integer.parseInt(m.group(1)), d)
+                : (d > 20 ? intWords(Long.parseLong(m.group(1))) + " divize pa " + intWords(d) : m.group(0));
         });
+        // Math operators: ×/* -> fwa, ÷ and spaced / -> divize pa, + -> plis, − and spaced -/– -> mwens, = -> egal
+        out = out.replaceAll("(?<=\\d)\\s*[×*]\\s*(?=\\d)", " fwa ")
+            .replaceAll("\\s*×\\s*", " fwa ")
+            .replaceAll("\\s*÷\\s*", " divize pa ")
+            .replaceAll("(?<=\\d)\\s+/\\s+(?=\\d)", " divize pa ")
+            .replaceAll("(?<=\\d)\\s*\\+\\s*(?=\\d)", " plis ")
+            .replaceAll("(?<=\\d)\\s*\\u2212\\s*(?=\\d)", " mwens ")
+            .replaceAll("(?<=\\d)\\s+[-\\u2013]\\s+(?=\\d)", " mwens ")
+            .replaceAll("\\s*=\\s*", " egal ");
         out = sub(out, "\\b(\\d+)\\.(\\d+)\\s+(an|èdtan|òm|èktar)\\b",
             m -> intWords(Integer.parseInt(m.group(1))) + " pwen " + digitsWord(m.group(2)) + " " + m.group(3).toLowerCase(Locale.ROOT));
         out = sub(out, "[$€]\\s*0\\.(\\d{1,2})\\b",
@@ -255,7 +265,7 @@ public final class FatimanNormalize {
             double v = Double.parseDouble(m.group(1).replace(",", ""));
             return (v == 1 ? "yon" : elide(intWords((long) v))) + " ewo";
         });
-        out = sub(out, "(?<![\\d\\w])-\\s*(\\d[\\d,]*(?:\\.\\d+)?)",
+        out = sub(out, "(?<![\\d\\w])[-\\u2212]\\s*(\\d[\\d,]*(?:\\.\\d+)?)",
             m -> "mwens " + intWords((long) Double.parseDouble(m.group(1).replace(",", ""))));
         out = sub(out, "(?<![\\d-])(1\\d{3}|2\\d{3})\\s*-\\s*(1\\d{3}|2\\d{3})(?![\\d-])",
             m -> yearWords(Integer.parseInt(m.group(1))) + " a " + yearWords(Integer.parseInt(m.group(2)))); // bug23 year range

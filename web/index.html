@@ -11,9 +11,28 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    (function(){
+      var valid=["navy","light","nwa-vet","lavann-kle","ve-lannwit","ayiti-ble-wouj","soley-leve","lanme-karayib","kafe-kreyol","bwa-kayiman","kanaval","papye-ansyen","nwa-pi"];
+      var bgMap={"navy":"#071826","light":"#f7f4ec","nwa-vet":"#041915","lavann-kle":"#f4f0fa","ve-lannwit":"#0f122b","ayiti-ble-wouj":"#0a1633","soley-leve":"#2a1608","lanme-karayib":"#04282e","kafe-kreyol":"#211510","bwa-kayiman":"#071a10","kanaval":"#1d0a2e","papye-ansyen":"#f3e9d2","nwa-pi":"#000000"};
+      var fgMap={"light":"#14201b","lavann-kle":"#1e1630","papye-ansyen":"#2f2414"};
+      var t="";
+      try{t=localStorage.getItem("baz_theme")||"";}catch(_){}
+      if(valid.indexOf(t)<0){
+        try{if(window.NativeBridge&&window.NativeBridge.getThemePref)t=window.NativeBridge.getThemePref()||"";}catch(_){}
+      }
+      if(valid.indexOf(t)<0)t="navy";
+      var h=document.documentElement;
+      h.setAttribute("data-theme",t);
+      h.style.backgroundColor=bgMap[t]||"#071826";
+      h.style.color=fgMap[t]||"#f2faf7";
+    })();
+  </script>
   <style>
-    html,body{margin:0;background:#071826;color:#FFF8EE;font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif}
-    html[data-theme="light"],html[data-theme="light"] body{background:#FFF8EE;color:#071826}
+    html,body{margin:0;background:var(--baz-t-bg,#071826);color:var(--baz-t-ink,#FFF8EE);font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif}
+    html[data-theme="light"],html[data-theme="light"] body{background:#f7f4ec;color:#14201b}
+    html[data-theme="lavann-kle"],html[data-theme="lavann-kle"] body{background:#f4f0fa;color:#1e1630}
+    html[data-theme="papye-ansyen"],html[data-theme="papye-ansyen"] body{background:#f3e9d2;color:#2f2414}
     .topbar{padding-top:max(10px,env(safe-area-inset-top))}
     [hidden]{display:none!important}
   </style>

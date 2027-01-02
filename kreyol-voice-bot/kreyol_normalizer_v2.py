@@ -323,11 +323,20 @@ def _kreyol_pre_fix(text):
         if d == 4: return f"{'yon' if n == 1 else _int_to_kreyol(n)} ka"
         return f"{'yon' if n == 1 else _int_to_kreyol(n)} {_format_ordinal(str(d))}"
     out = re.sub(r'\b(\d+)\s+(\d+)/(\d+)\b(?!\s*/\d)', lambda m: f"{_int_to_kreyol(int(m.group(1)))} e {frac_word(int(m.group(2)), int(m.group(3)))}" if 0 < int(m.group(3)) <= 20 else m.group(0), out)
-    out = re.sub(r'\b(\d+)/(\d+)\b(?!\s*/\d)', lambda m: frac_word(int(m.group(1)), int(m.group(2))) if 0 < int(m.group(2)) <= 20 else m.group(0), out)
+    out = re.sub(r'\b(\d+)/(\d+)\b(?!\s*/\d)', lambda m: frac_word(int(m.group(1)), int(m.group(2))) if 0 < int(m.group(2)) <= 20 else (f"{_int_to_kreyol(int(m.group(1)))} divize pa {_int_to_kreyol(int(m.group(2)))}" if int(m.group(2)) > 20 else m.group(0)), out)
+    # Math operators: ×/* -> fwa, ÷ and spaced / -> divize pa, + -> plis, − and spaced -/– -> mwens, = -> egal
+    out = re.sub(r'(?<=\d)\s*[×*]\s*(?=\d)', ' fwa ', out)
+    out = re.sub(r'\s*×\s*', ' fwa ', out)
+    out = re.sub(r'\s*÷\s*', ' divize pa ', out)
+    out = re.sub(r'(?<=\d)\s+/\s+(?=\d)', ' divize pa ', out)
+    out = re.sub(r'(?<=\d)\s*\+\s*(?=\d)', ' plis ', out)
+    out = re.sub(r'(?<=\d)\s*\u2212\s*(?=\d)', ' mwens ', out)
+    out = re.sub(r'(?<=\d)\s+[-\u2013]\s+(?=\d)', ' mwens ', out)
+    out = re.sub(r'\s*=\s*', ' egal ', out)
     out = re.sub(r'\b(\d+)\.(\d+)\s+(an|èdtan|òm|èktar)\b', lambda m: f"{_int_to_kreyol(int(m.group(1)))} pwen {digits(m.group(2))} {m.group(3).lower()}", out, flags=re.I)
     out = re.sub(r'[$€]\s*0\.(\d{1,2})\b', lambda m: f"{_apply_consonant_elision(_int_to_kreyol(int(m.group(1).ljust(2, '0'))))} kòb", out)
     out = re.sub(r'€\s*(\d[\d,]*(?:\.\d+)?)', lambda m: f"{'yon' if float(m.group(1).replace(',', '')) == 1 else _apply_consonant_elision(_int_to_kreyol(int(float(m.group(1).replace(',', '')))))} ewo", out)
-    out = re.sub(r'(?<![\d\w])-\s*(\d[\d,]*(?:\.\d+)?)', lambda m: f"mwens {_int_to_kreyol(int(float(m.group(1).replace(',', ''))))}", out)
+    out = re.sub(r'(?<![\d\w])[-\u2212]\s*(\d[\d,]*(?:\.\d+)?)', lambda m: f"mwens {_int_to_kreyol(int(float(m.group(1).replace(',', ''))))}", out)
     out = re.sub(r'(?<![\d-])(1\d{3}|2\d{3})\s*-\s*(1\d{3}|2\d{3})(?![\d-])',
                  lambda m: f"{_year_words(int(m.group(1)))} a {_year_words(int(m.group(2)))}", out)  # bug23 year range
     out = re.sub(r'(?<![\d-])\b(\d{1,4})\s*-\s*(\d{1,4})\b(?!\s*-\s*\d)', lambda m: f"{_int_to_kreyol(int(m.group(1)))} a {_int_to_kreyol(int(m.group(2)))}", out)
