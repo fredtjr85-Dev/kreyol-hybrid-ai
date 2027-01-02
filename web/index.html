@@ -106,26 +106,38 @@
       </div>
 
       <div class="composer-wrap">
+        <div id="baz-bar-suggest" class="baz-bar-suggest glass-panel" hidden role="listbox" aria-label="Rezilta rechèch enstantane"></div>
         <div id="attachment-bar" class="attachment-bar glass-panel" hidden>
           <img id="attachment-thumb" class="attachment-thumb" alt="" hidden />
           <span id="attachment-name" class="attachment-name"></span>
           <button id="attachment-remove-btn" class="attachment-remove-btn" type="button" aria-label="Retire fichye">✕</button>
         </div>
-        <form id="chat-form" class="composer-box glass-panel">
+        <form id="chat-form" class="composer-box glass-panel baz-compact-bar">
           <input id="file-upload-input" type="file" hidden multiple accept="image/*,audio/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx" />
-          <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Pale ak Baz ou, m'ap tandew!"></textarea>
-
-          <div class="composer-toolbar">
-            <div class="composer-toolbar-left">
-              <button id="attach-btn" class="icon-btn attach-btn" type="button" title="Voye foto, dokiman, PDF, oswa son" aria-label="Voye fichye pou analize">
+          <div class="baz-bar-main-row">
+            <div class="baz-bar-left-btns">
+              <button id="attach-btn" class="icon-btn attach-btn baz-bar-icon" type="button" title="Voye foto, dokiman, PDF, oswa son" aria-label="Voye fichye pou analize">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
               </button>
-              <button id="research-mode-btn" class="research-mode-btn" type="button" aria-pressed="false" title="Aktive mòd rapò rechèch milti-paj">📚 Rechèch</button>
+              <button id="bar-search-btn" class="icon-btn baz-bar-icon baz-bar-search-btn" type="button" aria-pressed="false" title="Rechèch enstantane nan ba a" aria-label="Rechèch enstantane">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.35-4.35" />
+                </svg>
+              </button>
             </div>
 
-            <div class="composer-toolbar-right">
+            <div class="baz-bar-center">
+              <textarea id="prompt-input" class="composer-input" rows="1" placeholder="Pale oswa chèche ak Baz..."></textarea>
+              <div id="baz-bar-wave-wrap" class="baz-bar-wave-wrap" hidden aria-live="polite">
+                <canvas id="baz-bar-wave-canvas" width="220" height="30" aria-hidden="true"></canvas>
+                <span id="baz-bar-wave-lbl" class="baz-bar-wave-lbl">Ap koute...</span>
+              </div>
+            </div>
+
+            <div class="composer-toolbar-right baz-bar-right-btns">
               <button id="stop-voice-btn" class="icon-square stop-voice-btn" type="button" hidden title="Stop vwa a" aria-label="Stop vwa a">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <rect x="5" y="5" width="14" height="14" rx="3" />
@@ -142,12 +154,17 @@
                 </span>
               </button>
 
-              <button id="send-btn" class="btn-send" type="submit" aria-label="Voye">
+              <button id="send-btn" class="btn-send baz-bar-send-icon" type="submit" aria-label="Voye">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14M13 5l7 7-7 7" />
                 </svg>
-                <span>Voye</span>
+                <span class="sr-only">Voye</span>
               </button>
+            </div>
+          </div>
+          <div class="composer-toolbar baz-bar-extra-row">
+            <div class="composer-toolbar-left">
+              <button id="research-mode-btn" class="research-mode-btn" type="button" aria-pressed="false" title="Aktive mòd rapò rechèch milti-paj">📚 Rechèch</button>
             </div>
           </div>
         </form>

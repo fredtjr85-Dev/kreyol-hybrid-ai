@@ -236,7 +236,21 @@ public final class FatimanNativeEngine {
             if (s != null) try { s.close(); } catch (Exception ignored) {}
         textCond = flowHead = mimi = flowLm = null; loaded = false; voicePrefixes.clear();
     }
-    public void preloadAsync() { exec.execute(() -> { try { ensureLoaded(); } catch (Exception e) { Log.e(TAG, "preload failed: " + e); } }); }
+    public void preloadAsync() {
+        exec.execute(() -> {
+            synthLock.lock();
+            try {
+                ensureLoaded();
+                int layers = bundle.optJSONObject("kv") != null ? bundle.optJSONObject("kv").optInt("layers", 24) : 24;
+                int dim = bundle.optInt("conditioning_dim", 1024);
+                voicePrefix(DEFAULT_VOICE, dim, layers);
+            } catch (Exception e) {
+                Log.e(TAG, "preload failed: " + e);
+            } finally {
+                synthLock.unlock();
+            }
+        });
+    }
 
     // ---------- tokenizer: SentencePiece unigram DP + UTF-8 byte fallback (JS port) ----------
     private void buildVocab(JSONObject tok) {

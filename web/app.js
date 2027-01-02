@@ -10,7 +10,9 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
 
   const SDK = window.KreyolHybridSDK;
   const DEFAULT_ORIGIN =
-    window.location.protocol.startsWith("http") ? window.location.origin : "http://localhost:7860";
+    (window.location.protocol.startsWith("http") && window.location.origin && window.location.origin !== "null")
+      ? window.location.origin
+      : "https://kreyol-hybrid-ai.fjtrealestate.workers.dev";
 
   const state = {
     apiUrl: DEFAULT_ORIGIN,
@@ -282,18 +284,55 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   tabEmbed.addEventListener("click", () => switchView("embed"));
 
   // Health Check (works safely for BOTH Cloudflare Workers and FastAPI backends)
-  async function pingServer() {
-    state.apiUrl = (apiUrlInput.value || "").trim().replace(/\/+$/, "");
-    connLabel.textContent = "Ap konekte...";
+  let _pingRetryTimer = null;
+  let _pingRetryStep = 0;
+  const _PING_BACKOFFS = [2500, 6000, 15000];
+
+  function markLiveOnline(data) {
+    if (_pingRetryTimer) {
+      clearTimeout(_pingRetryTimer);
+      _pingRetryTimer = null;
+    }
+    _pingRetryStep = 0;
+    const wasOffline = !state.isLive;
+    state.isLive = true;
+    if (data) state.health = data;
+    if (connPill) connPill.dataset.state = "live";
+    if (connLabel) connLabel.textContent = "Pale ak Baz ou.";
     try {
-      if (!state.apiUrl) throw new Error("Pa gen URL");
-      const res = await fetch(`${state.apiUrl}/health`, { method: "GET" });
+      const ob = document.getElementById("baz-offline-banner");
+      if (ob) ob.remove();
+    } catch (_) {}
+    if (wasOffline && !data) {
+      setTimeout(() => pingServer(true), 200);
+    }
+  }
+  window.__bazMarkLive = markLiveOnline;
+
+  async function pingServer(resetBackoff) {
+    if (resetBackoff) {
+      if (_pingRetryTimer) { clearTimeout(_pingRetryTimer); _pingRetryTimer = null; }
+      _pingRetryStep = 0;
+    }
+    let rawUrl = (apiUrlInput && apiUrlInput.value ? apiUrlInput.value : "").trim().replace(/\/+$/, "");
+    const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || "");
+    if (!rawUrl || (!isLocalHost && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawUrl))) {
+      rawUrl = DEFAULT_ORIGIN;
+      if (apiUrlInput) apiUrlInput.value = rawUrl;
+    }
+    state.apiUrl = rawUrl;
+    if (connLabel && !state.isLive) connLabel.textContent = "Ap konekte...";
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), 7000);
+    try {
+      const res = await fetch(`${state.apiUrl}/health`, {
+        method: "GET",
+        cache: "no-store",
+        signal: ac.signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      state.isLive = true;
-      state.health = data;
-      connPill.dataset.state = "live";
-      connLabel.textContent = "Pale ak Baz ou.";
+      markLiveOnline(data);
       const m = data.models || {};
       const parts = [];
       if (m.llm_local_gguf) parts.push(`Local: ${String(m.llm_local_gguf).split("/").pop()}`);
@@ -304,15 +343,26 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     } catch (_) {
       state.isLive = false;
       state.health = null;
-      connPill.dataset.state = "demo";
-      connLabel.textContent = "Mòd lokal";
+      if (connPill) connPill.dataset.state = "demo";
+      if (connLabel) connLabel.textContent = "Mòd lokal";
       if (activeModelsLabel) activeModelsLabel.textContent = "API pa reponn — mòd lokal aktif";
+      if (navigator.onLine !== false && !_pingRetryTimer) {
+        const delay = _PING_BACKOFFS[Math.min(_pingRetryStep, _PING_BACKOFFS.length - 1)];
+        _pingRetryStep += 1;
+        _pingRetryTimer = setTimeout(() => {
+          _pingRetryTimer = null;
+          if (!state.isLive && navigator.onLine !== false) pingServer(false);
+        }, delay);
+      }
+    } finally {
+      clearTimeout(to);
     }
     updateRoutePreview();
   }
+  window.__bazPingServer = pingServer;
 
-  pingBtn.addEventListener("click", pingServer);
-  apiUrlInput.addEventListener("change", pingServer);
+  pingBtn.addEventListener("click", () => pingServer(true));
+  apiUrlInput.addEventListener("change", () => pingServer(true));
 
   // Route Prediction Preview (optional if hidden/removed)
   function updateRoutePreview() {
@@ -1114,7 +1164,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
           audio_base64: null,
           latency_ms: 10,
         };
-      } else if (state.isLive && state.apiUrl && modeSelect.value !== "local_only") {
+      } else if ((state.apiUrl || DEFAULT_ORIGIN) && modeSelect.value !== "local_only" && navigator.onLine !== false) {
+        if (!state.apiUrl) state.apiUrl = DEFAULT_ORIGIN;
         const liveLoc = await getLiveLocationContext();
         const payload = {
           message: cleaned, history, mode: modeSelect.value,
@@ -1149,6 +1200,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
         try {
           const streamed = await window.__bazStreamMainTurn(payload, myAbort.signal, ownerIdx, onTokenText);
           data = streamed.data; opts._streamSpoken = streamed.spoken;
+          markLiveOnline();
         } catch (streamErr) {
           if (streamErr && streamErr.name === "AbortError") throw streamErr;
           if (streamErr && streamErr.partial) {
@@ -1166,6 +1218,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             data = await res.json();
+            markLiveOnline();
           }
         }
         _cacheSet(cleaned, data);
@@ -1257,11 +1310,12 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
 
   async function submitAudioFile(fileOrBlob, filename) {
     if (state.busy) return;
-    if (!state.isLive || !state.apiUrl) {
+    if (!state.apiUrl) state.apiUrl = DEFAULT_ORIGIN;
+    if (navigator.onLine === false) {
       state.messages.push({
         role: "assistant",
         content:
-          "Transkripsyon Whisper HT an dirèk mande koneksyon ak sèvè FastAPI a (egzanp http://localhost:7860).",
+          "Pa gen koneksyon entènèt kounye a pou transkri vwa a. Rekonekte epi eseye ankò.",
         backend: "local",
         route_reason: "audio_requires_live_api",
         latency_ms: 0,
@@ -1272,7 +1326,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
 
     state.busy = true;
     sendBtn.disabled = true;
-    if (window.__setBazState) window.__setBazState("thinking", ""); // no transcribing button: top-bar animated icon only
+    if (window.__setBazState) window.__setBazState("thinking", "M ap transkri vwa w...");
     try {
       const form = new FormData();
       form.append("file", fileOrBlob, filename || "recording.wav");
@@ -1291,6 +1345,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       finally { clearTimeout(_to); }
       console.log(`BAZ_STT_TIMING upload+stt+llm_ms=${Math.round(performance.now()-_tUp)} bytes=${fileOrBlob.size||0}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      markLiveOnline();
       const data = await res.json();
       if (data.user_text && window.__bazRelevanceGate
           && typeof window.__bazLastSpeakerSim === "number") {
@@ -1339,16 +1394,102 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     }
   }
 
-  // Real amplitude-reactive bar loop for the 8 internal BAZ bars
+  // Real amplitude-reactive bar loop (8 header BAZ bars + live bottom-bar waveform canvas)
   let _meterRaf = null;
   let _analyser = null;
+  let _nativeWaveRaf = null;
+  const _nativeWaveBuf = new Array(28).fill(0.14);
+  let _nativeWaveTarget = 0.14;
+
+  function _drawWaveBars(canvas, levels) {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width || 220;
+    const h = canvas.height || 30;
+    ctx.clearRect(0, 0, w, h);
+    const n = levels.length;
+    const gap = 3;
+    const bw = Math.max(2.5, (w - gap * (n - 1)) / n);
+    let accent = "#0ABA7A";
+    try {
+      const cs = getComputedStyle(document.documentElement);
+      const a = cs.getPropertyValue("--baz-t-accent-ink") || cs.getPropertyValue("--baz-t-accent");
+      if (a && a.trim()) accent = a.trim();
+    } catch (_) {}
+    ctx.fillStyle = accent;
+    for (let i = 0; i < n; i++) {
+      const amp = Math.max(0.1, Math.min(1, levels[i] || 0.1));
+      const bh = Math.max(4, amp * (h - 4));
+      const x = i * (bw + gap);
+      const y = (h - bh) / 2;
+      const r = Math.min(bw / 2, bh / 2);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, r);
+      else ctx.rect(x, y, bw, bh);
+      ctx.fill();
+    }
+  }
+
+  function _setBarWaveListening(active, label) {
+    const form = $("chat-form");
+    const wrap = $("baz-bar-wave-wrap");
+    const lbl = $("baz-bar-wave-lbl");
+    const canvas = $("baz-bar-wave-canvas");
+    if (form) form.classList.toggle("is-listening", Boolean(active));
+    if (wrap) wrap.hidden = !active;
+    if (lbl && label) lbl.textContent = label;
+    if (!active) {
+      if (_nativeWaveRaf) {
+        cancelAnimationFrame(_nativeWaveRaf);
+        _nativeWaveRaf = null;
+      }
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+  }
+  window.__bazSetBarWaveListening = _setBarWaveListening;
+
+  function _startNativeWaveLoop() {
+    if (_nativeWaveRaf) cancelAnimationFrame(_nativeWaveRaf);
+    const canvas = $("baz-bar-wave-canvas");
+    if (!canvas) return;
+    let phase = 0;
+    const step = () => {
+      if (!_stt.active && !state.recording) {
+        _nativeWaveRaf = null;
+        return;
+      }
+      phase += 0.16;
+      const v = Math.max(0.12, Math.min(1, _nativeWaveTarget + Math.sin(phase) * 0.06));
+      _nativeWaveBuf.shift();
+      _nativeWaveBuf.push(v);
+      _nativeWaveTarget = Math.max(0.14, _nativeWaveTarget * 0.9);
+      _drawWaveBars(canvas, _nativeWaveBuf);
+      _nativeWaveRaf = requestAnimationFrame(step);
+    };
+    _nativeWaveRaf = requestAnimationFrame(step);
+  }
+
+  function _pushNativeWaveRms(rmsDb) {
+    const norm = Math.max(0.12, Math.min(1, (Number(rmsDb) + 2) / 11));
+    _nativeWaveTarget = Math.max(_nativeWaveTarget * 0.35, norm);
+  }
+  window.__bazPushNativeWaveRms = _pushNativeWaveRms;
 
   function _stopMicMeter() {
     if (_meterRaf) {
       cancelAnimationFrame(_meterRaf);
       _meterRaf = null;
     }
+    if (_nativeWaveRaf) {
+      cancelAnimationFrame(_nativeWaveRaf);
+      _nativeWaveRaf = null;
+    }
     _analyser = null;
+    _setBarWaveListening(false);
     const logo = $("baz-header-logo");
     if (logo) {
       logo.removeAttribute("data-baz-driven");
@@ -1360,25 +1501,40 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
 
   function _startMicMeter(audioCtx, source) {
     try {
-      const logo = $("baz-header-logo");
-      if (!logo) return;
+      _setBarWaveListening(true, "Ap koute...");
       _analyser = audioCtx.createAnalyser();
-      _analyser.fftSize = 64;
+      _analyser.fftSize = 128;
+      _analyser.smoothingTimeConstant = 0.72;
       source.connect(_analyser);
-      const bins = new Uint8Array(_analyser.frequencyBinCount);
-      const bars = Array.from(logo.querySelectorAll(".baz-bar"));
-      logo.setAttribute("data-baz-driven", "true");
+      const freqBins = new Uint8Array(_analyser.frequencyBinCount);
+      const timeBins = new Uint8Array(_analyser.fftSize);
+      const logo = $("baz-header-logo");
+      const bars = logo ? Array.from(logo.querySelectorAll(".baz-bar")) : [];
+      if (logo) logo.setAttribute("data-baz-driven", "true");
+      const canvas = $("baz-bar-wave-canvas");
+      const waveLevels = new Array(28).fill(0.14);
 
       const tick = () => {
         if (!state.recording || !_analyser) {
           _stopMicMeter();
           return;
         }
-        _analyser.getByteFrequencyData(bins);
+        _analyser.getByteFrequencyData(freqBins);
+        _analyser.getByteTimeDomainData(timeBins);
         for (let i = 0; i < bars.length; i++) {
-          const val = bins[(i * 2) % bins.length] / 255;
+          const val = freqBins[(i * 2) % freqBins.length] / 255;
           const scale = 0.48 + Math.min(1.05, val * 1.35);
           bars[i].style.transform = `scaleY(${scale.toFixed(2)})`;
+        }
+        if (canvas) {
+          const step = Math.max(1, Math.floor(timeBins.length / waveLevels.length));
+          for (let i = 0; i < waveLevels.length; i++) {
+            const td = Math.abs((timeBins[i * step] - 128) / 128);
+            const fd = (freqBins[i % freqBins.length] || 0) / 255;
+            const target = Math.min(1, Math.max(0.1, td * 2.2 + fd * 0.65));
+            waveLevels[i] = waveLevels[i] * 0.45 + target * 0.55;
+          }
+          _drawWaveBars(canvas, waveLevels);
         }
         _meterRaf = requestAnimationFrame(tick);
       };
@@ -1570,8 +1726,9 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
   }
   window.__bazSttEvent = function (ev) {
     if (!_stt.active || !ev) return;
-    if (ev.type === "rms") { // 1.9.0 mic level: B bars + diag peak
+    if (ev.type === "rms") { // 1.9.0 mic level: B bars + live bottom-bar waveform + diag peak
       const rms = Number(ev.confidence); if (rms > _stt.rmsPeak) _stt.rmsPeak = rms;
+      _pushNativeWaveRms(rms);
       const logo = $("baz-header-logo");
       if (logo) { const lvl = Math.max(0, Math.min(1, (rms + 2) / 12));
         logo.querySelectorAll(".baz-bar").forEach((bar, i) => {
@@ -1585,17 +1742,20 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       if (!_stt.firstPartialMs) _stt.firstPartialMs = Math.round(performance.now() - _stt.t0);
       _stt.partial = ev.text;
       if (promptInput) { promptInput.value = ev.text; autoResizeInput(); }
+      _setBarWaveListening(true, ev.text.slice(-24));
       if (window.__setBazState) window.__setBazState("listening", "M ap koute w... " + ev.text.slice(-60));
       // 1.9.0 flow: silence ~1.2s (1.8s if sentence looks incomplete)
       // after last partial -> finalize now, processing starts at silence.
       clearTimeout(_stt.silenceTimer);
       _stt.silenceTimer = setTimeout(() => { if (!_stt.active) return;
+        _setBarWaveListening(true, "Ap transkri...");
         if (window.__setBazState) window.__setBazState("thinking", "M ap transkri sa w di a...");
         const b = _sttBridge(); try { b && b.stopNativeStt(); } catch (_) {}
         setTimeout(() => _sttFinish(_stt.partial, -1, 0), 900); }, _silenceMs(ev.text));
     } else if (ev.type === "final") _sttFinish(ev.text || _stt.partial, ev.confidence, ev.error);
     else if (ev.type === "error") _sttFinish(_stt.partial, -1, ev.error);
     else if (ev.type === "end" && _stt.partial) {
+      _setBarWaveListening(true, "Ap transkri...");
       if (window.__setBazState) window.__setBazState("thinking", "M ap transkri sa w di a..."); }
   };
   function _startNativeStt() {
@@ -1605,6 +1765,8 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     _stt.active = true; _stt.t0 = performance.now(); _stt.firstPartialMs = 0; _stt.partial = ""; _stt.gen++;
     _stt.rmsPeak = -99; _stt.engine = "android-ht"; _stt.rmsAvg = null;
     state.recording = true; micBtn.classList.add("recording");
+    _setBarWaveListening(true, "Ap koute...");
+    _startNativeWaveLoop();
     MicOwner.transition(window.__bazHandsFree ? "HANDSFREE_LISTENING" : "LISTENING", "native-stt");
     if (window.__setBazState) window.__setBazState("listening", "Pale ak Baz ou, m'ap tandew!");
     // Watchdog: never hang. 15s cap, deliver partial as draft.
@@ -1615,15 +1777,31 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
     clearTimeout(_stt.noAnswerTimer);
     _stt.noAnswerTimer = setTimeout(() => { if (_stt.active && !_stt.partial) {
       try { b.cancelNativeStt(); } catch (_) {} _sttFinish("", -1, -98); } }, 5500);
-    try { b.startNativeStt(); } catch (_) { _stt.active = false; state.recording = false; return false; }
+    try { b.startNativeStt(); } catch (_) { _stt.active = false; state.recording = false; _stopMicMeter(); return false; }
     return true;
   }
   window.__bazCancelStt = function () { if (!_stt.active) return;
     const b = _sttBridge(); try { b && b.cancelNativeStt(); } catch (_) {}
-    _stt.active = false; clearTimeout(_stt.watchdog); state.recording = false;
+    _stt.active = false; clearTimeout(_stt.watchdog); clearTimeout(_stt.silenceTimer); clearTimeout(_stt.noAnswerTimer);
+    state.recording = false; _stopMicMeter();
     micBtn.classList.remove("recording"); if (promptInput) promptInput.value = "";
     if (window.__bazResumePlayback()) return;
     if (window.__setBazState) window.__setBazState("idle", ""); };
+  window.__bazStopActiveMic = function () {
+    if (_stt.active) { window.__bazCancelStt(); return; }
+    if (state.recording) {
+      state.recording = false;
+      state.pcmChunks = [];
+      micBtn.classList.remove("recording");
+      _stopMicMeter();
+      try {
+        if (state.processor) { state.processor.disconnect(); state.processor = null; }
+        if (state.audioCtx) { state.audioCtx.close(); state.audioCtx = null; }
+        if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
+      } catch (_) {}
+      if (window.__setBazState) window.__setBazState("idle", "");
+    }
+  };
   async function toggleMic() {
     if (_stt.active) { const b = _sttBridge(); try { b && b.stopNativeStt(); } catch (_) {}
       setTimeout(() => _sttFinish(_stt.partial, -1, 0), 1500); return; }
@@ -1633,9 +1811,9 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       micBtn.classList.remove("recording");
       _stopMicMeter();
       try {
-        if (state.processor) state.processor.disconnect();
-        if (state.audioCtx) state.audioCtx.close();
-        if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
+        if (state.processor) { state.processor.disconnect(); state.processor = null; }
+        if (state.audioCtx) { state.audioCtx.close(); state.audioCtx = null; }
+        if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
       } catch (_) {}
       const total = state.pcmChunks.reduce((acc, c) => acc + c.length, 0);
       if (window.__bazNoAnswerClose) {
@@ -1972,7 +2150,7 @@ window.__bazErr=function(key){var lang="ht";try{lang=localStorage.getItem("baz_l
       return;
     }
     const urlMatch = val.match(/https?:\/\/[^\s)]+/i);
-    if (urlMatch && state.isLive && modeSelect.value !== "local_only") {
+    if (urlMatch && navigator.onLine !== false && modeSelect.value !== "local_only") {
       submitAnalyze({ url: urlMatch[0], message: val });
       return;
     }
@@ -3578,7 +3756,11 @@ console.log(data.backend, data.response, data.audio_url);`;
       try { const v = localStorage.getItem(k); return v !== null ? v : d; } catch (_) { return d; }
     };
     const storedEmbed = (stored.embed && typeof stored.embed === "object") ? stored.embed : {};
-    const apiUrl = (typeof stored.apiUrl === "string" && stored.apiUrl.trim()) ? stored.apiUrl.trim().replace(/\/+$/, "") : DEFAULT_ORIGIN;
+    const _isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname || "");
+    const _rawStoredApi = (typeof stored.apiUrl === "string" && stored.apiUrl.trim()) ? stored.apiUrl.trim().replace(/\/+$/, "") : "";
+    const apiUrl = (_rawStoredApi && (_isLocalHost || !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(_rawStoredApi)))
+      ? _rawStoredApi
+      : DEFAULT_ORIGIN;
     return {
       language: stored.language || safeGet(LANGUAGE_KEY, "ht"),
       wakeWord: typeof stored.wakeWord === "boolean" ? stored.wakeWord : safeGet(WAKE_WORD_KEY, "false") === "true",
@@ -4313,7 +4495,14 @@ console.log(data.backend, data.response, data.audio_url);`;
 
   function bazSafeReload() {
     voiceController.stopAll();
+    if (typeof window.__bazStopActiveMic === "function") window.__bazStopActiveMic();
     saveBazResumeState();
+    try {
+      localStorage.removeItem("baz_offline_banner");
+      localStorage.removeItem("baz_tts_cooldown_until");
+      const ob = document.getElementById("baz-offline-banner");
+      if (ob) ob.remove();
+    } catch (_) {}
     if (window.AndroidSystem && typeof window.AndroidSystem.reloadLatest === "function") {
       try {
         window.AndroidSystem.reloadLatest();
@@ -4321,11 +4510,13 @@ console.log(data.backend, data.response, data.audio_url);`;
       } catch (_) {}
     }
     const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.delete("offline");
     nextUrl.searchParams.set("v", APP_VERSION);
     nextUrl.searchParams.set("r", String(Date.now()));
     window.location.replace(nextUrl.toString());
   }
   window.__bazSafeReload = bazSafeReload;
+  window.bazReload = bazSafeReload;
 
   async function syncBestEndpointsAndModels() {
     try {
@@ -4437,23 +4628,53 @@ console.log(data.backend, data.response, data.audio_url);`;
   }
   window.__refreshBazVoices = refreshVoiceOptionsForNetwork;
 
-  window.addEventListener("online", () => {
+  function handleNetworkRecovered() {
+    try {
+      const ob = document.getElementById("baz-offline-banner");
+      if (ob) ob.remove();
+    } catch (_) {}
     refreshVoiceOptionsForNetwork();
     syncBestEndpointsAndModels();
-    pingServer();
-  });
+    pingServer(true);
+    try {
+      const q = JSON.parse(localStorage.getItem("baz_offline_queue") || "[]");
+      if (q.length) {
+        localStorage.removeItem("baz_offline_queue");
+        submitText(q[0]);
+      }
+    } catch (_) {}
+  }
+  window.__bazOnNetworkOnline = handleNetworkRecovered;
+
+  window.addEventListener("online", handleNetworkRecovered);
   window.addEventListener("offline", () => {
     refreshVoiceOptionsForNetwork();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !state.isLive && navigator.onLine !== false) {
+      pingServer(true);
+    }
+  });
+  window.addEventListener("focus", () => {
+    if (!state.isLive && navigator.onLine !== false) {
+      pingServer(true);
+    }
   });
 
   // Boot — hydrate ALL saved permanent settings and restore exact resume position if reloading
   const initialSettings = readSavedSettings();
   applySettingsToUI(initialSettings);
+  try {
+    const savedSens = localStorage.getItem("baz_wake_sensitivity") || "normal";
+    if (window.AndroidSystem && window.AndroidSystem.setWakeSensitivity) {
+      window.AndroidSystem.setWakeSensitivity(savedSens);
+    }
+  } catch (_) {}
   const restored = restoreBazResumeState();
   if (!restored) renderChat();
   renderConnectorsUI();
   updateRoutePreview();
-  pingServer();
+  pingServer(true);
   syncBestEndpointsAndModels();
   refreshVoiceOptionsForNetwork();
   checkWebAppUpdateBanner();
@@ -4565,14 +4786,31 @@ console.log(data.backend, data.response, data.audio_url);`;
       paint(); if (!conversationMode && !keepListening && state.recording) toggleMic();
     });
     if (hfToggle) hfToggle.addEventListener("change", () => setHandsFree(hfToggle.checked, "paramet"));
-    // Hold B 600ms; suppress the tap/click that follows a long press.
-    let holdTimer = null, longPressed = false;
+    // Hold B 600ms (or Push-to-Talk when baz_ptt_mode is enabled).
+    let holdTimer = null, longPressed = false, pttActive = false;
+    const isPttMode = () => { try { return localStorage.getItem("baz_ptt_mode") === "true"; } catch (_) { return false; } };
     micBtn.addEventListener("pointerdown", () => {
       longPressed = false;
+      pttActive = false;
+      if (isPttMode()) {
+        pttActive = true;
+        longPressed = true;
+        if (!state.recording && !_stt.active) {
+          pauseWakeListener();
+          toggleMic();
+        }
+        return;
+      }
       holdTimer = setTimeout(() => { longPressed = true; setHandsFree(!keepListening, "hold-B"); }, 600);
     });
     ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
-      micBtn.addEventListener(ev, () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }));
+      micBtn.addEventListener(ev, () => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        if (pttActive) {
+          pttActive = false;
+          if (state.recording || _stt.active) toggleMic();
+        }
+      }));
     micBtn.addEventListener("click", (e) => {
       if (longPressed) { e.preventDefault(); e.stopImmediatePropagation(); longPressed = false; }
     }, true);
@@ -7772,6 +8010,7 @@ function closeAllPanels(resetNav,cb){
 }
 function close(){closeAllPanels(true);}
 function openView(key,html){
+  if(typeof window.__bazStopBarSearchAndMic==="function")window.__bazStopBarSearchAndMic();
   if(activePanelKey===key&&!_backNav){closeAllPanels(true);return null;}
   if(activePanelKey&&activePanelKey!==key&&!_backNav){
     _backStack.push(activePanelKey);
@@ -8502,7 +8741,7 @@ function bazCleanUrlClient(raw){
       if(/(^|\.)bing\.com$/i.test(parsed.hostname))return "";
     }
     [].slice.call(parsed.searchParams.keys()).forEach(function(k){
-      if(/^utm_/i.test(k)||/^(fbclid|gclid|msclkid)$/i.test(k))
+      if(/^utm_/i.test(k)||/^(fbclid|wtsid|mibextid|rdid|share_url|gclid|msclkid)$/i.test(k))
         parsed.searchParams.delete(k);
     });
     return parsed.toString();
@@ -9476,6 +9715,8 @@ function init(){
 window.__baz253.open=function(k){if(V[k])V[k]()};
 window.__baz253.backStack=function(){return _backStack.slice();};
 window.__bazBack=function(){
+  var barSug=document.getElementById("baz-bar-suggest");
+  if(barSug&&!barSug.hidden){if(typeof window.__bazCloseBarSuggest==="function")window.__bazCloseBarSuggest();else barSug.hidden=true;return "bar-suggest";}
   var more=document.getElementById("baz-msg-more-sheet");
   if(more){more.remove();var mbd=document.getElementById("baz-msg-more-bd");if(mbd)mbd.remove();return "more";}
   var sheet=document.querySelector(".baz258-sheet-wrap");
@@ -10048,6 +10289,8 @@ setTimeout(attachBaz260Triggers,800);
     if(voiceRow&&voiceRow.parentNode&&!pv.querySelector(".baz269-voice-ctrl")){
       var rateVal=parseFloat(localStorage.getItem("baz_speech_rate")||"1")||1;
       var pitchVal=parseFloat(localStorage.getItem("baz_speech_pitch")||"1")||1;
+      var pttOn=localStorage.getItem("baz_ptt_mode")==="true";
+      var wakeSens=localStorage.getItem("baz_wake_sensitivity")||"normal";
       var vc=document.createElement("div");
       vc.className="baz269-voice-ctrl";
       vc.innerHTML=
@@ -10055,11 +10298,34 @@ setTimeout(attachBaz260Triggers,800);
           '<input type="range" class="baz269-slider" id="b269-rate-rng" min="0.75" max="1.5" step="0.05" value="'+rateVal+'" aria-label="Vitès pale"></div>'+
         '<div class="baz269-slider-row"><span class="baz269-slider-head"><span>Ton vwa (pitch)</span><b id="b269-pitch-lbl">'+pitchVal.toFixed(2)+'</b></span>'+
           '<input type="range" class="baz269-slider" id="b269-pitch-rng" min="0.75" max="1.35" step="0.05" value="'+pitchVal+'" aria-label="Ton vwa"></div>'+
+        '<div class="baz-ptt-row"><span><b>Kenbe pou pale (Push-to-Talk)</b><br><small style="opacity:.75">Kenbe bouton mikwo a pandan w ap pale, lage l pou voye</small></span>'+
+          '<button type="button" id="b269-ptt-btn" class="baz255-switch'+(pttOn?" on":"")+'" aria-pressed="'+pttOn+'" aria-label="Kenbe pou pale"></button></div>'+
+        '<div class="baz-ptt-row"><span><b>Sansiblite "Hey Baz"</b><br><small style="opacity:.75">Ajiste si gen bri alantou w</small></span>'+
+          '<div class="baz-sens-pills" id="b269-wake-sens">'+
+            '<button type="button" class="baz-sens-pill'+(wakeSens==="easy"?" on":"")+'" data-sens="easy">Fasil</button>'+
+            '<button type="button" class="baz-sens-pill'+(wakeSens==="normal"?" on":"")+'" data-sens="normal">Nòmal</button>'+
+            '<button type="button" class="baz-sens-pill'+(wakeSens==="strict"?" on":"")+'" data-sens="strict">Strik</button>'+
+          '</div></div>'+
         '<button type="button" class="baz269-test-voice" id="b269-test-voice">▶ Teste vwa</button>';
       voiceRow.parentNode.insertBefore(vc,voiceRow.nextSibling);
       var rr=vc.querySelector("#b269-rate-rng"),pr=vc.querySelector("#b269-pitch-rng");
       rr.oninput=function(){localStorage.setItem("baz_speech_rate",rr.value);vc.querySelector("#b269-rate-lbl").textContent=parseFloat(rr.value).toFixed(2)+"x";};
       pr.oninput=function(){localStorage.setItem("baz_speech_pitch",pr.value);vc.querySelector("#b269-pitch-lbl").textContent=parseFloat(pr.value).toFixed(2);};
+      var pttBtn=vc.querySelector("#b269-ptt-btn");
+      if(pttBtn)pttBtn.onclick=function(){
+        pttOn=!pttOn;
+        try{localStorage.setItem("baz_ptt_mode",String(pttOn));}catch(_){}
+        pttBtn.classList.toggle("on",pttOn);
+        pttBtn.setAttribute("aria-pressed",String(pttOn));
+      };
+      vc.querySelectorAll("#b269-wake-sens .baz-sens-pill").forEach(function(pill){
+        pill.onclick=function(){
+          var lvl=pill.dataset.sens||"normal";
+          try{localStorage.setItem("baz_wake_sensitivity",lvl);}catch(_){}
+          vc.querySelectorAll("#b269-wake-sens .baz-sens-pill").forEach(function(x){x.classList.toggle("on",x===pill);});
+          try{if(window.AndroidSystem&&window.AndroidSystem.setWakeSensitivity)window.AndroidSystem.setWakeSensitivity(lvl);}catch(_){}
+        };
+      });
       vc.querySelector("#b269-test-voice").onclick=function(){
         var sample="Bonjou! Mwen se Baz ou, toujou la pou ede w an Kreyòl Ayisyen.";
         if(window.__bazSpeakBazText)window.__bazSpeakBazText(sample);
@@ -10479,4 +10745,205 @@ setTimeout(attachBaz260Triggers,800);
     });
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wire); else wire();
+})();
+
+/* ===== BAZ COMPACT EXPANDING BOTTOM BAR, SOFT KEYBOARD & INSTANT BAR SEARCH ===== */
+(function bazCompactBarAndSearch(){
+  "use strict";
+  if(window.__bazCompactBarInit)return;
+  window.__bazCompactBarInit=true;
+  var searchAbort=null,searchTimer=null,searchForced=false;
+  var LOCAL_JUMPS=[
+    {id:"meteyo",ic:"☀",title:"Meteyo an dirèk",sub:"Tan, lapli ak previzyon zòn ou",keys:"meteyo weather tan lapli soley van siklon",action:function(){if(window.__baz253&&window.__baz253.open)window.__baz253.open("bagay");}},
+    {id:"espo",ic:"⚽",title:"Espò & Rezilta",sub:"Foutbòl, NBA, NFL ak klasman",keys:"espo sport football foutbol nba nfl match gòl gol",action:function(){if(window.__baz253&&window.__baz253.open)window.__baz253.open("bagay");}},
+    {id:"spotlight",ic:"★",title:"Spotlight · Bagay Nèf",sub:"Nouvèl Ayiti, dyaspora ak atis",keys:"spotlight nouyel nouvel ayiti haiti bagay nef sosyal",action:function(){if(window.__baz253&&window.__baz253.open)window.__baz253.open("bagay");}},
+    {id:"aprann",ic:"🎓",title:"Aprann & Quiz",sub:"Quiz entèaktif, Game-Show ak devwa",keys:"aprann quiz devwa mat lekol istwa jwet game",action:function(){if(window.__baz253&&window.__baz253.open)window.__baz253.open("aprann");}},
+    {id:"recherche",ic:"🔎",title:"Rechèch Pwofon",sub:"Eksplore entènèt ak sous verifye",keys:"rechech rechèch search chèche cheche",action:function(){if(window.__baz253&&window.__baz253.open)window.__baz253.open("recherche");}}
+  ];
+  function escH(s){return String(s||"").replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m];});}
+  function wireBar(){
+    var form=document.getElementById("chat-form");
+    var input=document.getElementById("prompt-input");
+    var sBtn=document.getElementById("bar-search-btn");
+    var drop=document.getElementById("baz-bar-suggest");
+    if(!form||!input||!drop)return;
+
+    function abortSearch(){
+      if(searchTimer){clearTimeout(searchTimer);searchTimer=null;}
+      if(searchAbort){try{searchAbort.abort();}catch(_){}searchAbort=null;}
+    }
+    function closeSuggest(){
+      abortSearch();
+      searchForced=false;
+      drop.hidden=true;
+      drop.innerHTML="";
+      if(sBtn)sBtn.setAttribute("aria-pressed","false");
+    }
+    function updateExpanded(force){
+      var hasVal=Boolean((input.value||"").trim());
+      var focused=(document.activeElement===input);
+      var expanded=Boolean(force||focused||hasVal||!drop.hidden||searchForced);
+      form.classList.toggle("is-expanded",expanded);
+      if(!expanded&&!hasVal){input.style.height="";}
+    }
+    window.__bazCloseBarSuggest=function(){closeSuggest();updateExpanded(false);};
+    window.__bazStopBarSearchAndMic=function(){
+      closeSuggest();
+      updateExpanded(false);
+      if(typeof window.__bazStopActiveMic==="function")window.__bazStopActiveMic();
+    };
+
+    function openResultItem(item){
+      closeSuggest();
+      input.blur();
+      updateExpanded(false);
+      var cleanUrl=typeof window.__bazCleanUrl==="function"?window.__bazCleanUrl(item.url||""):String(item.url||"");
+      if(cleanUrl&&window.__baz258&&typeof window.__baz258.openMediaFrame==="function"){
+        window.__baz258.openMediaFrame({
+          title:item.title||"Rezilta",
+          url:cleanUrl,
+          src:item.source||item.domain||"Web",
+          text:item.snippet||item.description||"",
+          summary:item.snippet||item.description||""
+        });
+      }else if(cleanUrl){
+        window.open(cleanUrl,"_blank","noopener,noreferrer");
+      }else if(window.__baz253&&window.__baz253.ask){
+        window.__baz253.ask(item.title||input.value);
+      }
+    }
+
+    function renderSuggestions(q,liveItems,loading){
+      var ql=String(q||"").trim().toLowerCase();
+      var locals=LOCAL_JUMPS.filter(function(j){
+        if(!ql)return true;
+        return j.title.toLowerCase().indexOf(ql)>=0||j.keys.indexOf(ql)>=0;
+      }).slice(0,ql?2:4);
+      var html='<div class="baz-bs-head"><span>'+(loading?"Ap chèche an dirèk...":(ql?"Rezilta rapid pou “"+escH(q.slice(0,28))+"”":"Aksè rapid BAZ"))+'</span>'+
+        '<button type="button" class="baz-bs-close" aria-label="Fèmen">✕</button></div>';
+      var liveList=Array.isArray(liveItems)?liveItems.slice(0,4):[];
+      liveList.forEach(function(it,idx){
+        var dom=it.source||"";
+        if(!dom&&it.url){try{dom=new URL(it.url).hostname.replace(/^www\./,"");}catch(_){}}
+        html+='<button type="button" class="baz-bs-item" data-live-idx="'+idx+'" role="option">'+
+          '<span class="baz-bs-ic">↗</span>'+
+          '<span class="baz-bs-txt"><b>'+escH(it.title||dom||"Sous")+'</b>'+
+          '<small>'+escH((dom?dom+" · ":"")+(it.snippet||it.description||""))+'</small></span></button>';
+      });
+      locals.forEach(function(j){
+        html+='<button type="button" class="baz-bs-item" data-jump="'+j.id+'" role="option">'+
+          '<span class="baz-bs-ic">'+j.ic+'</span>'+
+          '<span class="baz-bs-txt"><b>'+escH(j.title)+'</b><small>'+escH(j.sub)+'</small></span></button>';
+      });
+      if(ql&&!liveList.length&&!loading&&!locals.length){
+        html+='<button type="button" class="baz-bs-item" data-ask-now="1" role="option">'+
+          '<span class="baz-bs-ic">→</span>'+
+          '<span class="baz-bs-txt"><b>Mande BAZ: '+escH(q.slice(0,52))+'</b><small>Peze Voye pou repons konplè</small></span></button>';
+      }
+      drop.innerHTML=html;
+      drop.hidden=false;
+      var cl=drop.querySelector(".baz-bs-close");
+      if(cl)cl.onclick=function(){closeSuggest();updateExpanded(false);};
+      drop.querySelectorAll("[data-jump]").forEach(function(b){
+        b.onclick=function(){
+          var j=LOCAL_JUMPS.find(function(x){return x.id===b.dataset.jump;});
+          closeSuggest();input.blur();updateExpanded(false);
+          if(j&&j.action)j.action();
+        };
+      });
+      drop.querySelectorAll("[data-live-idx]").forEach(function(b){
+        b.onclick=function(){
+          var it=liveList[Number(b.dataset.liveIdx)];
+          if(it)openResultItem(it);
+        };
+      });
+      var askBtn=drop.querySelector("[data-ask-now]");
+      if(askBtn)askBtn.onclick=function(){closeSuggest();form.requestSubmit?form.requestSubmit():form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));};
+    }
+
+    function triggerSuggest(){
+      var q=(input.value||"").trim();
+      abortSearch();
+      if(!q&&!searchForced){drop.hidden=true;return;}
+      if(q.length<2){
+        if(searchForced)renderSuggestions(q,[],false);
+        else drop.hidden=true;
+        return;
+      }
+      if(!searchForced&&q.length>80){drop.hidden=true;return;}
+      renderSuggestions(q,[],navigator.onLine!==false);
+      if(navigator.onLine===false)return;
+      searchTimer=setTimeout(function(){
+        var ac=new AbortController();
+        searchAbort=ac;
+        var base="";
+        try{base=(document.getElementById("api-url-input")||{}).value||"";}catch(_){}
+        if(!base||/^http:\/\/localhost/i.test(base))base="https://kreyol-hybrid-ai.fjtrealestate.workers.dev";
+        fetch(base.replace(/\/+$/,"")+"/api/search",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({query:q,limit:4,language:localStorage.getItem("baz_lang")||"ht"}),
+          signal:ac.signal
+        }).then(function(r){return r.ok?r.json():null;})
+          .then(function(d){
+            if(ac.signal.aborted||searchAbort!==ac)return;
+            var arr=(d&&(d.results||d.items||d.sources))||[];
+            renderSuggestions(q,arr,false);
+          })
+          .catch(function(){
+            if(ac.signal.aborted||searchAbort!==ac)return;
+            renderSuggestions(q,[],false);
+          });
+      },280);
+    }
+
+    input.addEventListener("focus",function(){updateExpanded(true);if(searchForced)triggerSuggest();});
+    input.addEventListener("input",function(){updateExpanded(true);triggerSuggest();});
+    input.addEventListener("blur",function(){
+      setTimeout(function(){
+        if(document.activeElement!==input&&!drop.contains(document.activeElement)){
+          if(!(input.value||"").trim()&&!searchForced)closeSuggest();
+          updateExpanded(false);
+        }
+      },140);
+    });
+    if(sBtn){
+      sBtn.addEventListener("click",function(){
+        searchForced=!searchForced;
+        sBtn.setAttribute("aria-pressed",String(searchForced));
+        if(searchForced){
+          updateExpanded(true);
+          input.focus();
+          triggerSuggest();
+        }else{
+          closeSuggest();
+          updateExpanded(false);
+        }
+      });
+    }
+    form.addEventListener("submit",function(){
+      closeSuggest();
+      setTimeout(function(){updateExpanded(false);},40);
+    },true);
+
+    /* Soft-keyboard visualViewport listener: float bar & dropdown above Android IME */
+    var baseH=window.innerHeight||0;
+    function syncKb(){
+      var vv=window.visualViewport;
+      if(vv){
+        if(vv.height>baseH)baseH=vv.height;
+        var kbOpen=(baseH-vv.height)>140&&(document.activeElement===input||Boolean(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)));
+        document.body.classList.toggle("baz-kb-open",kbOpen);
+      }else{
+        document.body.classList.toggle("baz-kb-open",document.activeElement===input);
+      }
+    }
+    if(window.visualViewport){
+      window.visualViewport.addEventListener("resize",syncKb);
+    }
+    input.addEventListener("focus",function(){setTimeout(syncKb,120);});
+    input.addEventListener("blur",function(){setTimeout(function(){document.body.classList.remove("baz-kb-open");},120);});
+    window.addEventListener("pagehide",function(){abortSearch();if(typeof window.__bazStopActiveMic==="function")window.__bazStopActiveMic();});
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wireBar);else wireBar();
 })();

@@ -158,6 +158,162 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     private volatile String webSource = "bundled"; // 2.5.7: bundled assets are source of truth on launch
     private volatile boolean allowRemoteWeb = false;
     private String activeVoiceInfo = "unavailable";
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private volatile String wakeSensitivity = "normal"; // easy | normal | strict
+
+    private Uri stripTrackingParams(Uri uri) {
+        if (uri == null) return null;
+        try {
+            String scheme = uri.getScheme();
+            if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) return uri;
+            java.util.Set<String> names = uri.getQueryParameterNames();
+            if (names == null || names.isEmpty()) return uri;
+            Uri.Builder b = uri.buildUpon().clearQuery();
+            for (String k : names) {
+                String kl = k.toLowerCase(Locale.ROOT);
+                if (kl.equals("fbclid") || kl.equals("wtsid") || kl.equals("mibextid")
+                        || kl.equals("rdid") || kl.equals("share_url") || kl.startsWith("utm_")) continue;
+                for (String v : uri.getQueryParameters(k)) b.appendQueryParameter(k, v);
+            }
+            return b.build();
+        } catch (Exception ignored) {
+            return uri;
+        }
+    }
+
+    private boolean launchExternalUri(Uri uri) {
+        if (uri == null) return false;
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+            i.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            Log.w("BAZ_EXT", "External intent failed for " + uri + ": " + e);
+            return false;
+        }
+    }
+
+    private boolean handleCustomOrSocialUri(Uri uri) {
+        if (uri == null) return false;
+        String raw = uri.toString();
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+        String path = uri.getPath() != null ? uri.getPath() : "";
+
+        // Google OAuth must always open in external browser
+        if ("accounts.google.com".equals(host)
+                && (path.startsWith("/o/oauth2") || path.startsWith("/signin/oauth"))) {
+            return launchExternalUri(uri);
+        }
+
+        // Facebook web links: strip fbclid/wtsid and hand off externally so FB JS redirect to fb:// never crashes WebView
+        if (("http".equals(scheme) || "https".equals(scheme))
+                && (host.equals("facebook.com") || host.endsWith(".facebook.com") || host.equals("fb.watch") || host.equals("fb.me"))) {
+            Uri cleanFb = stripTrackingParams(uri);
+            launchExternalUri(cleanFb);
+            return true;
+        }
+
+        // Non-http(s) custom schemes: fb://, intent://, geo:, tel:, mailto:, vnd.youtube:, sms:, whatsapp:
+        if (!scheme.isEmpty() && !"http".equals(scheme) && !"https".equals(scheme)
+                && !"about".equals(scheme) && !"data".equals(scheme) && !"javascript".equals(scheme)) {
+            if ("intent".equals(scheme)) {
+                try {
+                    Intent parsed = Intent.parseUri(raw, Intent.URI_INTENT_SCHEME);
+                    if (parsed != null) {
+                        parsed.addCategory(Intent.CATEGORY_BROWSABLE);
+                        try {
+                            startActivity(parsed);
+                            return true;
+                        } catch (Exception notInstalled) {
+                            String fbUrl = parsed.getStringExtra("browser_fallback_url");
+                            if (fbUrl != null && fbUrl.startsWith("http")) {
+                                launchExternalUri(stripTrackingParams(Uri.parse(fbUrl)));
+                                return true;
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w("BAZ_EXT", "intent:// parse failed: " + e);
+                }
+                return true;
+            }
+            if ("fb".equals(scheme)) {
+                if (launchExternalUri(uri)) return true;
+                // Fallback to clean https://www.facebook.com/... when Facebook app is not installed
+                String fallback = "https://www.facebook.com/";
+                String idSeg = path.replaceAll("^/+", "");
+                if (!idSeg.isEmpty()) fallback = "https://www.facebook.com/" + idSeg;
+                else if (uri.getQueryParameter("id") != null) fallback = "https://www.facebook.com/" + uri.getQueryParameter("id");
+                launchExternalUri(Uri.parse(fallback));
+                return true;
+            }
+            // geo:, tel:, mailto:, vnd.youtube:, sms:, whatsapp:, etc.
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, uri);
+                startActivity(i);
+            } catch (Exception e) {
+                Log.w("BAZ_EXT", "Custom scheme launch failed (" + scheme + "): " + e);
+                if ("vnd.youtube".equals(scheme)) {
+                    String vid = uri.getSchemeSpecificPart();
+                    if (vid != null) {
+                        vid = vid.replaceFirst("^/+", "").split("[?&]")[0];
+                        if (!vid.isEmpty()) launchExternalUri(Uri.parse("https://www.youtube.com/watch?v=" + vid));
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void registerNetworkMonitor() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(android.net.Network network) {
+                    if (hasNetwork()) {
+                        boolean wasOffline = offlineMode;
+                        offlineMode = false;
+                        Log.i("BAZ_NET", "Network available (wasOffline=" + wasOffline + ")");
+                        runOnUiThread(() -> {
+                            if (webView != null) {
+                                webView.evaluateJavascript("window.__bazOnNetworkOnline && window.__bazOnNetworkOnline();", null);
+                            }
+                        });
+                    }
+                }
+                @Override
+                public void onCapabilitiesChanged(android.net.Network network, NetworkCapabilities caps) {
+                    if (caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        boolean wasOffline = offlineMode;
+                        offlineMode = false;
+                        if (wasOffline) {
+                            Log.i("BAZ_NET", "Network capabilities restored -> online");
+                            runOnUiThread(() -> {
+                                if (webView != null) {
+                                    webView.evaluateJavascript("window.__bazOnNetworkOnline && window.__bazOnNetworkOnline();", null);
+                                }
+                            });
+                        }
+                    }
+                }
+                @Override
+                public void onLost(android.net.Network network) {
+                    if (!hasNetwork()) {
+                        offlineMode = true;
+                        Log.i("BAZ_NET", "Network lost -> offlineMode=true");
+                    }
+                }
+            };
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            Log.w("BAZ_NET", "registerNetworkMonitor failed: " + e);
+        }
+    }
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -224,6 +380,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             return;
         }
         isExternalPage = false;
+        offlineMode = !hasNetwork();
         updateExternalChrome(BAZ_URL);
         if (webView != null) {
             webView.loadUrl(BAZ_URL + (offlineMode ? "?offline=1&v=" : "?v=") + getInstalledVersionName());
@@ -255,13 +412,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         super.onCreate(savedInstanceState);
 
         installCrashHandler();
+        wakeSensitivity = getSharedPreferences("baz_ui", Context.MODE_PRIVATE).getString("wake_sensitivity", "normal");
         nativeTts = new TextToSpeech(this, this);
         fatiman = FatimanNativeEngine.get(this);
-        // 1.6.7 lean cold start: Fatiman preload (232MB model) and location
-        // no longer compete with first paint / first open. Preload after
-        // 2.5s; location only when the web layer asks (requestLocation()).
+        // Preload Fatiman ONNX sessions + default voice KV prefix shortly after first paint
         if (fatiman.hasEmbeddedModel())
-            mainHandler.postDelayed(() -> fatiman.preloadAsync(), 2500);
+            mainHandler.postDelayed(() -> fatiman.preloadAsync(), 700);
+        registerNetworkMonitor();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#071826"));
@@ -382,7 +539,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 }
                 // 2.5.7 ROOT FIX: bundled assets/web are ALWAYS source of truth on launch
                 // (online or offline). Remote UI only loads if allowRemoteWeb is true
-                // (remote versionCode > installed versionCode). API calls pass through.
+                // (remote versionCode > installed versionCode). API calls ALWAYS re-check
+                // live network state so offlineMode can NEVER trap the app on active 5G/Wi-Fi.
                 if (request != null && request.getUrl() != null
                         && "kreyol-hybrid-ai.fjtrealestate.workers.dev".equals(request.getUrl().getHost())) {
                     String p = request.getUrl().getPath();
@@ -390,9 +548,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                     if (!isApi && (!allowRemoteWeb || offlineMode)) {
                         WebResourceResponse local = serveBundledWeb(p);
                         if (local != null) { webSource = "bundled"; return local; }
-                    } else if (isApi && offlineMode) {
-                        WebResourceResponse local = serveBundledWeb(p);
-                        if (local != null) return local;
+                    } else if (isApi) {
+                        if (offlineMode && hasNetwork()) {
+                            offlineMode = false;
+                            Log.i("BAZ_NET", "Cleared sticky offlineMode on API request: " + p);
+                        }
+                        if (offlineMode && !hasNetwork()) {
+                            WebResourceResponse local = serveBundledWeb(p);
+                            if (local != null) return local;
+                        }
                     } else if (!isApi && allowRemoteWeb) {
                         webSource = "remote";
                     }
@@ -404,18 +568,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request != null ? request.getUrl() : null;
                 if (uri != null) {
-                    String host = uri.getHost() != null ? uri.getHost() : "";
-                    String path = uri.getPath() != null ? uri.getPath() : "";
-                    if ("accounts.google.com".equalsIgnoreCase(host)
-                            && (path.startsWith("/o/oauth2") || path.startsWith("/signin/oauth"))) {
-                        try {
-                            Intent i = new Intent(Intent.ACTION_VIEW, uri);
-                            i.addCategory(Intent.CATEGORY_BROWSABLE);
-                            startActivity(i);
-                            return true;
-                        } catch (Exception e) {
-                            Log.w("BAZ_OAUTH", "External browser launch failed: " + e);
-                        }
+                    if (handleCustomOrSocialUri(uri)) {
+                        return true;
                     }
                     if (!isBazHost(uri.toString())) {
                         updateExternalChrome(uri.toString());
@@ -438,18 +592,17 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                 // 1.6.7: WebView renderer died (OOM on low-RAM). Log it and
                 // recover into the bundled offline UI instead of closing.
                 writeCrashLog("renderer-gone didCrash=" + (detail != null && detail.didCrash()), null);
-                offlineMode = true;
-                view.post(() -> view.loadUrl(BAZ_URL + "?offline=1&v=" + getInstalledVersionName()));
+                offlineMode = !hasNetwork();
+                view.post(() -> view.loadUrl(BAZ_URL + (offlineMode ? "?offline=1&v=" : "?v=") + getInstalledVersionName()));
                 return true;
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request != null && request.isForMainFrame() && !offlineMode) {
-                    // Phase 2.1 D: never dead-end on a static page. Switch to
-                    // bundled UI served same-origin; native TTS stays alive.
+                if (request != null && request.isForMainFrame() && !hasNetwork() && !offlineMode) {
+                    // Phase 2.1 D: only enter offlineMode when network is genuinely absent.
                     offlineMode = true;
-                    Log.w("BAZ_OFFLINE", "main-frame error -> bundled UI: " + error);
+                    Log.w("BAZ_OFFLINE", "main-frame error (no network) -> bundled UI: " + error);
                     view.post(() -> view.loadUrl(BAZ_URL + "?offline=1&v=" + getInstalledVersionName()));
                 }
             }
@@ -593,6 +746,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             else if (path.equals("/studio/assets/styles.css")) asset = "web/styles.css";
             else if (path.startsWith("/sdk/") || path.startsWith("/brand/")) asset = "web" + path;
             else if (path.equals("/embed.html")) asset = "web/embed.html";
+            else if (path.equals("/baz_connectors.json")) asset = "web/baz_connectors.json";
+            else if (path.equals("/kreyol_calendar.json")) asset = "web/kreyol_calendar.json";
             else return null;
             if (asset.contains("..")) return null;
             InputStream is = getAssets().open(asset);
@@ -1085,12 +1240,34 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
         @JavascriptInterface
         public void reloadLatest() {
+            offlineMode = !hasNetwork();
             runOnUiThread(() -> {
                 if (webView != null) {
                     webView.clearCache(true);
-                    webView.loadUrl(BAZ_URL + "?t=" + System.currentTimeMillis());
+                    webView.loadUrl(BAZ_URL + "?v=" + getInstalledVersionName() + "&t=" + System.currentTimeMillis());
                 }
             });
+        }
+
+        @JavascriptInterface
+        public boolean isOnline() {
+            boolean online = hasNetwork();
+            if (online && offlineMode) offlineMode = false;
+            return online;
+        }
+
+        @JavascriptInterface
+        public void setWakeSensitivity(String level) {
+            String v = "normal";
+            if ("easy".equalsIgnoreCase(level) || "fasil".equalsIgnoreCase(level)) v = "easy";
+            else if ("strict".equalsIgnoreCase(level) || "strik".equalsIgnoreCase(level)) v = "strict";
+            wakeSensitivity = v;
+            try { getSharedPreferences("baz_ui", Context.MODE_PRIVATE).edit().putString("wake_sensitivity", v).apply(); } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public String getWakeSensitivity() {
+            return wakeSensitivity;
         }
 
         @JavascriptInterface public String getCrashLog() { return readCrashLog(); }
@@ -1564,28 +1741,38 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (b == null) return;
         ArrayList<String> texts = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (texts == null) return;
+        String sens = wakeSensitivity != null ? wakeSensitivity : "normal";
+        String pat = "easy".equals(sens)
+            ? "(?i)\\b(hey\\s+baz|ok\\s+baz|bonjou\\s+baz|hey\\s+boss|hey\\s+bas|ey\\s+baz|eh\\s+baz|ay\\s+baz|hey\\s+buzz|e\\s+baz)\\b[,!?.:\\s]*(.*)"
+            : ("strict".equals(sens)
+                ? "(?i)\\b(hey\\s+baz|ok\\s+baz|bonjou\\s+baz)\\b[,!?.:\\s]*(.*)"
+                : "(?i)\\b(hey\\s+baz|ok\\s+baz|bonjou\\s+baz|hey\\s+boss|hey\\s+bas|ey\\s+baz)\\b[,!?.:\\s]*(.*)");
+        long minSustainMs = "easy".equals(sens) ? 180L : ("strict".equals(sens) ? 600L : 350L);
+        int minHits = "easy".equals(sens) ? 1 : 2;
         for (String t : texts) {
             if (t == null) continue;
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?i)\\b(hey\\s+baz|ok\\s+baz|bonjou\\s+baz|hey\\s+boss)\\b[,!?.:\\s]*(.*)").matcher(t.trim());
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(pat).matcher(t.trim());
             if (!m.find()) continue;
             long now = System.currentTimeMillis();
             if (now < wakeCooldownUntil) { Log.i("BAZ_WAKE", "ignored during TTS echo cooldown"); return; }
-            if (now - lastWakeAt < 2200) return;
+            if (now - lastWakeAt < 2000) return;
             if (!isFinal) { // sustained-speech gate for partials
                 if (wakePhraseFirstSeenAt == 0 || now - wakePhraseFirstSeenAt > 2500) {
                     wakePhraseFirstSeenAt = now; wakePhraseHits = 1;
-                    Log.i("BAZ_WAKE", "partial wake held for sustain confirm rmsPeak=" + wakeRmsPeak);
-                    return;
+                    if (minHits > 1) {
+                        Log.i("BAZ_WAKE", "partial wake held for sustain confirm sens=" + sens + " rmsPeak=" + wakeRmsPeak);
+                        return;
+                    }
+                } else {
+                    wakePhraseHits++;
                 }
-                wakePhraseHits++;
-                if (wakePhraseHits < 2 || now - wakePhraseFirstSeenAt < 600) return;
+                if (wakePhraseHits < minHits || (minHits > 1 && now - wakePhraseFirstSeenAt < minSustainMs)) return;
             }
             wakePhraseFirstSeenAt = 0; wakePhraseHits = 0; wakeRmsPeak = -99f;
             micRetries = 0;
             lastWakeAt = now;
             String trailing = m.group(2) != null ? m.group(2).trim() : "";
-            Log.i("BAZ_WAKE", "wake heard: \"" + t + "\" trailing=\"" + trailing + "\"");
+            Log.i("BAZ_WAKE", "wake heard (" + sens + "): \"" + t + "\" trailing=\"" + trailing + "\"");
             micTransition("LISTENING", "wake-heard-release");
             stopWakeListening(); // wake listener RELEASES mic; JS listening turn owns it now
             dispatchWakeEvent("wake", trailing);
@@ -1685,7 +1872,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
                         if (rms > sttRmsPeak) sttRmsPeak = rms;
                         sttRmsSum += rms; sttRmsCount++;
                         long now = System.currentTimeMillis();
-                        if (now - sttRmsLastDispatch >= 150) { sttRmsLastDispatch = now;
+                        if (now - sttRmsLastDispatch >= 80) { sttRmsLastDispatch = now;
                             dispatchSttEvent("rms", sttLastPartial, rms, 0); }
                     }
                     public void onBufferReceived(byte[] buf) {}
@@ -1739,6 +1926,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     protected void onResume() {
         super.onResume();
         isForeground = true;
+        // Re-evaluate live connectivity on resume so sticky offlineMode can never persist
+        boolean online = hasNetwork();
+        if (online && offlineMode) {
+            offlineMode = false;
+            if (webView != null) {
+                webView.post(() -> webView.evaluateJavascript("window.__bazOnNetworkOnline && window.__bazOnNetworkOnline();", null));
+            }
+        }
         // Keep phone screen awake while BAZ is open and active (prevents timeout mid-reading)
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (wakeEnabled && !jsSpeaking && !sttListening && !wakeListening) {
@@ -1770,6 +1965,13 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override
     protected void onDestroy() {
         wakeEnabled = false;
+        if (networkCallback != null) {
+            try {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(networkCallback);
+            } catch (Exception ignored) {}
+            networkCallback = null;
+        }
         stopNativeSttTurn(false);
         if (sttRecognizer != null) { sttRecognizer.destroy(); sttRecognizer = null; }
         stopWakeListening();

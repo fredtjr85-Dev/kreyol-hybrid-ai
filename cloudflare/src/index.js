@@ -2497,7 +2497,7 @@ function cleanUrl(raw){
       if (/(^|\.)bing\.com$/i.test(parsed.hostname)) return "";
     }
     for (const k of [...parsed.searchParams.keys()])
-      if (/^utm_/i.test(k) || /^(fbclid|gclid|msclkid|mc_cid|mc_eid|igshid)$/i.test(k))
+      if (/^utm_/i.test(k) || /^(fbclid|wtsid|mibextid|rdid|share_url|gclid|msclkid|mc_cid|mc_eid|igshid)$/i.test(k))
         parsed.searchParams.delete(k);
     return parsed.toString();
   } catch { return ""; }
